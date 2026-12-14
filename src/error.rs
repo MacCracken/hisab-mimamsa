@@ -62,6 +62,53 @@ pub fn require_all_finite(values: &[f64], context: &'static str) -> Result<(), M
     Ok(())
 }
 
+/// Validate that an input is finite and strictly positive.
+///
+/// `name` is the parameter name used in the error message.
+#[inline]
+pub(crate) fn require_positive(
+    value: f64,
+    name: &'static str,
+    context: &'static str,
+) -> Result<(), MimamsaError> {
+    require_finite(value, context)?;
+    if value > 0.0 {
+        Ok(())
+    } else {
+        Err(domain_error(value, name, "positive", context))
+    }
+}
+
+/// Validate that an input is finite and non-negative.
+///
+/// `name` is the parameter name used in the error message.
+#[inline]
+pub(crate) fn require_non_negative(
+    value: f64,
+    name: &'static str,
+    context: &'static str,
+) -> Result<(), MimamsaError> {
+    require_finite(value, context)?;
+    if value >= 0.0 {
+        Ok(())
+    } else {
+        Err(domain_error(value, name, "non-negative", context))
+    }
+}
+
+#[cold]
+fn domain_error(
+    value: f64,
+    name: &'static str,
+    requirement: &'static str,
+    context: &'static str,
+) -> MimamsaError {
+    tracing::warn!(value, name, context, "input must be {requirement}");
+    MimamsaError::Computation(format!(
+        "{context}: {name} must be {requirement} (got {value})"
+    ))
+}
+
 /// Validate that a computed result is finite (catches overflow, 0/0, etc.).
 #[inline]
 pub fn ensure_finite(value: f64, context: &'static str) -> Result<f64, MimamsaError> {
@@ -130,6 +177,31 @@ mod tests {
     fn test_require_finite_complex_nan_im() {
         let z = hisab::Complex::new(1.0, f64::INFINITY);
         assert!(require_finite_complex(&z, "test").is_err());
+    }
+
+    #[test]
+    fn test_require_positive() {
+        assert!(require_positive(1.0, "x", "test").is_ok());
+        assert!(require_positive(0.0, "x", "test").is_err());
+        assert!(require_positive(-0.0, "x", "test").is_err());
+        assert!(require_positive(-1.0, "x", "test").is_err());
+        assert!(matches!(
+            require_positive(f64::NAN, "x", "test"),
+            Err(MimamsaError::NonFinite { .. })
+        ));
+        let msg = require_positive(-2.0, "mass_kg", "ctx")
+            .unwrap_err()
+            .to_string();
+        assert!(msg.contains("mass_kg must be positive"), "{msg}");
+    }
+
+    #[test]
+    fn test_require_non_negative() {
+        assert!(require_non_negative(0.0, "x", "test").is_ok());
+        assert!(require_non_negative(-0.0, "x", "test").is_ok());
+        assert!(require_non_negative(2.0, "x", "test").is_ok());
+        assert!(require_non_negative(-1e-300, "x", "test").is_err());
+        assert!(require_non_negative(f64::INFINITY, "x", "test").is_err());
     }
 
     #[test]

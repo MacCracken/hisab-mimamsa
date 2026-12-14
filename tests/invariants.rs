@@ -62,6 +62,19 @@ fn velocity_addition_with_c_returns_c() {
     assert!((result - lorentz::C).abs() / lorentz::C < 1e-12);
 }
 
+#[test]
+fn kinetic_plus_rest_energy_equals_total() {
+    let m = 9.109e-31;
+    for beta in [1e-8, 1e-4, 0.1, 0.5, 0.9, 0.999_999] {
+        let v = beta * lorentz::C;
+        let ke = lorentz::kinetic_energy(m, v).unwrap();
+        let e0 = lorentz::rest_energy(m).unwrap();
+        let e = lorentz::total_energy(m, v).unwrap();
+        assert!(((ke + e0) / e - 1.0).abs() < 1e-12, "beta={beta}");
+        assert!(ke > 0.0, "kinetic energy must be positive at beta={beta}");
+    }
+}
+
 // ── Black hole thermodynamics ───────────────────────────────────────────
 
 #[test]
@@ -181,6 +194,34 @@ mod cosmology_invariants {
     }
 
     #[test]
+    fn etherington_reciprocity_with_curvature() {
+        for omega_k in [-0.2, 0.3] {
+            let mut p = params();
+            p.omega_k = omega_k;
+            p.omega_lambda = 1.0 - p.omega_m - p.omega_r - omega_k;
+            for z in [0.5, 2.0] {
+                let d_l = expansion::luminosity_distance(&p, z, 200).unwrap();
+                let d_a = expansion::angular_diameter_distance(&p, z, 200).unwrap();
+                let expected = (1.0 + z) * (1.0 + z);
+                assert!((d_l / d_a / expected - 1.0).abs() < 1e-12);
+            }
+        }
+    }
+
+    #[test]
+    fn lookback_additivity() {
+        // t_lb(z₂) − t_lb(z₁) is the time between z₂ and z₁, independent of n.
+        let p = params();
+        let t1 = expansion::lookback_time(&p, 1.0, 400).unwrap();
+        let t2 = expansion::lookback_time(&p, 3.0, 400).unwrap();
+        let age = friedmann::age_of_universe(&p, 3.0, 400).unwrap();
+        assert!((t2 / age - 1.0).abs() < 1e-14);
+        assert!(t2 > t1);
+        let coarse = expansion::lookback_time(&p, 3.0, 25).unwrap();
+        assert!((coarse / t2 - 1.0).abs() < 1e-7);
+    }
+
+    #[test]
     fn hubble_parameter_monotonically_increases_with_z() {
         let p = params();
         let zs = [0.0, 0.5, 1.0, 2.0, 5.0, 10.0, 100.0];
@@ -288,6 +329,34 @@ mod qft_invariants {
                 "QCD α_s should decrease: α_s({mu}) = {alpha_s_mu} >= α_s_prev = {prev}"
             );
             prev = alpha_s_mu;
+        }
+    }
+
+    #[test]
+    fn one_loop_running_composes() {
+        // One-loop running is a flow: M_Z → 10 GeV → 1 TeV equals M_Z → 1 TeV.
+        let direct =
+            coupling::running_coupling_qcd_analytic(ALPHA_S_MZ, M_Z_GEV, 1000.0, 5).unwrap();
+        let mid = coupling::running_coupling_qcd_analytic(ALPHA_S_MZ, M_Z_GEV, 10.0, 5).unwrap();
+        let via = coupling::running_coupling_qcd_analytic(mid, 10.0, 1000.0, 5).unwrap();
+        assert!((direct / via - 1.0).abs() < 1e-13);
+        let direct = coupling::running_coupling_qed_analytic(ALPHA, M_Z_GEV, 1e4).unwrap();
+        let mid = coupling::running_coupling_qed_analytic(ALPHA, M_Z_GEV, 0.5).unwrap();
+        let via = coupling::running_coupling_qed_analytic(mid, 0.5, 1e4).unwrap();
+        assert!((direct / via - 1.0).abs() < 1e-13);
+    }
+
+    #[test]
+    fn position_space_propagator_modulus_is_one_over_2m() {
+        // |e^{−im|t|}/(2m)| = 1/(2m) for every t, up to the cutoff error.
+        let m = 1.0;
+        for t in [0.5, 1.0, 2.0, 4.0] {
+            let d = propagator::scalar_propagator_position_space(m, t, 1 << 15, 500.0).unwrap();
+            assert!(
+                (d.abs() * 2.0 * m - 1.0).abs() < 1e-4,
+                "t={t}: |Δ| = {}",
+                d.abs()
+            );
         }
     }
 

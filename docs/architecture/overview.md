@@ -128,7 +128,7 @@ Structured tracing via the `tracing` crate at three levels:
 
 | Level | Usage | Example |
 |-------|-------|---------|
-| `error!` | Computational failures (RK4/FFT divergence) | `error!(%e, "RK4 integration failed")` |
+| `error!` | Computational failures (RK4 failure) | `error!(%e, "RK4 integration failed")` |
 | `warn!` | Domain boundary violations (superluminal, singularity, Landau pole) | `warn!(v, "superluminal velocity rejected")` |
 | `#[instrument]` | Span instrumentation on ~50 public functions | Entry/exit tracing with arguments |
 

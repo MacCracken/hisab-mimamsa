@@ -30,6 +30,8 @@ pub fn zero_point_energy(omega: f64) -> Result<f64, MimamsaError> {
 /// E = Σ_{n=1}^{n_max} ½ℏω_n where ω_n = cπn/L (SI units, Joules).
 ///
 /// The sum diverges as n_max → ∞; n_max serves as an ultraviolet cutoff.
+/// Evaluated in closed form, ½ℏcπ/L · n_max(n_max + 1)/2, so the cost does not
+/// grow with n_max (1.0.0 looped n_max times).
 #[instrument(level = "trace")]
 pub fn zero_point_energy_sum(box_size_m: f64, n_max: usize) -> Result<f64, MimamsaError> {
     require_finite(box_size_m, "zero_point_energy_sum")?;
@@ -45,12 +47,9 @@ pub fn zero_point_energy_sum(box_size_m: f64, n_max: usize) -> Result<f64, Mimam
     if n_max == 0 {
         return Ok(0.0);
     }
-    let mut total = 0.0;
     let prefactor = 0.5 * HBAR * C * PI / box_size_m;
-    for n in 1..=n_max {
-        total += prefactor * n as f64;
-    }
-    ensure_finite(total, "zero_point_energy_sum")
+    let n = n_max as f64;
+    ensure_finite(prefactor * (0.5 * n * (n + 1.0)), "zero_point_energy_sum")
 }
 
 /// Casimir force per unit area between parallel conducting plates.
@@ -221,6 +220,25 @@ mod tests {
     fn test_zero_point_sum() {
         let e = zero_point_energy_sum(1.0, 10).unwrap();
         assert!(e > 0.0);
+    }
+
+    #[test]
+    fn test_zero_point_sum_closed_form() {
+        let prefactor = 0.5 * HBAR * C * PI / 2.0;
+        let e = zero_point_energy_sum(2.0, 10).unwrap();
+        assert!((e / (prefactor * 55.0) - 1.0).abs() < 1e-15);
+        // usize::MAX must not loop: n² ≈ 3.4e38, still finite.
+        assert!(zero_point_energy_sum(1.0, usize::MAX).unwrap().is_finite());
+    }
+
+    #[test]
+    fn test_casimir_reference_values() {
+        // F/A(1 µm) = −π²ℏc/(240 d⁴) = −1.300 mN/m²; E/A = −π²ℏc/(720 d³).
+        let f = casimir_force_per_area(1e-6).unwrap();
+        assert!((f + 1.300e-3).abs() < 1e-6, "F/A = {f}");
+        // F = −dE/dd: E/A ∝ d⁻³ gives F/A = 3(E/A)/d.
+        let e = casimir_energy_per_area(1e-6).unwrap();
+        assert!((f / (3.0 * e / 1e-6) - 1.0).abs() < 1e-14);
     }
 
     #[test]

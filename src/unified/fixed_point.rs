@@ -59,6 +59,7 @@ impl FixedPointState {
 #[instrument(level = "trace", skip(params))]
 pub fn cosmic_phase(params: &CosmologicalParameters, z: f64) -> Result<CosmicPhase, MimamsaError> {
     require_finite(z, "cosmic_phase")?;
+    params.validate("cosmic_phase")?;
     if z < -1.0 {
         warn!(z, "cosmic_phase: z < -1 is unphysical");
         return Err(MimamsaError::InvalidCosmology(
@@ -91,6 +92,7 @@ pub fn cosmic_phase(params: &CosmologicalParameters, z: f64) -> Result<CosmicPha
 #[instrument(level = "trace", skip(params))]
 pub fn entropy_ratio(params: &CosmologicalParameters, z: f64) -> Result<f64, MimamsaError> {
     require_finite(z, "entropy_ratio")?;
+    params.validate("entropy_ratio")?;
     if z < -1.0 {
         warn!(z, "entropy_ratio: z < -1 is unphysical");
         return Err(MimamsaError::InvalidCosmology(
@@ -132,6 +134,30 @@ pub fn manifestation_intensity(
 ) -> Result<f64, MimamsaError> {
     let ratio = entropy_ratio(params, z)?;
     ensure_finite(1.0 - ratio, "manifestation_intensity")
+}
+
+/// |dI/dz|, the magnitude of the redshift derivative of
+/// [`manifestation_intensity`], evaluated analytically.
+///
+/// With E² = Ω_r(1+z)⁴ + Ω_m(1+z)³ + Ω_k(1+z)² + Ω_Λ and I = 1 − Ω_Λ/E²,
+/// dI/dz = Ω_Λ (dE²/dz)/E⁴. Zero where the entropy ratio is clamped to 0 or 1.
+pub(crate) fn manifestation_intensity_slope(
+    params: &CosmologicalParameters,
+    z: f64,
+) -> Result<f64, MimamsaError> {
+    // Validates params and z, and rejects E² ≤ 0.
+    let ratio = entropy_ratio(params, z)?;
+    if ratio <= 0.0 || ratio >= 1.0 {
+        return Ok(0.0);
+    }
+    let z1 = 1.0 + z;
+    let e2 = params.e2(z);
+    let de2_dz =
+        ((4.0 * params.omega_r * z1 + 3.0 * params.omega_m) * z1 + 2.0 * params.omega_k) * z1;
+    ensure_finite(
+        (params.omega_lambda * de2_dz / (e2 * e2)).abs(),
+        "manifestation_intensity_slope",
+    )
 }
 
 /// Unity parameter: 1.0 − intensity.
@@ -262,6 +288,28 @@ mod tests {
     fn test_unphysical_z_rejected() {
         assert!(cosmic_phase(&planck(), -2.0).is_err());
         assert!(entropy_ratio(&planck(), -2.0).is_err());
+    }
+
+    #[test]
+    fn test_non_finite_params_rejected() {
+        let mut p = planck();
+        p.omega_lambda = f64::NAN;
+        // 1.0.0 silently classified NaN parameters as dark-energy dominated.
+        assert!(cosmic_phase(&p, 0.0).is_err());
+        assert!(entropy_ratio(&p, 0.0).is_err());
+    }
+
+    #[test]
+    fn test_intensity_slope_matches_finite_difference() {
+        let p = planck();
+        for z in [0.0, 0.5, 3.0, 50.0] {
+            let h = 1e-5 * (1.0 + z);
+            let up = manifestation_intensity(&p, z + h).unwrap();
+            let dn = manifestation_intensity(&p, z - h).unwrap();
+            let fd = ((up - dn) / (2.0 * h)).abs();
+            let exact = manifestation_intensity_slope(&p, z).unwrap();
+            assert!((exact / fd - 1.0).abs() < 1e-6, "z={z}: {exact} vs {fd}");
+        }
     }
 
     #[test]

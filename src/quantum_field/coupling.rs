@@ -3,7 +3,12 @@
 //! Provides one-loop β-functions for QED and QCD, numerical (RK4) and analytic
 //! running of coupling constants, and asymptotic freedom detection.
 //!
-//! All energy scales in GeV (natural units).
+//! All energy scales in GeV (natural units). Every β-function here is
+//! β(α) ≡ dα/d ln μ, so QED and QCD values are directly comparable.
+//!
+//! Before 1.0.1 the QCD β-function was the d/d ln μ² form, half of dα_s/d ln μ,
+//! but was integrated over ln μ: α_s ran at half the correct rate (α_s(1 TeV)
+//! came out 0.102 instead of 0.090 from α_s(M_Z) = 0.118, n_f = 6).
 
 use std::f64::consts::PI;
 
@@ -12,18 +17,19 @@ use tracing::{error, instrument, warn};
 
 use crate::error::{MimamsaError, ensure_finite, require_finite};
 
-/// QED one-loop β-function: β(α) = 2α²/(3π).
+/// QED one-loop β-function: β(α) = dα/d ln μ = 2α²/(3π).
 ///
-/// Positive β means the coupling *increases* with energy (QED is not
-/// asymptotically free).
+/// One unit-charge fermion (the electron) in the loop. Positive β means the
+/// coupling *increases* with energy (QED is not asymptotically free).
 #[inline]
 pub fn beta_qed_one_loop(alpha: f64) -> Result<f64, MimamsaError> {
     require_finite(alpha, "beta_qed_one_loop")?;
     ensure_finite(2.0 * alpha * alpha / (3.0 * PI), "beta_qed_one_loop")
 }
 
-/// QCD one-loop β-function: β(α_s) = -(33 - 2n_f) α_s² / (12π).
+/// QCD one-loop β-function: β(α_s) = dα_s/d ln μ = −(33 − 2n_f) α_s² / (6π).
 ///
+/// Equivalently μ² dα_s/dμ² = −β₀ α_s²/(4π) with β₀ = 11 − 2n_f/3.
 /// Negative β (for n_f < 17) means the coupling *decreases* with energy —
 /// asymptotic freedom.
 ///
@@ -34,7 +40,7 @@ pub fn beta_qed_one_loop(alpha: f64) -> Result<f64, MimamsaError> {
 pub fn beta_qcd_one_loop(alpha_s: f64, n_f: u8) -> Result<f64, MimamsaError> {
     require_finite(alpha_s, "beta_qcd_one_loop")?;
     let b0 = 33.0 - 2.0 * f64::from(n_f);
-    ensure_finite(-b0 * alpha_s * alpha_s / (12.0 * PI), "beta_qcd_one_loop")
+    ensure_finite(-b0 * alpha_s * alpha_s / (6.0 * PI), "beta_qcd_one_loop")
 }
 
 /// Returns true if QCD is asymptotically free for the given number of flavors.
@@ -48,6 +54,9 @@ pub fn is_asymptotically_free(n_f: u8) -> bool {
 }
 
 /// Running QED coupling α(μ) via RK4 integration of dα/d(ln μ) = β(α).
+///
+/// Returns [`MimamsaError::Divergence`] if the run crosses the one-loop Landau
+/// pole, and an error for `n_steps == 0`.
 ///
 /// # Arguments
 /// * `alpha_0` — Coupling at reference scale μ₀.
@@ -73,8 +82,15 @@ pub fn running_coupling_qed(
             "running_coupling_qed: alpha, mu_0, mu must be positive".to_string(),
         ));
     }
-    if n_steps == 0 {
-        return Ok(alpha_0);
+    require_steps(n_steps, "running_coupling_qed")?;
+    let log_ratio = (mu_gev / mu_0_gev).ln();
+    if 1.0 - 2.0 * alpha_0 / (3.0 * PI) * log_ratio <= 0.0 {
+        return Err(landau_pole(
+            "running_coupling_qed",
+            alpha_0,
+            mu_0_gev,
+            mu_gev,
+        ));
     }
 
     let t0 = mu_0_gev.ln();
@@ -98,7 +114,10 @@ pub fn running_coupling_qed(
     ensure_finite(result[0], "running_coupling_qed")
 }
 
-/// Running QCD coupling α_s(μ) via RK4 integration.
+/// Running QCD coupling α_s(μ) via RK4 integration of dα_s/d(ln μ) = β(α_s).
+///
+/// Fixed n_f (no flavour thresholds). Returns [`MimamsaError::Divergence`] if
+/// the run crosses the one-loop Landau pole, and an error for `n_steps == 0`.
 ///
 /// # Arguments
 /// * `alpha_s_0` — Strong coupling at reference scale.
@@ -126,18 +145,25 @@ pub fn running_coupling_qcd(
             "running_coupling_qcd: alpha_s, mu_0, mu must be positive".to_string(),
         ));
     }
-    if n_steps == 0 {
-        return Ok(alpha_s_0);
+    require_steps(n_steps, "running_coupling_qcd")?;
+    let b0 = 33.0 - 2.0 * f64::from(n_f);
+    let log_ratio = (mu_gev / mu_0_gev).ln();
+    if 1.0 + b0 * alpha_s_0 * log_ratio / (6.0 * PI) <= 0.0 {
+        return Err(landau_pole(
+            "running_coupling_qcd",
+            alpha_s_0,
+            mu_0_gev,
+            mu_gev,
+        ));
     }
 
-    let b0 = 33.0 - 2.0 * f64::from(n_f);
     let t0 = mu_0_gev.ln();
     let t_end = mu_gev.ln();
 
     let result = hisab::num::rk4(
         |_t, y, dy| {
             let a = y[0];
-            dy[0] = -b0 * a * a / (12.0 * PI);
+            dy[0] = -b0 * a * a / (6.0 * PI);
         },
         t0,
         &[alpha_s_0],
@@ -189,9 +215,11 @@ pub fn running_coupling_qed_analytic(
     ensure_finite(alpha_0 / denom, "running_coupling_qed_analytic")
 }
 
-/// One-loop analytic QCD running: α_s(μ) = α_s₀ / (1 + b₀α_s₀·ln(μ/μ₀)/(2π)).
+/// One-loop analytic QCD running: α_s(μ) = α_s₀ / (1 + β₀α_s₀·ln(μ/μ₀)/(2π)),
+/// where β₀ = 11 − 2n_f/3 = (33 − 2n_f)/3.
 ///
-/// where b₀ = (33 - 2n_f)/6.
+/// Fixed n_f (no flavour thresholds). From α_s(M_Z) = 0.1179 with n_f = 5 this
+/// gives α_s(1 TeV) ≈ 0.0877.
 #[instrument(level = "trace")]
 #[inline]
 pub fn running_coupling_qcd_analytic(
@@ -212,7 +240,7 @@ pub fn running_coupling_qcd_analytic(
             "running_coupling_qcd_analytic: alpha_s, mu_0, mu must be positive".to_string(),
         ));
     }
-    let b0 = (33.0 - 2.0 * f64::from(n_f)) / 6.0;
+    let b0 = (33.0 - 2.0 * f64::from(n_f)) / 3.0;
     let log_ratio = (mu_gev / mu_0_gev).ln();
     let denom = 1.0 + b0 * alpha_s_0 * log_ratio / (2.0 * PI);
     if denom <= 0.0 {
@@ -226,6 +254,29 @@ pub fn running_coupling_qcd_analytic(
         });
     }
     ensure_finite(alpha_s_0 / denom, "running_coupling_qcd_analytic")
+}
+
+/// Reject `n_steps == 0`: no integration would silently return α₀ at any μ.
+fn require_steps(n_steps: usize, context: &'static str) -> Result<(), MimamsaError> {
+    if n_steps == 0 {
+        warn!(context, "RK4 integration needs at least one step");
+        return Err(MimamsaError::Computation(format!(
+            "{context}: n_steps must be at least 1"
+        )));
+    }
+    Ok(())
+}
+
+#[cold]
+fn landau_pole(context: &'static str, alpha_0: f64, mu_0_gev: f64, mu_gev: f64) -> MimamsaError {
+    warn!(
+        context,
+        alpha_0, mu_0_gev, mu_gev, "Landau pole between mu_0 and mu"
+    );
+    MimamsaError::Divergence {
+        context: context.to_string(),
+        detail: "one-loop Landau pole between mu_0 and mu".to_string(),
+    }
 }
 
 /// Result bundle for coupling constant analysis at a given scale.
@@ -304,9 +355,65 @@ mod tests {
     }
 
     #[test]
-    fn test_zero_steps_returns_initial() {
-        let a = running_coupling_qed(ALPHA, M_Z_GEV, 200.0, 0).unwrap();
-        assert!((a - ALPHA).abs() < 1e-15);
+    fn test_zero_steps_rejected() {
+        assert!(running_coupling_qed(ALPHA, M_Z_GEV, 200.0, 0).is_err());
+    }
+
+    #[test]
+    fn test_qcd_reference_values() {
+        // One-loop, fixed n_f, from α_s(M_Z) = 0.1179 (independent evaluation of
+        // α_s/(1 + (33 − 2n_f) α_s ln(μ/M_Z)/(6π))).
+        let a5 = running_coupling_qcd_analytic(ALPHA_S_MZ, M_Z_GEV, 1000.0, 5).unwrap();
+        assert!((a5 - 0.087_69).abs() < 2e-5, "α_s(1 TeV, n_f=5) = {a5}");
+        let a5_10 = running_coupling_qcd_analytic(ALPHA_S_MZ, M_Z_GEV, 10.0, 5).unwrap();
+        assert!(
+            (a5_10 - 0.172_87).abs() < 2e-5,
+            "α_s(10 GeV, n_f=5) = {a5_10}"
+        );
+        let a6 = running_coupling_qcd_analytic(ALPHA_S_MZ, M_Z_GEV, 1000.0, 6).unwrap();
+        assert!((a6 - 0.089_69).abs() < 2e-5, "α_s(1 TeV, n_f=6) = {a6}");
+    }
+
+    #[test]
+    fn test_qcd_running_consistent_with_beta_function() {
+        // dα_s/d ln μ at μ₀ from a symmetric difference must equal β(α_s).
+        let h: f64 = 1e-4;
+        let up = running_coupling_qcd_analytic(ALPHA_S_MZ, M_Z_GEV, M_Z_GEV * h.exp(), 5).unwrap();
+        let dn =
+            running_coupling_qcd_analytic(ALPHA_S_MZ, M_Z_GEV, M_Z_GEV * (-h).exp(), 5).unwrap();
+        let slope = (up - dn) / (2.0 * h);
+        let beta = beta_qcd_one_loop(ALPHA_S_MZ, 5).unwrap();
+        assert!((slope / beta - 1.0).abs() < 1e-6, "{slope} vs {beta}");
+        // Same for QED.
+        let up = running_coupling_qed_analytic(ALPHA, M_Z_GEV, M_Z_GEV * h.exp()).unwrap();
+        let dn = running_coupling_qed_analytic(ALPHA, M_Z_GEV, M_Z_GEV * (-h).exp()).unwrap();
+        let slope = (up - dn) / (2.0 * h);
+        assert!((slope / beta_qed_one_loop(ALPHA).unwrap() - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_rk4_matches_analytic_tightly() {
+        let a = running_coupling_qcd_analytic(ALPHA_S_MZ, M_Z_GEV, 2.0, 5).unwrap();
+        let n = running_coupling_qcd(ALPHA_S_MZ, M_Z_GEV, 2.0, 5, 200).unwrap();
+        assert!((a / n - 1.0).abs() < 1e-10, "{a} vs {n}");
+    }
+
+    #[test]
+    fn test_numerical_landau_pole_rejected() {
+        // QCD infrared pole for n_f = 5 sits near 0.09 GeV at one loop.
+        assert!(matches!(
+            running_coupling_qcd(ALPHA_S_MZ, M_Z_GEV, 0.01, 5, 100),
+            Err(MimamsaError::Divergence { .. })
+        ));
+        assert!(matches!(
+            running_coupling_qcd_analytic(ALPHA_S_MZ, M_Z_GEV, 0.01, 5),
+            Err(MimamsaError::Divergence { .. })
+        ));
+        // QED UV pole: ln(μ/μ₀) > 3π/(2α) ≈ 646.
+        assert!(matches!(
+            running_coupling_qed(ALPHA, 1.0, 1e300, 100),
+            Err(MimamsaError::Divergence { .. })
+        ));
     }
 
     #[test]
@@ -320,9 +427,8 @@ mod tests {
     }
 
     #[test]
-    fn test_zero_steps_qcd_returns_initial() {
-        let a = running_coupling_qcd(ALPHA_S_MZ, M_Z_GEV, 200.0, 6, 0).unwrap();
-        assert!((a - ALPHA_S_MZ).abs() < 1e-15);
+    fn test_zero_steps_qcd_rejected() {
+        assert!(running_coupling_qcd(ALPHA_S_MZ, M_Z_GEV, 200.0, 6, 0).is_err());
     }
 
     #[test]

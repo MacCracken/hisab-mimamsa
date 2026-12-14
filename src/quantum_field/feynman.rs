@@ -13,7 +13,9 @@ use serde::{Deserialize, Serialize};
 
 use tracing::{instrument, warn};
 
-use crate::error::{MimamsaError, ensure_finite, ensure_finite_complex, require_finite};
+use crate::error::{
+    MimamsaError, ensure_finite, ensure_finite_complex, require_all_finite, require_finite,
+};
 
 use super::FourMomentum;
 use super::propagator;
@@ -75,23 +77,27 @@ pub struct TreeDiagram {
 impl TreeDiagram {
     /// Check four-momentum conservation: Σ p_in = Σ p_out.
     ///
-    /// Returns true if conservation holds within numerical tolerance.
+    /// Returns true if every component balances to within 10⁻⁹ of the total
+    /// Σ(|E| + |p_x| + |p_y| + |p_z|) over the external lines, so the check
+    /// works at any energy scale (1.0.0 used an absolute 10⁻⁸ GeV). Returns an
+    /// error if a momentum component is not finite.
     pub fn check_momentum_conservation(&self) -> Result<bool, MimamsaError> {
-        let mut sum_e = 0.0;
-        let mut sum_px = 0.0;
-        let mut sum_py = 0.0;
-        let mut sum_pz = 0.0;
+        let mut sum = [0.0_f64; 4];
+        let mut scale = 0.0_f64;
 
         for line in &self.external_lines {
             let sign = if line.incoming { 1.0 } else { -1.0 };
-            sum_e += sign * line.momentum.e;
-            sum_px += sign * line.momentum.px;
-            sum_py += sign * line.momentum.py;
-            sum_pz += sign * line.momentum.pz;
+            let p = &line.momentum;
+            let components = [p.e, p.px, p.py, p.pz];
+            require_all_finite(&components, "check_momentum_conservation")?;
+            for (acc, c) in sum.iter_mut().zip(components) {
+                *acc += sign * c;
+                scale += c.abs();
+            }
         }
 
-        let tol = 1e-8;
-        Ok(sum_e.abs() < tol && sum_px.abs() < tol && sum_py.abs() < tol && sum_pz.abs() < tol)
+        let tol = 1e-9 * scale;
+        Ok(sum.iter().all(|s| s.abs() <= tol))
     }
 }
 
@@ -153,7 +159,10 @@ pub fn mandelstam_u(p1: &FourMomentum, p4: &FourMomentum) -> Result<f64, Mimamsa
 
 /// Verify the Mandelstam identity: s + t + u = Σ mᵢ².
 ///
-/// Returns true if the identity holds within numerical tolerance.
+/// Returns true if |s + t + u − Σm²| ≤ 10⁻⁹ (|s| + |t| + |u| + Σm²), a
+/// tolerance relative to the size of the invariants (1.0.0 used
+/// 10⁻⁶ (Σm² + 1), which rejected correct kinematics above s ~ 10¹⁰ GeV² and
+/// accepted violations below s ~ 10⁻⁶ GeV²).
 pub fn verify_mandelstam_identity(
     s: f64,
     t: f64,
@@ -163,14 +172,19 @@ pub fn verify_mandelstam_identity(
     require_finite(s, "verify_mandelstam_identity")?;
     require_finite(t, "verify_mandelstam_identity")?;
     require_finite(u, "verify_mandelstam_identity")?;
+    require_all_finite(masses_gev, "verify_mandelstam_identity")?;
     let sum_m2: f64 = masses_gev.iter().map(|m| m * m).sum();
     let lhs = s + t + u;
-    Ok((lhs - sum_m2).abs() < 1e-6 * (sum_m2.abs() + 1.0))
+    let scale = s.abs() + t.abs() + u.abs() + sum_m2;
+    Ok((lhs - sum_m2).abs() <= 1e-9 * scale)
 }
 
 /// Differential cross-section for 2→2 scattering.
 ///
 /// dσ/dΩ = |M|² / (64π²s) (natural units, GeV⁻²).
+///
+/// Centre-of-mass frame, with equal initial and final momenta |p_f| = |p_i|
+/// (elastic or massless kinematics); in general multiply by |p_f|/|p_i|.
 ///
 /// # Arguments
 /// * `amplitude_sq` — |M|² (squared matrix element).
@@ -299,6 +313,82 @@ mod tests {
             ],
         };
         assert!(diagram.check_momentum_conservation().unwrap());
+    }
+
+    #[test]
+    fn test_momentum_conservation_scale_invariant() {
+        // From 1 keV to 10⁶ TeV beams. At E = 1e-6 GeV a 1e-6 relative energy
+        // imbalance is 1e-12 GeV, which the old absolute 1e-8 GeV tolerance
+        // accepted as conserved.
+        for e in [1e-6, 1.0, 5e3, 1e9] {
+            let p1 = FourMomentum::new(e, 0.0, 0.0, e).unwrap();
+            let p2 = FourMomentum::new(e, 0.0, 0.0, -e).unwrap();
+            let c = e / 3.0_f64.sqrt();
+            let p3 = FourMomentum::new(e, c, c, c).unwrap();
+            let p4 = FourMomentum::new(e, -c, -c, -c).unwrap();
+            let line = |momentum, incoming| ExternalLine {
+                particle_type: ParticleType::Fermion,
+                momentum,
+                incoming,
+            };
+            let ok = TreeDiagram {
+                vertices: vec![],
+                internal_lines: vec![],
+                external_lines: vec![
+                    line(p1, true),
+                    line(p2, true),
+                    line(p3, false),
+                    line(p4, false),
+                ],
+            };
+            assert!(ok.check_momentum_conservation().unwrap(), "E = {e}");
+            // A 1e-6 relative energy imbalance is a violation at every scale.
+            let p4_bad = FourMomentum::new(e * (1.0 + 1e-6), -c, -c, -c).unwrap();
+            let bad = TreeDiagram {
+                external_lines: vec![
+                    line(p1, true),
+                    line(p2, true),
+                    line(p3, false),
+                    line(p4_bad, false),
+                ],
+                ..ok
+            };
+            assert!(!bad.check_momentum_conservation().unwrap(), "E = {e}");
+        }
+    }
+
+    #[test]
+    fn test_momentum_conservation_non_finite_is_error() {
+        let p = FourMomentum {
+            e: f64::NAN,
+            px: 0.0,
+            py: 0.0,
+            pz: 0.0,
+        };
+        let d = TreeDiagram {
+            vertices: vec![],
+            internal_lines: vec![],
+            external_lines: vec![ExternalLine {
+                particle_type: ParticleType::Scalar,
+                momentum: p,
+                incoming: true,
+            }],
+        };
+        assert!(d.check_momentum_conservation().is_err());
+    }
+
+    #[test]
+    fn test_mandelstam_identity_scale_invariant() {
+        // Massive 2→2 at s = 1e12 GeV² and at s = 1e-8 GeV².
+        for s in [1e12_f64, 1e-8] {
+            let m = 0.1 * s.sqrt();
+            let t = -0.3 * s;
+            let u = 4.0 * m * m - s - t;
+            assert!(verify_mandelstam_identity(s, t, u, &[m, m, m, m]).unwrap());
+            // Off by 1e-6 of s: violation.
+            assert!(!verify_mandelstam_identity(s, t, u + 1e-6 * s, &[m, m, m, m]).unwrap());
+        }
+        assert!(verify_mandelstam_identity(1.0, -0.5, -0.5, &[f64::NAN]).is_err());
     }
 
     #[test]

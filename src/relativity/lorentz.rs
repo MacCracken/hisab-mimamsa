@@ -8,20 +8,24 @@ use crate::error::{MimamsaError, ensure_finite, require_all_finite, require_fini
 // Re-export from centralized constants for backward compatibility.
 pub use crate::constants::{C, C2};
 
+/// Largest accepted four-vector component, √(f64::MAX)/2: the sum of three
+/// squared components cannot overflow.
+const MAX_COMPONENT: f64 = 6.7e153;
+
 /// Lorentz factor γ = 1/√(1 - v²/c²).
 ///
-/// Returns error if v ≥ c (superluminal).
+/// Returns error if |v| ≥ c (superluminal).
 #[instrument(level = "trace")]
 #[inline]
 pub fn lorentz_factor(v: f64) -> Result<f64, MimamsaError> {
     require_finite(v, "lorentz_factor")?;
-    let beta = v / C;
-    let beta2 = beta * beta;
-    if beta2 >= 1.0 {
-        warn!(v, beta = beta, "superluminal velocity rejected");
+    let beta = (v / C).abs();
+    if beta >= 1.0 {
+        warn!(v, beta, "superluminal velocity rejected");
         return Err(MimamsaError::Superluminal { v });
     }
-    ensure_finite(1.0 / (1.0 - beta2).sqrt(), "lorentz_factor")
+    // (1 − β)(1 + β) keeps full precision as β → 1, where 1 − β² cancels.
+    ensure_finite(1.0 / ((1.0 - beta) * (1.0 + beta)).sqrt(), "lorentz_factor")
 }
 
 /// Velocity parameter β = v/c.
@@ -48,12 +52,18 @@ pub fn length_contraction(proper_length: f64, v: f64) -> Result<f64, MimamsaErro
 }
 
 /// Relativistic kinetic energy: E_k = (γ - 1)mc².
+///
+/// γ − 1 is evaluated as β²γ²/(γ + 1), which is exact algebra but avoids the
+/// cancellation of γ − 1 at low speed (at v = 1 m/s, γ rounds to exactly 1).
+/// E_k → ½mv² as v → 0.
 #[instrument(level = "trace")]
 #[inline]
 pub fn kinetic_energy(mass_kg: f64, v: f64) -> Result<f64, MimamsaError> {
     require_all_finite(&[mass_kg, v], "kinetic_energy")?;
     let gamma = lorentz_factor(v)?;
-    ensure_finite((gamma - 1.0) * mass_kg * C2, "kinetic_energy")
+    let beta = v / C;
+    let gamma_minus_one = beta * beta * gamma * gamma / (gamma + 1.0);
+    ensure_finite(gamma_minus_one * mass_kg * C2, "kinetic_energy")
 }
 
 /// Total relativistic energy: E = γmc².
@@ -80,10 +90,19 @@ pub fn relativistic_momentum(mass_kg: f64, v: f64) -> Result<f64, MimamsaError> 
 }
 
 /// Relativistic velocity addition: u' = (u + v) / (1 + uv/c²).
+///
+/// Both speeds must satisfy |u|, |v| ≤ c; adding c to any subluminal speed
+/// gives c. Opposite light speeds (u = −v = ±c) are undefined and return an error.
 #[instrument(level = "trace")]
 #[inline]
 pub fn velocity_addition(u: f64, v: f64) -> Result<f64, MimamsaError> {
     require_all_finite(&[u, v], "velocity_addition")?;
+    for w in [u, v] {
+        if w.abs() > C {
+            warn!(u, v, "superluminal input to velocity addition");
+            return Err(MimamsaError::Superluminal { v: w });
+        }
+    }
     ensure_finite((u + v) / (1.0 + u * v / C2), "velocity_addition")
 }
 
@@ -114,10 +133,10 @@ impl FourVector {
     /// Create a new four-vector with input validation.
     ///
     /// Rejects non-finite components and values whose magnitude would
-    /// overflow in quadratic operations (|component| > √(f64::MAX)).
+    /// overflow in quadratic operations (|component| > √(f64::MAX)/2, so that
+    /// the sum of three squares in [`Self::invariant_interval`] stays finite).
     pub fn new(ct: f64, x: f64, y: f64, z: f64) -> Result<Self, MimamsaError> {
         require_all_finite(&[ct, x, y, z], "FourVector::new")?;
-        const MAX_COMPONENT: f64 = 1.34e154; // √(f64::MAX), prevents overflow in x²
         for &c in &[ct, x, y, z] {
             if c.abs() > MAX_COMPONENT {
                 warn!(ct, x, y, z, "FourVector component magnitude too large");
@@ -143,12 +162,17 @@ impl FourVector {
     }
 
     /// Classify the interval: timelike (< 0), lightlike (= 0), spacelike (> 0).
+    ///
+    /// The lightlike band is relative: |s²| ≤ 10⁻¹² (ct² + x² + y² + z²), so the
+    /// classification does not depend on the units of the components.
     #[must_use]
     pub fn interval_type(&self) -> IntervalType {
         let s2 = self.invariant_interval();
-        if s2 < -1e-12 {
+        let scale = self.ct * self.ct + self.x * self.x + self.y * self.y + self.z * self.z;
+        let tol = 1e-12 * scale;
+        if s2 < -tol {
             IntervalType::Timelike
-        } else if s2 > 1e-12 {
+        } else if s2 > tol {
             IntervalType::Spacelike
         } else {
             IntervalType::Lightlike
@@ -156,17 +180,20 @@ impl FourVector {
     }
 
     /// Lorentz boost along x-axis.
+    ///
+    /// The boosted components go through [`Self::new`], so a boost that would
+    /// overflow returns an error instead of a non-finite vector.
     #[instrument(level = "trace", skip(self))]
     pub fn boost_x(&self, v: f64) -> Result<Self, MimamsaError> {
         require_finite(v, "boost_x")?;
         let gamma = lorentz_factor(v)?;
         let b = beta(v)?;
-        Ok(Self {
-            ct: gamma * (self.ct - b * self.x),
-            x: gamma * (self.x - b * self.ct),
-            y: self.y,
-            z: self.z,
-        })
+        Self::new(
+            gamma * (self.ct - b * self.x),
+            gamma * (self.x - b * self.ct),
+            self.y,
+            self.z,
+        )
     }
 }
 
@@ -264,6 +291,77 @@ mod tests {
         // Approaching: v < 0 → factor > 1 (blueshift)
         let f = doppler_factor(-0.5 * C).unwrap();
         assert!(f > 1.0);
+    }
+
+    #[test]
+    fn test_lorentz_factor_symmetric_and_bounded() {
+        // β = 0.6 → γ = 1.25, for either direction.
+        assert!((lorentz_factor(0.6 * C).unwrap() - 1.25).abs() < 1e-14);
+        assert!((lorentz_factor(-0.6 * C).unwrap() - 1.25).abs() < 1e-14);
+        assert!(lorentz_factor(C).is_err());
+        assert!(lorentz_factor(-C).is_err());
+    }
+
+    #[test]
+    fn test_kinetic_energy_low_speed_matches_newtonian() {
+        // 1 kg at 1 m/s: γ − 1 = 5.6e-18 rounds to 0 in naive form.
+        let ke = kinetic_energy(1.0, 1.0).unwrap();
+        assert!((ke - 0.5).abs() < 1e-15, "KE(1 kg, 1 m/s) = {ke}");
+        // 30 m/s: ½mv²(1 + ¾β²) to 1e-14.
+        let v = 30.0;
+        let b2 = (v / C) * (v / C);
+        let expected = 0.5 * v * v * (1.0 + 0.75 * b2);
+        let ke = kinetic_energy(1.0, v).unwrap();
+        assert!((ke / expected - 1.0).abs() < 1e-14);
+    }
+
+    #[test]
+    fn test_kinetic_energy_relativistic() {
+        // γ = 2 at β = √3/2: E_k = mc².
+        let v = 3.0_f64.sqrt() / 2.0 * C;
+        let ke = kinetic_energy(1.0, v).unwrap();
+        assert!((ke / C2 - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn test_velocity_addition_rejects_superluminal_inputs() {
+        assert!(matches!(
+            velocity_addition(2.0 * C, 0.0),
+            Err(MimamsaError::Superluminal { .. })
+        ));
+        assert!(velocity_addition(0.0, -1.5 * C).is_err());
+        // u = c, v = −c: 0/0, undefined.
+        assert!(velocity_addition(C, -C).is_err());
+        assert!((velocity_addition(C, -0.5 * C).unwrap() / C - 1.0).abs() < 1e-15);
+    }
+
+    #[test]
+    fn test_interval_type_is_scale_invariant() {
+        // 3-4-5 light-like vector in SI-sized units: rounding can leave |s²|
+        // far above an absolute 1e-12, but within the relative band.
+        let k = C / 7.0;
+        let v = FourVector::new(5.0 * k, 3.0 * k, 4.0 * k, 0.0).unwrap();
+        assert_eq!(v.interval_type(), IntervalType::Lightlike);
+        // Tiny timelike vector is still timelike.
+        let small = FourVector::new(1e-7, 0.0, 0.0, 0.0).unwrap();
+        assert_eq!(small.interval_type(), IntervalType::Timelike);
+        let small_space = FourVector::new(0.0, 1e-9, 0.0, 0.0).unwrap();
+        assert_eq!(small_space.interval_type(), IntervalType::Spacelike);
+    }
+
+    #[test]
+    fn test_four_vector_max_component_interval_finite() {
+        let m = MAX_COMPONENT;
+        let v = FourVector::new(0.0, m, m, m).unwrap();
+        assert!(v.invariant_interval().is_finite());
+        assert!(FourVector::new(1.0e154, 0.0, 0.0, 0.0).is_err());
+    }
+
+    #[test]
+    fn test_boost_overflow_is_error() {
+        let v = FourVector::new(MAX_COMPONENT, -MAX_COMPONENT, 0.0, 0.0).unwrap();
+        // γ ≈ 7e5 pushes the components past the bound.
+        assert!(v.boost_x((1.0 - 1e-12) * C).is_err());
     }
 
     #[test]

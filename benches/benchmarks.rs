@@ -1,6 +1,6 @@
 use std::hint::black_box;
 
-use criterion::{Criterion, criterion_group, criterion_main};
+use criterion::{Criterion, criterion_group};
 
 use hisab_mimamsa::relativity::black_hole;
 use hisab_mimamsa::relativity::geodesic;
@@ -37,11 +37,54 @@ fn bench_light_deflection(c: &mut Criterion) {
     });
 }
 
+fn bench_kinetic_energy(c: &mut Criterion) {
+    c.bench_function("kinetic_energy", |b| {
+        b.iter(|| lorentz::kinetic_energy(black_box(1.0), black_box(0.5 * lorentz::C)).unwrap())
+    });
+}
+
 fn bench_four_vector_boost(c: &mut Criterion) {
     let event = lorentz::FourVector::new(3.0 * lorentz::C, 2.0 * lorentz::C, 0.0, 0.0).unwrap();
     c.bench_function("four_vector_boost_x", |b| {
         b.iter(|| black_box(event).boost_x(black_box(0.5 * lorentz::C)))
     });
+}
+
+// ── Cosmology ────────────────────────────────────────────────────────────
+
+#[cfg(feature = "cosmology")]
+mod cosmology_benches {
+    use super::*;
+    use hisab_mimamsa::cosmology::{expansion, friedmann};
+
+    pub fn bench_age_of_universe(c: &mut Criterion) {
+        let params = friedmann::CosmologicalParameters::planck2018();
+        c.bench_function("age_of_universe_z1100_n100", |b| {
+            b.iter(|| {
+                friedmann::age_of_universe(black_box(&params), black_box(1100.0), 100).unwrap()
+            })
+        });
+    }
+
+    pub fn bench_comoving_distance(c: &mut Criterion) {
+        let params = friedmann::CosmologicalParameters::planck2018();
+        c.bench_function("comoving_distance_z1_n100", |b| {
+            b.iter(|| {
+                expansion::comoving_distance(black_box(&params), black_box(1.0), 100).unwrap()
+            })
+        });
+    }
+
+    pub fn bench_luminosity_distance_curved(c: &mut Criterion) {
+        let mut params = friedmann::CosmologicalParameters::planck2018();
+        params.omega_k = 0.05;
+        params.omega_lambda -= 0.05;
+        c.bench_function("luminosity_distance_curved_z1_n100", |b| {
+            b.iter(|| {
+                expansion::luminosity_distance(black_box(&params), black_box(1.0), 100).unwrap()
+            })
+        });
+    }
 }
 
 // ── QFT ──────────────────────────────────────────────────────────────────
@@ -82,6 +125,41 @@ mod qft_benches {
                 )
                 .unwrap()
             })
+        });
+    }
+
+    pub fn bench_running_coupling_qcd_rk4(c: &mut Criterion) {
+        c.bench_function("running_coupling_qcd_rk4_n100", |b| {
+            b.iter(|| {
+                coupling::running_coupling_qcd(
+                    black_box(ALPHA_S_MZ),
+                    black_box(M_Z_GEV),
+                    black_box(1000.0),
+                    black_box(5),
+                    100,
+                )
+                .unwrap()
+            })
+        });
+    }
+
+    pub fn bench_position_space_propagator(c: &mut Criterion) {
+        c.bench_function("scalar_propagator_position_space_n4096", |b| {
+            b.iter(|| {
+                propagator::scalar_propagator_position_space(
+                    black_box(1.0),
+                    black_box(1.0),
+                    4096,
+                    black_box(50.0),
+                )
+                .unwrap()
+            })
+        });
+    }
+
+    pub fn bench_zero_point_energy_sum(c: &mut Criterion) {
+        c.bench_function("zero_point_energy_sum_n1e6", |b| {
+            b.iter(|| vacuum::zero_point_energy_sum(black_box(1e-6), black_box(1_000_000)).unwrap())
         });
     }
 
@@ -150,7 +228,16 @@ criterion_group!(
     bench_schwarzschild_radius,
     bench_hawking_temperature,
     bench_light_deflection,
+    bench_kinetic_energy,
     bench_four_vector_boost,
+);
+
+#[cfg(feature = "cosmology")]
+criterion_group!(
+    cosmology_bench_group,
+    cosmology_benches::bench_age_of_universe,
+    cosmology_benches::bench_comoving_distance,
+    cosmology_benches::bench_luminosity_distance_curved,
 );
 
 #[cfg(feature = "qft")]
@@ -160,6 +247,9 @@ criterion_group!(
     qft_benches::bench_casimir_force,
     qft_benches::bench_running_coupling_qed,
     qft_benches::bench_running_coupling_qcd,
+    qft_benches::bench_running_coupling_qcd_rk4,
+    qft_benches::bench_position_space_propagator,
+    qft_benches::bench_zero_point_energy_sum,
 );
 
 #[cfg(feature = "unified")]
@@ -171,11 +261,14 @@ criterion_group!(
     unified_benches::bench_bridge_output,
 );
 
-#[cfg(all(feature = "qft", feature = "unified"))]
-criterion_main!(relativity_benches, qft_bench_group, unified_bench_group);
-
-#[cfg(all(feature = "qft", not(feature = "unified")))]
-criterion_main!(relativity_benches, qft_bench_group);
-
-#[cfg(not(feature = "qft"))]
-criterion_main!(relativity_benches);
+// Equivalent to `criterion_main!`, with each feature-gated group optional.
+fn main() {
+    relativity_benches();
+    #[cfg(feature = "cosmology")]
+    cosmology_bench_group();
+    #[cfg(feature = "qft")]
+    qft_bench_group();
+    #[cfg(feature = "unified")]
+    unified_bench_group();
+    Criterion::default().configure_from_args().final_summary();
+}

@@ -76,6 +76,8 @@
 //! assert!(t > 1e-9 && t < 1e-6);
 //! ```
 
+#![forbid(unsafe_code)]
+
 pub mod constants;
 pub mod error;
 pub mod relativity;

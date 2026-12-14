@@ -16,6 +16,8 @@
 - [ ] Kerr black holes (rotating)
 - [ ] Reissner-Nordstrom black holes (charged)
 - [ ] Loop corrections in QFT (requires Gamma function, dimensional regularization)
+- [ ] Flavour thresholds and two-loop β-functions for α_s running (one loop, fixed n_f today)
+- [ ] Present-day age without an upper redshift: add the analytic radiation+matter tail beyond z_max
 - [ ] Spinor algebra for full Dirac propagator
 - [ ] BAO wiggles in cosmological power spectrum
 - [ ] Dark energy equation of state w(z) models

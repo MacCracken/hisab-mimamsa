@@ -2,7 +2,7 @@
 //!
 //! Connects renormalization group flow (scale-dependent couplings) with the
 //! cosmological fixed-point analysis to provide bridge functions for bhava's
-//! consciousness model at Scales 6 and 7.
+//! consciousness model at Scales 3–7.
 //!
 //! All energy scales in GeV (natural units).
 
@@ -18,7 +18,7 @@ use crate::quantum_field::coupling::{
 
 use crate::error::require_all_finite;
 
-use super::fixed_point::manifestation_intensity;
+use super::fixed_point::{manifestation_intensity, manifestation_intensity_slope};
 
 // ── Zodiac mapping tables ────────────────────────────────────────────────
 
@@ -47,29 +47,21 @@ pub struct BridgeOutput {
     pub phase: f64,
     /// Unity parameter = 1 − intensity.
     pub unity_param: f64,
-    /// Rate of convergence toward fixed point (|dI/dz|, approximate).
+    /// Rate of convergence toward the fixed point, |dI/dz| (exact).
     pub convergence_rate: f64,
 }
 
 impl BridgeOutput {
     /// Compute the full bridge output at redshift z.
     ///
-    /// Convergence rate is estimated by finite difference with Δz = 0.01.
-    /// This step size is adequate for the smooth dark-energy-dominated era (z < ~0.3)
-    /// but may be too coarse near phase transitions (radiation→matter at z ~ 3400).
-    /// Future versions may use adaptive step sizing for high-z precision.
+    /// The convergence rate |dI/dz| is evaluated analytically. (1.0.0 used a
+    /// forward difference with Δz = 0.01: 0.05% off at z = 0, 0.7% at z = 1.)
     #[instrument(level = "debug", skip(params), ret)]
     pub fn at_redshift(params: &CosmologicalParameters, z: f64) -> Result<Self, MimamsaError> {
         let intensity = bridge_scale_6(params, z)?;
         let phase = bridge_scale_7(params, z)?;
         let unity_param = 1.0 - intensity;
-
-        let dz = 0.01;
-        let intensity_plus = bridge_scale_6(params, z + dz)?;
-        let convergence_rate = ensure_finite(
-            ((intensity - intensity_plus) / dz).abs(),
-            "BridgeOutput::convergence_rate",
-        )?;
+        let convergence_rate = manifestation_intensity_slope(params, z)?;
 
         Ok(Self {
             intensity,
@@ -208,7 +200,9 @@ pub fn modality_balance(longitudes_deg: &[f64; 10]) -> Result<[f64; 3], MimamsaE
 /// Soft aspects (sextile ≈ 60°, trine ≈ 120°) contribute to harmony.
 /// Conjunction (≈ 0°) is neutral (neither tension nor harmony).
 ///
-/// Input: slice of (aspect_angle_degrees, strength_0_to_1) pairs.
+/// Input: slice of (aspect_angle_degrees, strength_0_to_1) pairs. The angle
+/// may be any longitude difference; it is folded to the separation in
+/// [0°, 180°] first, so 270° and −90° count as squares.
 /// Returns (tension, harmony), each ∈ [0, 1].
 #[must_use = "aspect tension/harmony values should be used"]
 #[instrument(level = "trace", skip(aspects))]
@@ -225,6 +219,7 @@ pub fn aspect_tension_harmony(aspects: &[(f64, f64)]) -> Result<(f64, f64), Mima
         require_finite(strength, "aspect_tension_harmony")?;
         let s = strength.clamp(0.0, 1.0);
         total_strength += s;
+        let angle = angular_separation(angle);
 
         // Hard: square (90°) or opposition (180°)
         if (angle - 90.0).abs() < ASPECT_ORB || (angle - 180.0).abs() < ASPECT_ORB {
@@ -244,12 +239,20 @@ pub fn aspect_tension_harmony(aspects: &[(f64, f64)]) -> Result<(f64, f64), Mima
     Ok((tension.clamp(0.0, 1.0), harmony.clamp(0.0, 1.0)))
 }
 
+/// Fold a longitude difference (degrees) to the angular separation in [0, 180].
+#[inline]
+fn angular_separation(angle_deg: f64) -> f64 {
+    let a = angle_deg.rem_euclid(360.0);
+    if a > 180.0 { 360.0 - a } else { a }
+}
+
 /// Compute house emphasis from planet longitudes and house cusp longitudes.
 ///
 /// Each planet contributes its weight to the house it occupies.
 /// Returns normalized 12-element array (sum = 1.0).
 ///
-/// Handles the 360° wraparound correctly.
+/// Handles the 360° wraparound correctly. A house whose two cusps coincide
+/// is empty (1.0.0 assigned every planet to it).
 #[must_use = "house emphasis distribution should be used"]
 #[instrument(level = "trace", skip(planet_longitudes, house_cusps))]
 pub fn house_emphasis(
@@ -270,9 +273,12 @@ pub fn house_emphasis(
 
             let in_house = if cusp_start < cusp_end {
                 p >= cusp_start && p < cusp_end
-            } else {
+            } else if cusp_start > cusp_end {
                 // Wraps around 360°
                 p >= cusp_start || p < cusp_end
+            } else {
+                // Zero-width house
+                false
             };
 
             if in_house {
@@ -500,8 +506,9 @@ pub struct GalacticField {
     /// 0 = diffuse (c ~ 3), 1 = highly concentrated (c ~ 20).
     /// Maps to personality cohesion vs dispersal.
     pub concentration: f64,
-    /// Density pressure ∈ [0, 1]. Normalized density contrast δ.
-    /// 0 = deep void (δ = -1), 0.5 = mean density (δ = 0), 1 = extreme overdensity.
+    /// Density pressure ∈ [0, 1]: ρ/(ρ + ρ̄) = (1 + δ)/(2 + δ), a logistic in ln(1 + δ).
+    /// 0 = empty void (δ = −1), 0.5 = mean density (δ = 0), → 1 for extreme
+    /// overdensity (δ = 10 → 0.92, δ = 100 → 0.99).
     /// Maps to environmental pressure on civilizational field.
     pub density_pressure: f64,
     /// Structure growth ∈ [0, 1]. Linear growth factor D(z).
@@ -515,8 +522,9 @@ pub struct GalacticField {
     /// 0 = primordial composition, 1 = highly enriched.
     /// Maps to experiential depth and accumulated history.
     pub chemical_complexity: f64,
-    /// Filamentarity ∈ [0, 1]. Cosmic web geometry parameter.
-    /// 0 = isotropic (void/blob), 1 = highly anisotropic (filament).
+    /// Filamentarity ∈ [0, 1]: (λ₂ − λ₃)/(λ₁ − λ₃) for eigenvalues λ₁ ≥ λ₂ ≥ λ₃.
+    /// 0 = sheet-like (one dominant collapse axis), 1 = filament-like (two),
+    /// 0.5 when the eigenvalues are equal (isotropic: shape undefined).
     /// Maps to directedness vs diffusion of civilizational flow.
     pub filamentarity: f64,
     /// Web environment classification (0=Void, 1=Sheet, 2=Filament, 3=Node).
@@ -551,8 +559,9 @@ fn web_environment_from_eigenvalues(
 /// * `growth_factor` — Linear growth factor D(z)/D(0) ∈ [0, 1] (from brahmanda `growth_factor`).
 /// * `sfr_density` — Star formation rate density in M_sun/yr/Mpc³ (from brahmanda `sfr_density_madau`).
 /// * `metallicity_12log_oh` — Gas-phase metallicity 12+log(O/H) (from brahmanda `mass_metallicity`).
-/// * `tidal_eigenvalues` — Three eigenvalues of the tidal tensor [λ₁, λ₂, λ₃] sorted descending
-///   (from brahmanda cosmic web analysis). Used for filamentarity and web environment.
+/// * `tidal_eigenvalues` — Three eigenvalues of the tidal tensor, in any order
+///   (from brahmanda cosmic web analysis); they are sorted descending here.
+///   Used for filamentarity and web environment.
 /// * `tidal_threshold` — Threshold for web classification (typically 0.0–0.2).
 #[instrument(level = "debug", skip_all)]
 pub fn bridge_scale_5(
@@ -582,9 +591,11 @@ pub fn bridge_scale_5(
     // Concentration: normalize c ∈ [3, 20] → [0, 1]
     let concentration = ((halo_concentration - 3.0) / 17.0).clamp(0.0, 1.0);
 
-    // Density pressure: δ ∈ [-1, +10] → [0, 1] via shifted sigmoid
-    // δ = -1 → 0.0, δ = 0 → 0.5, δ = 10 → ~1.0
-    let density_pressure = (1.0 / (1.0 + (-density_contrast).exp())).clamp(0.0, 1.0);
+    // Density pressure: ρ/(ρ + ρ̄) = (1 + δ)/(2 + δ), a logistic in ln(1 + δ).
+    // δ = −1 → 0.0, δ = 0 → 0.5, δ → ∞ → 1.0. 1.0.0 used the logistic of δ
+    // itself, which gives 0.27 for an empty void instead of the documented 0.
+    let density_ratio = (1.0 + density_contrast).max(0.0);
+    let density_pressure = (density_ratio / (1.0 + density_ratio)).clamp(0.0, 1.0);
 
     // Structure growth: already ∈ [0, 1], just clamp
     let structure_growth = growth_factor.clamp(0.0, 1.0);
@@ -596,10 +607,13 @@ pub fn bridge_scale_5(
     // Chemical complexity: 12+log(O/H) ∈ [7.5, 9.3] → [0, 1]
     let chemical_complexity = ((metallicity_12log_oh - 7.5) / 1.8).clamp(0.0, 1.0);
 
-    // Filamentarity from eigenvalues: F = (λ₂ - λ₃) / (λ₁ - λ₃)
-    let [l1, l2, l3] = *tidal_eigenvalues;
+    // Filamentarity from eigenvalues sorted descending: F = (λ₂ - λ₃) / (λ₁ - λ₃)
+    let mut sorted = *tidal_eigenvalues;
+    sorted.sort_by(|a, b| b.total_cmp(a));
+    let [l1, l2, l3] = sorted;
     let eigen_range = l1 - l3;
-    let filamentarity = if eigen_range.abs() > 1e-15 {
+    let eigen_scale = l1.abs().max(l3.abs());
+    let filamentarity = if eigen_range > 1e-12 * eigen_scale {
         ((l2 - l3) / eigen_range).clamp(0.0, 1.0)
     } else {
         0.5 // isotropic → neutral
@@ -941,7 +955,8 @@ mod tests {
         // Galaxy cluster: high c, high δ, node environment
         let field = bridge_scale_5(15.0, 5.0, 1.0, 0.05, 9.0, &[2.0, 1.5, 0.5], 0.0).unwrap();
         assert!(field.concentration > 0.6);
-        assert!(field.density_pressure > 0.9);
+        // δ = 5: ρ/(ρ + ρ̄) = 6/7.
+        assert!((field.density_pressure - 6.0 / 7.0).abs() < 1e-12);
         assert_eq!(field.web_environment, 3); // node: all 3 above threshold
     }
 
@@ -969,6 +984,83 @@ mod tests {
         let field = milky_way_scale_5();
         let json = serde_json::to_string(&field).unwrap();
         let _back: GalacticField = serde_json::from_str(&json).unwrap();
+    }
+
+    #[test]
+    fn test_bridge_scale_5_density_pressure_anchors() {
+        let eig = [1.0, 0.3, -0.5];
+        let dp = |delta| {
+            bridge_scale_5(10.0, delta, 1.0, 0.01, 8.7, &eig, 0.0)
+                .unwrap()
+                .density_pressure
+        };
+        assert_eq!(dp(-1.0), 0.0);
+        assert_eq!(dp(-1.5), 0.0);
+        assert!((dp(0.0) - 0.5).abs() < 1e-15);
+        assert!((dp(10.0) - 11.0 / 12.0).abs() < 1e-15);
+        assert!(dp(1e6) > 0.999_99);
+        assert!(dp(-0.5) < dp(0.0) && dp(0.0) < dp(2.0));
+    }
+
+    #[test]
+    fn test_bridge_scale_5_eigenvalue_order_irrelevant() {
+        let sorted = bridge_scale_5(10.0, 0.0, 1.0, 0.01, 8.7, &[1.0, 0.3, -0.5], 0.0).unwrap();
+        let shuffled = bridge_scale_5(10.0, 0.0, 1.0, 0.01, 8.7, &[-0.5, 1.0, 0.3], 0.0).unwrap();
+        assert_eq!(sorted.filamentarity, shuffled.filamentarity);
+        assert_eq!(sorted.web_environment, shuffled.web_environment);
+        // (0.3 + 0.5)/(1.0 + 0.5)
+        assert!((sorted.filamentarity - 0.8 / 1.5).abs() < 1e-15);
+        // Isotropic, tiny eigenvalues: still the neutral 0.5.
+        let iso = bridge_scale_5(10.0, 0.0, 1.0, 0.01, 8.7, &[1e-20, 1e-20, 1e-20], 0.0).unwrap();
+        assert_eq!(iso.filamentarity, 0.5);
+        // Small but anisotropic eigenvalues are not mistaken for isotropic.
+        let small =
+            bridge_scale_5(10.0, 0.0, 1.0, 0.01, 8.7, &[2e-16, 2e-16, -1e-16], 0.0).unwrap();
+        assert!((small.filamentarity - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn test_aspect_angles_folded() {
+        // 270° and −90° are squares; 240° is a trine; 300° a sextile.
+        let (t, h) = aspect_tension_harmony(&[(270.0, 1.0), (-90.0, 1.0)]).unwrap();
+        assert!((t - 1.0).abs() < 1e-15 && h == 0.0);
+        let (t, h) = aspect_tension_harmony(&[(240.0, 1.0), (300.0, 1.0)]).unwrap();
+        assert!(t == 0.0 && (h - 1.0).abs() < 1e-15);
+        let (t, _) = aspect_tension_harmony(&[(540.0, 1.0)]).unwrap();
+        assert!((t - 1.0).abs() < 1e-15); // 540° ≡ 180°
+    }
+
+    #[test]
+    fn test_house_emphasis_zero_width_house_is_empty() {
+        // Houses 1 and 2 share the cusp at 0° (house 1 has zero width).
+        let mut cusps = [0.0; 12];
+        for (i, c) in cusps.iter_mut().enumerate().skip(1) {
+            *c = (i as f64 - 1.0) * 360.0 / 11.0;
+        }
+        let planets = [
+            5.0, 40.0, 75.0, 110.0, 145.0, 180.0, 215.0, 250.0, 285.0, 320.0,
+        ];
+        let houses = house_emphasis(&planets, &cusps).unwrap();
+        assert_eq!(houses[0], 0.0, "zero-width house must be empty: {houses:?}");
+        assert!((houses.iter().sum::<f64>() - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn test_bridge_output_convergence_rate_exact() {
+        // I = 1 − Ω_Λ/E²; dI/dz at z = 0 is Ω_Λ(4Ω_r + 3Ω_m + 2Ω_k)/E(0)⁴.
+        let p = planck();
+        let out = BridgeOutput::at_redshift(&p, 0.0).unwrap();
+        let e2 = p.omega_r + p.omega_m + p.omega_k + p.omega_lambda;
+        let expected =
+            p.omega_lambda * (4.0 * p.omega_r + 3.0 * p.omega_m + 2.0 * p.omega_k) / (e2 * e2);
+        assert!((out.convergence_rate / expected - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn test_qcd_bridge_reference_value() {
+        // One-loop, n_f = 5: α_s(1 TeV) = 0.08769 from α_s(M_Z) = 0.1179.
+        let a = scale_coupling_qcd(1000.0, 5).unwrap();
+        assert!((a - 0.087_69).abs() < 2e-5, "{a}");
     }
 
     #[test]

@@ -18,15 +18,15 @@
 
 **Friedmann equations** — Hubble parameter H(z), critical density, deceleration parameter, age of universe. Planck 2018 ΛCDM parameters (H₀=67.4 km/s/Mpc, Ω_m=0.315, Ω_Λ=0.685).
 
-**Cosmic expansion** — comoving, luminosity, and angular diameter distances, lookback time, Hubble distance, scale factor, CMB temperature evolution.
+**Cosmic expansion** — comoving, transverse comoving, luminosity, and angular diameter distances (curvature included), lookback time, Hubble distance, scale factor, CMB temperature evolution. Distance and time integrals use composite Simpson in ln(1+z), accurate to ~10⁻⁷ with 100 steps up to z = 1100.
 
 ### Quantum Field Theory (`qft`, feature-gated)
 
-**Propagators** — scalar (Klein-Gordon), fermion (Dirac scalar part), gauge boson (Feynman gauge), position-space via FFT.
+**Propagators** — scalar (Klein-Gordon), fermion (Dirac scalar part), gauge boson (Feynman gauge), position-space at zero separation (iε limit taken analytically; converges to e^{−im|t|}/2m).
 
 **Vacuum energy** — zero-point energy, Casimir force/energy, regularized vacuum density, dimensional regularization.
 
-**Running couplings** — QED/QCD one-loop β-functions, numerical (RK4) and analytic running, asymptotic freedom detection.
+**Running couplings** — QED/QCD one-loop β-functions (both as dα/d ln μ), numerical (RK4) and analytic running with Landau-pole detection, asymptotic freedom detection.
 
 **Feynman diagrams** — tree-level amplitude evaluation, Mandelstam variables (s, t, u), differential and total cross-sections.
 
@@ -36,7 +36,7 @@
 
 **Fixed point convergence** — cosmic phase classification, entropy ratio, manifestation intensity scalar, unity parameter.
 
-**Scale bridge** — Scales 3–7 bridge functions for bhava/soorat: planetary field (Scale 3), stellar influence stub (Scale 4), galactic structure stub (Scale 5), manifestation intensity (Scale 6), cosmic breath phase (Scale 7).
+**Scale bridge** — Scales 3–7 bridge functions for bhava/soorat: planetary field (Scale 3), stellar field (Scale 4), galactic field (Scale 5), manifestation intensity (Scale 6), cosmic breath phase (Scale 7).
 
 ## Quick Start
 
@@ -66,9 +66,9 @@ use hisab_mimamsa::cosmology::{friedmann, expansion};
 let params = friedmann::CosmologicalParameters::planck2018();
 
 // Age of the universe
-let age_s = friedmann::age_of_universe(&params, 1100.0, 10000).unwrap();
+let age_s = friedmann::age_of_universe(&params, 1100.0, 100).unwrap();
 let age_gyr = age_s / (365.25 * 24.0 * 3600.0 * 1e9);
-println!("Age: {age_gyr:.1} Gyr"); // ~13.8 Gyr
+println!("Age: {age_gyr:.3} Gyr"); // 13.790 Gyr
 
 // CMB temperature at decoupling (z ≈ 1100)
 let t_cmb = expansion::cmb_temperature(1100.0).unwrap();
@@ -87,8 +87,8 @@ let prop = propagator::scalar_propagator(&p, 0.511e-3, propagator::DEFAULT_EPSIL
 println!("|propagator| = {:.2e}", prop.abs());
 
 // QCD asymptotic freedom: coupling decreases with energy
-let alpha_1tev = coupling::running_coupling_qcd_analytic(ALPHA_S_MZ, M_Z_GEV, 1000.0, 6).unwrap();
-println!("alpha_s(1 TeV) = {alpha_1tev:.4}"); // < alpha_s(M_Z)
+let alpha_1tev = coupling::running_coupling_qcd_analytic(ALPHA_S_MZ, M_Z_GEV, 1000.0, 5).unwrap();
+println!("alpha_s(1 TeV) = {alpha_1tev:.4}"); // 0.0877 (one loop, n_f = 5)
 ```
 
 ### Unified Field / bhava Bridge
@@ -134,7 +134,10 @@ All implementations validated against known results:
 | Sun Schwarzschild radius | ~2953 m | 2953 m |
 | Solar light deflection (Eddington) | 1.75 arcsec | 1.75 arcsec |
 | Velocity addition (0.9c + 0.9c) | < c (~0.9945c) | 0.9945c |
-| Age of universe (Planck ΛCDM) | ~13.8 Gyr | 13.8 Gyr |
+| Age of universe since z = 1100 (Planck ΛCDM) | 13.790356 Gyr (independent quadrature) | to 10⁻⁶ |
+| Comoving distance to z = 1 | 3400.94 Mpc (independent quadrature) | to 10⁻⁵ |
+| Open universe (Ω_m = 0.3, Ω_k = 0.7) luminosity distance | Mattig closed form | to 10⁻⁹ |
+| Einstein–de Sitter age | (2/3H₀)(1 − (1+z)^−3/2) | to 10⁻¹⁰ |
 | CMB temperature today | 2.7255 K | 2.7255 K |
 | Hawking T ∝ 1/M | 2× mass → 0.5× temp | confirmed |
 | BH entropy ∝ M² | 2× mass → 4× entropy | confirmed |
@@ -142,6 +145,12 @@ All implementations validated against known results:
 | q₀ < 0 (accelerating expansion) | dark energy dominated | confirmed |
 | QED coupling increases with energy | α(1 TeV) > α(M_Z) | confirmed |
 | QCD asymptotic freedom | α_s(1 TeV) < α_s(M_Z) | confirmed |
+| One-loop α_s(1 TeV), n_f = 5 | 0.08769 | 0.08769 |
+| Running consistent with β(α) = dα/d ln μ | finite difference | to 10⁻⁶ |
+| Position-space propagator Δ_F(t, 0) | e^{−im\|t\|}/(2m) | converges with cutoff |
+| Kinetic energy at 1 m/s | ½mv² | to 10⁻¹⁵ |
+| Orbital speed at the ISCO | c/2 | to 10⁻¹² |
+| Shapiro radar echo (Sun, 1 AU) | ≈ 239 µs | confirmed |
 | Casimir force at 1 μm | ~1.3e-3 N/m² | confirmed |
 | Mandelstam identity s+t+u = Σm² | for 2→2 scattering | confirmed |
 | Holographic bound = BH entropy | for Schwarzschild BH | confirmed |
@@ -169,8 +178,8 @@ hisab (math foundation)
 The unified module provides bridge functions for [bhava](https://crates.io/crates/bhava) (emotional states) and [soorat](https://crates.io/crates/soorat) (visible world):
 
 - **Scale 3**: Planetary field → personality manifestation (via jyotish) — `PlanetaryField`
-- **Scale 4**: Stellar influence → soul motivation layers (via tara) — stub
-- **Scale 5**: Galactic structure → civilizational personality fields (via brahmanda) — stub
+- **Scale 4**: Stellar influence → soul motivation layers (via tara) — `StellarField`
+- **Scale 5**: Galactic structure → civilizational personality fields (via brahmanda) — `GalacticField`
 - **Scale 6**: Cosmic expansion → manifestation intensity scalar — `bridge_scale_6()`
 - **Scale 7**: Cosmic breath phase → unity/differentiation cycle — `bridge_scale_7()`
 
@@ -182,12 +191,12 @@ Bridge functions are dependency-free (f64 primitives only) — see [ADR-003](doc
 
 | Module | Tests | Status |
 |--------|-------|--------|
-| relativity | 31 | Complete (SR + GR + BH + lensing) |
-| cosmology | 15 | Complete (Friedmann + expansion) |
-| quantum_field | 47 | Complete (propagators + vacuum + coupling + Feynman) |
-| unified | 40 | Complete (holographic + fixed point + Scale 3-7 bridges) |
+| relativity | 54 | Complete (SR + GR + BH + lensing) |
+| cosmology | 27 | Complete (Friedmann + expansion, curvature-aware distances) |
+| quantum_field | 70 | Complete (propagators + vacuum + coupling + Feynman) |
+| unified | 60 | Complete (holographic + fixed point + Scale 3-7 bridges) |
 
-279 tests, 14 benchmarks, 4 examples, 9 doc tests, 92% coverage, clippy clean, zero `unsafe`.
+360 tests (222 unit, 74 adversarial, 34 invariant, 17 serde, 4 integration, 9 doc), 20 benchmarks, 4 examples, clippy clean, `unsafe` forbidden. MSRV 1.100.
 
 ## Documentation
 

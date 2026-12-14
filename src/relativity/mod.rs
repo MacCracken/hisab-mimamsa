@@ -1,7 +1,7 @@
 //! General & Special Relativity
 //!
 //! Spacetime metrics, geodesics, Lorentz transformations, gravitational lensing,
-//! black hole thermodynamics, and Penrose diagrams.
+//! and black hole thermodynamics.
 
 pub mod black_hole;
 pub mod geodesic;

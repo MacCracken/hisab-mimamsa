@@ -7,6 +7,100 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] — 2026-12-14
+
+P(-1) audit release: toolchain and dependency refresh, and a physics bug sweep. No public signature changed; one function and one constant were added. Several numerical results change because the functions computing them were wrong; see **Fixed**. Inputs that used to produce unphysical `Ok` values are now rejected; see **Changed**.
+
+Each fix is pinned by a regression test against an independent value. Some come from a stdlib-Python transcription: QCD running, the age, the comoving distance and the position-space propagator. Others are closed forms: the Einstein–de Sitter age, Mattig's open-universe distance, the ISCO speed c/2, e^{−im|t|}/2m and ½mv².
+
+### Fixed
+
+- **QCD running coupling** (`running_coupling_qcd_analytic`, `running_coupling_qcd`, `beta_qcd_one_loop`, and `scale_coupling_qcd` through them):
+  - The β-function was the d/d ln μ² form, −(33 − 2n_f)α_s²/(12π), but the RK4 and the analytic formula both integrated it over ln μ, so α_s ran at half the correct rate.
+  - From α_s(M_Z) = 0.1179 with n_f = 6, α_s(1 TeV) was 0.1019 and is now 0.0897; α_s(10 GeV) was 0.1379 and is now 0.1661.
+  - `beta_qcd_one_loop` now returns dα_s/d ln μ = −(33 − 2n_f)α_s²/(6π), the same convention as `beta_qed_one_loop`, so the two are comparable.
+- **Position-space propagator** (`scalar_propagator_position_space`):
+  - It summed i/(E² − m² + iε) on a grid with ε = 10⁻¹⁰, far below the grid spacing. The on-shell pole contribution, the whole real part, was lost, and the result was wrong at O(1): −2.66i instead of 0.4975 − 0.0499i for m = 1, t = 0.1 (n = 256, Λ = 50).
+  - The iε limit is now taken analytically (Sokhotski–Plemelj). The real part cos(mt)/2m is exact. The principal value integrand has the pole removed in closed form, without cancellation.
+  - The result converges to e^{−im|t|}/(2m) as the cutoff grows. The FFT, which only computed a plain sum, is gone.
+- **Age, lookback time and comoving distance** (`age_of_universe`, `lookback_time`, `comoving_distance`, and the distances built on it):
+  - The trapezoid rule on a linear z grid put almost no points at low z. `age_of_universe(z_max = 1100, n = 10 000)` was 0.15% high (13.812 instead of 13.790 Gyr), and at n = 100 it was off by a factor of 5.8.
+  - They now use composite Simpson in ln(1+z), with 2n + 1 evaluations of H (1.0.0 used 2n). At n = 100 the age is accurate to 3×10⁻⁸ and the comoving distance to 10⁻⁷, up to z = 1100.
+- **Luminosity and angular-diameter distances** ignored curvature: they used the line-of-sight comoving distance for any Ω_k. They now use the transverse comoving distance (Hogg 1999, Eq. 16), which matches Mattig's closed form to 10⁻⁹. For flat cosmologies, including `planck2018()`, values change only through the quadrature fix.
+- **`CosmologicalParameters::is_flat`** only checked the closure relation, so a consistent open universe (Ω_m = 0.3, Ω_Λ = 0.6, Ω_k = 0.1) reported flat. It now requires Ω_k ≈ 0 and Ω_m + Ω_r + Ω_Λ ≈ 1.
+- **Kinetic energy** (`kinetic_energy`): (γ − 1)mc² cancels at low speed. It gave 0 J for 1 kg at 1 m/s and was 2% high at 30 m/s. γ − 1 is now evaluated as β²γ²/(γ + 1), which matches ½mv² to 10⁻¹⁵.
+- **Orbital velocity** (`schwarzschild_orbital_velocity`) returned speeds above c between the horizon and the photon sphere (1 < r/r_s ≤ 1.5), where no circular orbit exists. Those radii now return `Singularity`. The docs state that orbits are stable only for r ≥ r_isco.
+- **`HBAR_C_SQ_GEV2_FM2`** held the GeV²·mb value, 0.3894, ten times too large for its name and doc. It is now 0.038 937 937 GeV²·fm². The new `HBAR_C_SQ_GEV2_MB` holds 0.3894 for millibarns.
+- **Point-lens magnification** (`point_lens_magnification`) returned `Ok(∞)` at u = 0, against ADR-001, and a negative magnification for u < 0. u = 0 now returns `Divergence` and u < 0 is rejected. Large u uses an overflow-free form, so μ → 1 instead of an error above u ≈ 10¹⁵⁴.
+- **Shapiro delay** (`shapiro_delay`): the docs called r₁ and r₂ emitter and receiver distances, but the formula is the round-trip radar-echo delay. The docs now say so (one way is half). An impact parameter larger than an endpoint distance gave a negative or meaningless delay and is now rejected.
+- **Effective potential** (`schwarzschild_effective_potential`): the docs gave L²/(r²c²) for the timelike case while the code used ℓ²/r². The docs now define ℓ = L/(mc) in metres and give the ε = 1, 0, −1 form.
+- **Interval classification** (`FourVector::interval_type`) used an absolute 10⁻¹² band, so in SI units rounding alone could make a lightlike vector timelike or spacelike. The band is now relative to ct² + |x|².
+- **`FourVector` bound**: components up to √(f64::MAX) let `invariant_interval` overflow to ∞, because it sums three squares. The bound is now √(f64::MAX)/2. `boost_x` validates its output instead of returning non-finite vectors.
+- **Momentum conservation and Mandelstam checks** used absolute tolerances (10⁻⁸ GeV; 10⁻⁶(Σm² + 1)). They accepted a 10⁻⁶ energy imbalance at keV scales and rejected correct kinematics above s ~ 10¹⁰ GeV². Both tolerances are now 10⁻⁹ relative to the size of the momenta. `check_momentum_conservation` errors on non-finite components, and `verify_mandelstam_identity` on non-finite masses.
+- **`zero_point_energy_sum`** looped n_max times, so with n_max near `usize::MAX` it never returned. It now uses the closed form n(n+1)/2.
+- **Scale 5 density pressure** (`bridge_scale_5`): the documented anchors are δ = −1 → 0 and δ = 0 → 0.5, but the logistic of δ gave 0.27 for an empty void, so the field never covered [0, 1]. It is now ρ/(ρ + ρ̄) = (1 + δ)/(2 + δ), a logistic in ln(1 + δ). δ = 5 now gives 0.857 (was 0.993) and δ = −0.8 gives 0.167 (was 0.31).
+- **Scale 5 filamentarity** assumed sorted tidal eigenvalues and returned clamped garbage otherwise; they are now sorted. The isotropy test is relative to the eigenvalue scale (was an absolute 10⁻¹⁵). The docs now describe the actual mapping: 0 sheet-like, 1 filament-like, 0.5 isotropic.
+- **Aspect tension and harmony** (`aspect_tension_harmony`) only recognised separations given in [0°, 180°], so 270° and −90° were not squares. Angles are now folded to [0°, 180°] first.
+- **House emphasis** (`house_emphasis`): a house with equal cusps took the wrap-around branch and captured every planet. Zero-width houses are now empty.
+- **`BridgeOutput::convergence_rate`** was a forward difference with Δz = 0.01: 0.05% off at z = 0 and 0.7% at z = 1. It is now the analytic |dI/dz| = Ω_Λ(dE²/dz)/E⁴.
+- `bench-history.sh` converted units with `bc`, which is often not installed; µs and ms results were then written to `time_ns` unconverted. It now uses `awk`. No recorded rows were affected, because all were in ns.
+
+### Changed
+
+- **MSRV raised to 1.100** (edition 2024 remains the latest edition). The toolchain is stable 1.100.1, and CI's MSRV job runs on 1.100.
+- Dependencies set to their latest releases: serde 1.0.230, thiserror 2.0.21, tracing 0.1.44, tracing-subscriber 0.3.23. Dev-dependencies: criterion 0.8.2, serde_json 1.0.157. Cargo.lock refreshed.
+- `hisab` 1.4.0 is now built with `default-features = false, features = ["num"]`. Only `Complex` and RK4 are used, so consumers no longer compile hisab's transforms, geometry and calculus modules.
+- Constants: α and mₑ updated to CODATA 2022 (relative changes 7×10⁻¹⁰ and 1.4×10⁻⁹). α_s(M_Z) and M_Z stay at their PDG 2020 values.
+- **Input validation.** ADR-001 promises that an `Ok` value is physically meaningful, so these inputs now return errors:
+  - Negative masses, in `schwarzschild_radius` (M = 0 still gives 0) and everything built on it. Black-hole thermodynamics requires M > 0.
+  - b ≤ 0 or r ≤ 0 in `light_deflection_weak_field`, `shapiro_delay` and `schwarzschild_effective_potential`, and negative mass in `einstein_ring_radius`.
+  - |u| or |v| > c in `velocity_addition`, with `Superluminal`. |v| = c is still accepted.
+  - Non-finite cosmological parameters and h0 ≤ 0, with `InvalidCosmology`. `cosmic_phase` used to classify NaN parameters as dark-energy dominated.
+  - z < −1 (a < 0) in `hubble_parameter`, `scale_factor` and `cmb_temperature`. z = −1 (a → ∞) remains valid where the result is finite, e.g. H → H₀√Ω_Λ. `redshift_from_scale_factor` rejects a ≤ 0, and `hubble_parameter` rejects redshifts where H² < 0.
+  - n = 0 steps in `age_of_universe`, `comoving_distance`, `lookback_time`, `running_coupling_qed` and `running_coupling_qcd`. They used to return 0, or α₀ unchanged at any μ.
+  - A run across the one-loop Landau pole in the numerical `running_coupling_qed` and `running_coupling_qcd`, with `Divergence`, as the analytic versions already did.
+  - mass ≤ 0 or e_max ≤ mass in `scalar_propagator_position_space`. `n_points` may now be any n ≥ 1; it no longer needs to be a power of two.
+- New: `expansion::transverse_comoving_distance` and `constants::HBAR_C_SQ_GEV2_MB`.
+- Docs: module docs no longer claim Kerr or FLRW metrics or Penrose diagrams. The README lists Scale 4 and 5 as implemented, not stubs. Convention notes on β-functions (dα/d ln μ), cross-section kinematics (|p_f| = |p_i|) and the age (time since z_max).
+- CI: actions updated to `checkout` v7, `codecov-action` v7, `upload-artifact` v7, `download-artifact` v8 and `action-gh-release` v3. Added `Swatinem/rust-cache`, `llvm-tools-preview` for coverage and `fail-fast: false` on the test matrix. The release job checks Cargo.toml as well as VERSION against the tag.
+- cargo-deny: `unused-allowed-license = "allow"`, so the allow-list no longer warns for licenses no current dependency uses.
+- Removed the redundant `package.homepage`, which cargo 1.100 warns about because it equals `repository`.
+- SECURITY.md lists 1.0.x as supported (it still listed only 0.1.x).
+
+### Added
+
+- Regression tests for every fix above. With all features there are 360 tests (290 in 1.0.0): 222 unit, 74 adversarial, 34 invariant, 17 serde, 4 integration and 9 doc tests.
+- Adversarial fuzzing now also covers:
+  - hostile values in every `CosmologicalParameters` field;
+  - the numerical couplings and the position-space propagator;
+  - the Scale 3, 4 and 5 bridges and `BridgeOutput`;
+  - `zero_point_energy_sum` with `usize::MAX`.
+- New invariants: kinetic + rest energy = total energy, Etherington reciprocity with curvature, one-loop running composes (M_Z → 10 GeV → 1 TeV equals M_Z → 1 TeV), and |Δ_F(t)| = 1/2m.
+- Benchmarks for kinetic energy, the age, the comoving and curved luminosity distances, RK4 QCD running, the position-space propagator and the zero-point sum, in a new cosmology group (there was none). The 1.0.1 baseline is recorded in `bench-history.csv` and `BENCHMARKS.md`.
+
+### Performance
+
+Measured as an A/B within one binary that links the published `hisab-mimamsa` 1.0.0 and this release, so both run under the same compiler (rustc 1.100.1) and criterion 0.8.2. Medians:
+
+| Benchmark | 1.0.0 | 1.0.1 | Change |
+|---|---:|---:|---|
+| `zero_point_energy_sum` (n_max = 10⁶) | 721 µs | 8.2 ns | −100%: closed form instead of a loop |
+| `age_of_universe` (z = 1100, n = 10 000) | 75.0 µs | 32.8 µs | −56% |
+| `age_of_universe` (z = 1100, n = 100) | 768 ns | 370 ns | −52%; error 3×10⁻⁸ (1.0.0: ×5.8 off) |
+| `comoving_distance` (z = 1, n = 100) | 733 ns | 375 ns | −49% |
+| `luminosity_distance` (z = 1, n = 100) | 740 ns | 385 ns | −48% |
+| `scalar_propagator_position_space` (n = 4096) | 128 µs | 80.7 µs | −37%: no FFT |
+| `point_lens_magnification` | 8.8 ns | 7.6 ns | −15% |
+| `bridge_scale_5` | 15.4 ns | 14.9 ns | −3% |
+| `BridgeOutput::at_redshift` | 45.5 ns | 45.1 ns | −1%: analytic slope replaces a second intensity evaluation |
+| `running_coupling_qcd` (RK4, 100 steps) | 4.46 µs | 4.48 µs | 0% |
+| `lorentz_factor` | 8.7 ns | 8.8 ns | +2% |
+| `hubble_parameter` | 8.6 ns | 8.8 ns | +3%: parameter validation |
+| `kinetic_energy` | 14.0 ns | 16.3 ns | +17%: cancellation-free γ − 1 |
+| `FourVector::boost_x` | 13.4 ns | 17.4 ns | +29%: the boosted vector is validated |
+
+The distance and time integrals do 2n + 1 evaluations of E(z) instead of 2n, and step through the geometric nodes in 1 + z by multiplication, so each evaluation is cheaper than in 1.0.0 (no repeated validation, no exp). At equal accuracy the gain is much larger: 1.0.0 needed n ≫ 10⁴ to reach the 3×10⁻⁸ that n = 100 now gives.
+
 ## [1.0.0] — 2026-03-31
 
 ### Added

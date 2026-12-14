@@ -309,12 +309,9 @@ fn fuzz_einstein_ring() {
 #[test]
 fn fuzz_point_lens_magnification() {
     for &u in &HOSTILE {
+        // u = 0 diverges: an error, never Ok(∞) (ADR-001).
         let mu = lensing::point_lens_magnification(u);
-        match mu {
-            // u ≈ 0 → infinite magnification is physically correct (point source)
-            Ok(v) if v.is_infinite() && u.abs() < 1e-15 => {}
-            other => assert_result_sound(other, &format!("point_lens_magnification({u})")),
-        }
+        assert_result_sound(mu, &format!("point_lens_magnification({u})"));
     }
 }
 
@@ -452,6 +449,57 @@ mod cosmology_fuzz {
         for &a in &HOSTILE {
             let z = expansion::redshift_from_scale_factor(a);
             assert_result_sound(z, &format!("redshift_from_scale_factor(a={a})"));
+        }
+    }
+
+    #[test]
+    fn fuzz_transverse_comoving_distance() {
+        for &z in &HOSTILE {
+            let d = expansion::transverse_comoving_distance(&params(), z, 10);
+            assert_result_sound(d, &format!("transverse_comoving_distance(z={z})"));
+        }
+        for ok in [-0.9, -0.1, 0.1, 0.9] {
+            let mut p = params();
+            p.omega_k = ok;
+            p.omega_lambda = 1.0 - p.omega_m - p.omega_r - ok;
+            for &z in &HOSTILE {
+                let d = expansion::transverse_comoving_distance(&p, z, 10);
+                assert_result_sound(d, &format!("transverse_comoving_distance(Ω_k={ok}, z={z})"));
+            }
+        }
+    }
+
+    /// Every hostile value in every parameter field.
+    fn hostile_params() -> Vec<friedmann::CosmologicalParameters> {
+        let mut out = Vec::new();
+        for &h in &HOSTILE {
+            for field in 0..5 {
+                let mut p = params();
+                match field {
+                    0 => p.h0 = h,
+                    1 => p.omega_m = h,
+                    2 => p.omega_r = h,
+                    3 => p.omega_lambda = h,
+                    _ => p.omega_k = h,
+                }
+                out.push(p);
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn fuzz_hostile_parameters() {
+        for p in hostile_params() {
+            let ctx = format!("{p:?}");
+            assert_result_sound(friedmann::hubble_parameter(&p, 1.0), &ctx);
+            assert_result_sound(friedmann::deceleration_parameter_now(&p), &ctx);
+            assert_result_sound(friedmann::age_of_universe(&p, 1100.0, 20), &ctx);
+            assert_result_sound(expansion::comoving_distance(&p, 1.0, 20), &ctx);
+            assert_result_sound(expansion::luminosity_distance(&p, 1.0, 20), &ctx);
+            assert_result_sound(expansion::angular_diameter_distance(&p, 1.0, 20), &ctx);
+            assert_result_sound(expansion::lookback_time(&p, 1.0, 20), &ctx);
+            assert_result_sound(expansion::hubble_distance(&p), &ctx);
         }
     }
 
@@ -611,6 +659,49 @@ mod qft_fuzz {
     }
 
     #[test]
+    fn fuzz_running_coupling_numerical() {
+        for &h in &HOSTILE {
+            for n in [0, 1, 50] {
+                let r = coupling::running_coupling_qed(h, 91.0, 200.0, n);
+                assert_result_sound(r, &format!("running_coupling_qed(alpha={h}, n={n})"));
+                let r = coupling::running_coupling_qed(1.0 / 137.0, 91.0, h, n);
+                assert_result_sound(r, &format!("running_coupling_qed(mu={h}, n={n})"));
+                let r = coupling::running_coupling_qcd(h, 91.0, 200.0, 5, n);
+                assert_result_sound(r, &format!("running_coupling_qcd(alpha={h}, n={n})"));
+                let r = coupling::running_coupling_qcd(0.118, 91.0, h, 5, n);
+                assert_result_sound(r, &format!("running_coupling_qcd(mu={h}, n={n})"));
+            }
+        }
+    }
+
+    #[test]
+    fn fuzz_position_space_propagator() {
+        for &h in &HOSTILE {
+            for n in [0, 1, 3, 64] {
+                for (m, t, cutoff) in [(h, 0.5, 10.0), (1.0, h, 10.0), (1.0, 0.5, h)] {
+                    let r = propagator::scalar_propagator_position_space(m, t, n, cutoff);
+                    if let Ok(z) = r {
+                        assert!(
+                            z.re.is_finite() && z.im.is_finite(),
+                            "position_space(m={m}, t={t}, n={n}, Λ={cutoff}): non-finite Ok"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fuzz_zero_point_energy_sum() {
+        for &h in &HOSTILE {
+            for n in [0, 1, 1000, usize::MAX] {
+                let r = vacuum::zero_point_energy_sum(h, n);
+                assert_result_sound(r, &format!("zero_point_energy_sum({h}, {n})"));
+            }
+        }
+    }
+
+    #[test]
     fn fuzz_mandelstam_s() {
         for &h in &HOSTILE {
             let p_ok = FourMomentum::new(5.0, 3.0, 0.0, 0.0).unwrap();
@@ -741,6 +832,103 @@ mod unified_fuzz {
         for &h in &HOSTILE {
             let r = scale_bridge::bridge_scale_6(&params(), h);
             assert_result_sound(r, &format!("bridge_scale_6({h})"));
+        }
+    }
+
+    #[test]
+    fn fuzz_bridge_output() {
+        for &h in &HOSTILE {
+            if let Ok(out) = scale_bridge::BridgeOutput::at_redshift(&params(), h) {
+                for v in [
+                    out.intensity,
+                    out.phase,
+                    out.unity_param,
+                    out.convergence_rate,
+                ] {
+                    assert!(v.is_finite(), "BridgeOutput::at_redshift({h}): {out:?}");
+                }
+            }
+        }
+        let mut p = params();
+        p.omega_m = f64::NAN;
+        assert!(scale_bridge::BridgeOutput::at_redshift(&p, 0.0).is_err());
+        assert!(fixed_point::cosmic_phase(&p, 0.0).is_err());
+    }
+
+    fn assert_unit(v: f64, ctx: &str) {
+        assert!((0.0..=1.0).contains(&v), "{ctx}: {v} outside [0, 1]");
+    }
+
+    #[test]
+    fn fuzz_bridge_scale_4() {
+        for &h in &HOSTILE {
+            let cases = [
+                (h, 1.0, 4.6e9, 1e10, 0.0),
+                (5772.0, h, 4.6e9, 1e10, 0.0),
+                (5772.0, 1.0, h, 1e10, 0.0),
+                (5772.0, 1.0, 4.6e9, h, 0.0),
+                (5772.0, 1.0, 4.6e9, 1e10, h),
+            ];
+            for (t, l, age, life, feh) in cases {
+                if let Ok(f) = scale_bridge::bridge_scale_4(t, l, age, life, feh) {
+                    let ctx = format!("bridge_scale_4({t}, {l}, {age}, {life}, {feh})");
+                    assert_unit(f.lifecycle_fraction, &ctx);
+                    assert_unit(f.luminosity_intensity, &ctx);
+                    assert_unit(f.thermal_temperament, &ctx);
+                    assert_unit(f.compositional_complexity, &ctx);
+                    assert_unit(f.evolutionary_urgency, &ctx);
+                    assert!(f.spectral_archetype <= 6, "{ctx}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fuzz_bridge_scale_5() {
+        for &h in &HOSTILE {
+            let eig = [1.0, 0.3, -0.5];
+            let results = [
+                scale_bridge::bridge_scale_5(h, 0.0, 1.0, 0.01, 8.7, &eig, 0.0),
+                scale_bridge::bridge_scale_5(10.0, h, 1.0, 0.01, 8.7, &eig, 0.0),
+                scale_bridge::bridge_scale_5(10.0, 0.0, h, 0.01, 8.7, &eig, 0.0),
+                scale_bridge::bridge_scale_5(10.0, 0.0, 1.0, h, 8.7, &eig, 0.0),
+                scale_bridge::bridge_scale_5(10.0, 0.0, 1.0, 0.01, h, &eig, 0.0),
+                scale_bridge::bridge_scale_5(10.0, 0.0, 1.0, 0.01, 8.7, &[h, h, h], 0.0),
+                scale_bridge::bridge_scale_5(10.0, 0.0, 1.0, 0.01, 8.7, &[h, 0.0, -h], h),
+            ];
+            for f in results.into_iter().flatten() {
+                let ctx = format!("bridge_scale_5 with {h}: {f:?}");
+                assert_unit(f.concentration, &ctx);
+                assert_unit(f.density_pressure, &ctx);
+                assert_unit(f.structure_growth, &ctx);
+                assert_unit(f.cosmic_activity, &ctx);
+                assert_unit(f.chemical_complexity, &ctx);
+                assert_unit(f.filamentarity, &ctx);
+                assert!(f.web_environment <= 3, "{ctx}");
+            }
+        }
+    }
+
+    #[test]
+    fn fuzz_bridge_scale_3() {
+        for &h in &HOSTILE {
+            let lon = [
+                h, 35.0, 65.0, 95.0, 125.0, 155.0, 185.0, 215.0, 245.0, 275.0,
+            ];
+            let cusps: [f64; 12] = std::array::from_fn(|i| i as f64 * 30.0);
+            let _ = scale_bridge::bridge_scale_3(&lon, &cusps, &[(90.0, 1.0)], &[1.0; 10]);
+            let cusps_h: [f64; 12] =
+                std::array::from_fn(|i| if i == 3 { h } else { i as f64 * 30.0 });
+            if let Ok(f) = scale_bridge::bridge_scale_3(
+                &[5.0; 10],
+                &cusps_h,
+                &[(h, 1.0), (90.0, h)],
+                &[h, 1.0],
+            ) {
+                assert!((f.house_emphasis.iter().sum::<f64>() - 1.0).abs() < 1e-12);
+                assert_unit(f.aspect_tension, "tension");
+                assert_unit(f.aspect_harmony, "harmony");
+            }
         }
     }
 
