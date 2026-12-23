@@ -1,0 +1,158 @@
+# propagator.tcyr — 1.0.1's fifteen tests of quantum_field/propagator.rs, each held at least as tightly. Every value is
+# the golden module `propagator`'s.
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/quantum_field.cyr"
+include "src/propagator.cyr"
+include "tests/check.cyr"
+
+const EPSILON = 0.0000000001;                           # MIMAMSA_DEFAULT_EPSILON
+
+# How far `z` is from re + i·im.
+fn gap(z: *MimamsaComplex, re: f64, im: f64): f64 {
+    var x: f64 = z.re - re;
+    var y: f64 = z.im - im;
+    return f64_sqrt(x * x + y * y);
+}
+
+# rust src/quantum_field/propagator.rs: test_scalar_propagator_on_shell_large, test_scalar_propagator_off_shell_small
+# rust src/quantum_field/propagator.rs: test_gauge_boson_propagator_massless, test_propagator_symmetry
+# rust src/quantum_field/propagator.rs: test_fermion_propagator_matches_scalar
+fn momentum_space() {
+    test_group("by momentum");
+    var p: MimamsaFourMomentum;
+    var z: MimamsaComplex;
+    var y: MimamsaComplex;
+    var m: f64 = MIMAMSA_M_ELECTRON_GEV;
+    assert(MIMAMSA_DEFAULT_EPSILON == EPSILON, "ε is 1e-10");
+    four(&p, m, 0.0, 0.0, 0.0);
+    var e = mimamsa_scalar_propagator(&z, &p, m, EPSILON, 0);
+    assert(e == MIMAMSA_ERR_NONE && z.re == 1.0 / EPSILON && z.im == 0.0, "1/ε on the mass shell");
+    e = mimamsa_fermion_propagator_scalar(&y, &p, m, EPSILON, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && memeq(&y, &z, sizeof(MimamsaComplex)) == 1, 1, "... and for a fermion");
+    four(&p, 100.0, 0.0, 0.0, 0.0);
+    e = mimamsa_scalar_propagator(&z, &p, m, EPSILON, 0);
+    assert(e == MIMAMSA_ERR_NONE && off(z.im, 0.0001000000000026112) < 0.000000000000001, "1/p² far off it");
+    assert(off(z.re, EPSILON * z.im * z.im) < 0.000000000000001, "... and ε/p⁴ beside it");
+    four(&p, 10.0, 5.0, 0.0, 0.0);
+    e = mimamsa_gauge_boson_propagator(&z, &p, EPSILON, 0);
+    assert(e == MIMAMSA_ERR_NONE && off(z.im, -1.0 / 75.0) < 0.000000000000001, "a photon's is −i/k²");
+    assert(z.re < 0.0, "... with its real part below 0");
+    four(&p, 5.0, 3.0, 1.0, 2.0);
+    e = mimamsa_scalar_propagator(&z, &p, 1.0, EPSILON, 0);
+    four(&p, -5.0, -3.0, -1.0, -2.0);
+    e = e | mimamsa_scalar_propagator(&y, &p, 1.0, EPSILON, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && memeq(&y, &z, sizeof(MimamsaComplex)) == 1, 1, "p and −p have the same");
+    return 0;
+}
+
+# 1.0.1 gave 0 with success here, for hisab 1.4.0's division squared the divisor (ADR 007 row A9).
+fn high_energy() {
+    test_group("far above 1e77 GeV");
+    var p: MimamsaFourMomentum;
+    var z: MimamsaComplex;
+    var bits = 0x4FFBA2BFD0D5FF5B;                                                               # 2e77
+    var energy: f64 = load64(&bits);
+    four(&p, energy, 0.0, 0.0, 0.0);
+    var e = mimamsa_scalar_propagator(&z, &p, 1.0, EPSILON, 0);
+    assert(e == MIMAMSA_ERR_NONE && off(z.im * energy * energy, 1.0) < 0.000000000000001, "1/E² still");
+    energy = _MIMAMSA_INTERVAL_LARGE;
+    four(&p, energy, 0.0, 0.0, 0.0);
+    e = mimamsa_gauge_boson_propagator(&z, &p, EPSILON, 0);
+    assert(e == MIMAMSA_ERR_NONE && off(z.im * energy * energy, -1.0) < 0.000000000000001, "... and at 1e150");
+    return 0;
+}
+
+# rust src/quantum_field/propagator.rs: test_propagator_nan_rejected, test_epsilon_zero_rejected
+# rust src/quantum_field/propagator.rs: test_gauge_epsilon_zero_rejected, test_position_space_bad_n_rejected
+# rust src/quantum_field/propagator.rs: test_position_space_bad_emax_rejected, test_position_space_bad_mass_rejected
+fn refused() {
+    test_group("what is refused");
+    var p: MimamsaFourMomentum;
+    var z: MimamsaComplex;
+    z.re = 7.0;
+    z.im = 7.0;
+    four(&p, 1.0, 0.0, 0.0, 0.0);
+    assert_eq(mimamsa_scalar_propagator(&z, &p, 0.0 / 0.0, EPSILON, 0), MIMAMSA_ERR_NON_FINITE, "a NaN for the mass");
+    assert_eq(mimamsa_scalar_propagator(&z, &p, 0.5, 0.0, 0), MIMAMSA_ERR_COMPUTATION, "ε = 0");
+    assert_eq(mimamsa_scalar_propagator(&z, &p, 0.5, -EPSILON, 0), MIMAMSA_ERR_COMPUTATION, "... and below");
+    assert_eq(mimamsa_fermion_propagator_scalar(&z, &p, 0.5, 0.0, 0), MIMAMSA_ERR_COMPUTATION, "... for a fermion");
+    assert_eq(mimamsa_gauge_boson_propagator(&z, &p, 0.0, 0), MIMAMSA_ERR_COMPUTATION, "... and a photon");
+    assert_eq(mimamsa_gauge_boson_propagator(&z, &p, -1.0, 0), MIMAMSA_ERR_COMPUTATION, "... and below");
+    assert_eq(timed(&z, 1.0, 0.1, 0, 50.0), MIMAMSA_ERR_COMPUTATION, "no node");
+    assert_eq(timed(&z, 1.0, 0.1, -256, 50.0), MIMAMSA_ERR_COMPUTATION, "... or fewer");
+    assert_eq(timed(&z, 1.0, 0.1, 256, 0.0), MIMAMSA_ERR_COMPUTATION, "a cutoff of 0");
+    assert_eq(timed(&z, 1.0, 0.1, 256, -1.0), MIMAMSA_ERR_COMPUTATION, "... or below");
+    assert_eq(timed(&z, 1.0, 0.1, 256, 1.0), MIMAMSA_ERR_COMPUTATION, "... or at the mass");
+    assert_eq(timed(&z, 0.0, 0.1, 256, 50.0), MIMAMSA_ERR_COMPUTATION, "a mass of 0");
+    assert_eq(timed(&z, -1.0, 0.1, 256, 50.0), MIMAMSA_ERR_COMPUTATION, "... or below");
+    assert(z.re == 7.0 && z.im == 7.0, "... with nothing written");
+    assert_eq(timed(&z, 1.0, 0.1, 100, 50.0), MIMAMSA_ERR_NONE, "any count of nodes from 1 is taken");
+    return 0;
+}
+
+# mimamsa_scalar_propagator_position_space without a record for its error.
+fn timed(z: *MimamsaComplex, m: f64, t: f64, n, cutoff: f64): i64 {
+    return mimamsa_scalar_propagator_position_space(z, m, t, n, cutoff, 0);
+}
+
+# How far the propagator is from its value without a cutoff, e^(−im|t|)/(2m); or 1 when its real part is not cos(mt)/2m
+# to the last digits.
+fn from_exact(m: f64, t: f64, n, cutoff: f64): f64 {
+    var z: MimamsaComplex;
+    var e = timed(&z, m, t, n, cutoff);
+    var turned: f64 = m * f64_abs(t);
+    var re: f64 = _mimamsa_cos(turned);
+    var im: f64 = _mimamsa_sin(turned);
+    re = re / (2.0 * m);
+    im = -im / (2.0 * m);
+    if (e != MIMAMSA_ERR_NONE || f64_abs(z.re - re) > 0.0000000000000002) { return 1.0; }
+    return gap(&z, re, im);
+}
+
+# rust src/quantum_field/propagator.rs: test_position_space_propagator_runs, test_position_space_converges_to_exact
+# rust src/quantum_field/propagator.rs: test_position_space_equal_time_limit, test_position_space_grid_hits_pole
+fn position_space() {
+    test_group("by time at one place");
+    var z: MimamsaComplex;
+    var e = timed(&z, 1.0, 0.1, 256, 50.0);
+    assert(e == MIMAMSA_ERR_NONE && gap(&z, 0.4975020826390129, -0.0510587998506398) < 0.000000000000001,
+        "a mass of 1 and a time of 0.1");
+    assert(from_exact(1.0, 1.0, 4096, 50.0) < 0.00004, "4e-5 from the exact value at a cutoff of 50");
+    assert(from_exact(1.0, -1.0, 4096, 50.0) < 0.00004, "... whichever event is first");
+    assert(from_exact(0.5, 2.0, 65536, 200.0) < 0.000004, "4e-6 at 200");
+    assert(from_exact(2.0, 3.0, 16384, 1000.0) < 0.00000003, "3e-8 at 1,000");
+    e = timed(&z, 1.0, 0.0, 16, 10000.0);
+    var pi: f64 = _MIMAMSA_PI;
+    assert(e == MIMAMSA_ERR_NONE && z.re == 0.5, "at t = 0 it is 1/(2m)");
+    assert(f64_abs(z.im + 1.0 / (pi * 10000.0)) < 0.0000000000002, "... − i/(πΛ)");
+    # 1.0.1 took the logarithm of a number near 1, and gave 0 here (ADR 007 row A4).
+    var far: f64 = 100000000000000000.0;
+    e = timed(&z, 1.0, 0.0, 16, far);
+    assert(e == MIMAMSA_ERR_NONE && off(z.im, -1.0 / (pi * far)) < 0.000000000000001, "... at a cutoff of 1e17 too");
+    e = timed(&z, 1.5, 0.7, 3, 3.0);
+    assert(e == MIMAMSA_ERR_NONE && gap(&z, 0.16585701596390903, -0.24652031701708715) < 0.000000000000001,
+        "a node on the pole itself");
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    momentum_space();
+    high_energy();
+    refused();
+    position_space();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

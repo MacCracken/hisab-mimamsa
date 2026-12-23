@@ -15,6 +15,10 @@ load near 88 on 16 cores. Each figure is the least of 45 windows of 65,536 calls
 **The three of M3** (`tests/cosmology.bcyr`, 2026-12-23) were taken the same way at a load near 21: the least of 45 windows of 2,048 calls. Their
 floor, 8 ns, is lost in them. Most of the time is the loop's: 200 values of the integrand, each with a root and a division.
 
+**Four of M4's seven** (`tests/quantum_field.bcyr`, 2026-12-23) were taken the same way at a load near 27: the least of 45 windows, of 65,536
+calls each, or of 32 for the propagator by time. The loop's floor of 8 ns is in them. That propagator calls 8,192 sines, which take nine tenths
+of its time.
+
 Figures are ns per call. "—" is a twin not yet landed. The names are criterion's; `n100` is 100 steps, and `n4096` 4,096 points.
 
 | Bench | Rust 1.0.1 | Cyrius |
@@ -28,13 +32,13 @@ Figures are ns per call. "—" is a twin not yet landed. The names are criterion
 | `age_of_universe_z1100_n100` | 363 | 4,115 |
 | `comoving_distance_z1_n100` | 369 | 4,258 |
 | `luminosity_distance_curved_z1_n100` | 391 | 4,619 |
-| `scalar_propagator` | 5.1 | — |
-| `casimir_force_per_area` | 2.6 | — |
+| `scalar_propagator` | 5.1 | 105 |
+| `casimir_force_per_area` | 2.6 | 40 |
 | `running_coupling_qed_analytic` | 10.5 | — |
 | `running_coupling_qcd_analytic` | 12.3 | — |
 | `running_coupling_qcd_rk4_n100` | 4,452 | — |
-| `scalar_propagator_position_space_n4096` | 80,886 | — |
-| `zero_point_energy_sum_n1e6` | 3.5 | — |
+| `scalar_propagator_position_space_n4096` | 80,886 | 979,690 |
+| `zero_point_energy_sum_n1e6` | 3.5 | 36 |
 | `holographic_bound` | 2.4 | — |
 | `entropy_ratio` | 7.4 | — |
 | `manifestation_intensity` | 12.0 | — |

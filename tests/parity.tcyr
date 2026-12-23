@@ -21,6 +21,9 @@ include "src/geodesic.cyr"
 include "src/lensing.cyr"
 include "src/friedmann.cyr"
 include "src/expansion.cyr"
+include "src/quantum_field.cyr"
+include "src/propagator.cyr"
+include "src/vacuum.cyr"
 include "tests/parity_const.cyr"
 include "tests/parity_fns.cyr"
 include "tests/parity_core.cyr"
@@ -316,7 +319,7 @@ fn main(): i64 {
         modules = modules + 1;
         at = end + 1;
     }
-    assert_eq(modules, 13, "modules.txt lists the golden modules");
+    assert_eq(modules, 16, "modules.txt lists the golden modules");
     assert_eq(fl_poison_violations(), 0, "no write outside a block or after its free");
     _par_summary();
     assert_eq(_par_failed, 0, "every golden row is bit-identical");

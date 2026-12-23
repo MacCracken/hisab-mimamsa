@@ -1,7 +1,8 @@
 # Getting started with hisab-mimamsa
 
-Hisab-Mimamsa is mid-port from Rust to Cyrius. The bundle, `dist/hisab-mimamsa.cyr`, holds the constants, the errors and
-all of `relativity` and `cosmology` so far. This guide covers building the tree and adding a module to it.
+Hisab-Mimamsa is mid-port from Rust to Cyrius. The bundle, `dist/hisab-mimamsa.cyr`, holds the constants, the errors,
+all of `relativity` and `cosmology`, and the momenta, propagators and vacuum of `quantum_field` so far. This guide covers building the tree and
+adding a module to it.
 
 ## Build
 

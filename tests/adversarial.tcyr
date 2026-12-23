@@ -229,6 +229,83 @@ fn cosmology() {
     return verdict(2 * OF_COSMOLOGY, "the least count, and no redshift");
 }
 
+# rust tests/adversarial.rs: fuzz_four_momentum_new, fuzz_scalar_propagator, fuzz_gauge_boson_propagator
+# rust tests/adversarial.rs: fuzz_position_space_propagator
+fn propagators() {
+    test_group("momenta and propagators");
+    var p: MimamsaFourMomentum;
+    var i = 0;
+    while (i < HOSTILE) {
+        var x: f64 = hostile(i);
+        var e = mimamsa_four_momentum_new(fresh(), x, x, x, x, 0);
+        sound(e, 4);
+        i = i + 1;
+    }
+    verdict(HOSTILE, "mimamsa_four_momentum_new");
+    i = 0;
+    while (i < HOSTILE) {                                        # unchecked, as a record can be filled by hand
+        var x: f64 = hostile(i);
+        four(&p, x, x, x, x);
+        sound(mimamsa_four_momentum_invariant_mass_sq(fresh(), &p, 0), 1);
+        sound(mimamsa_four_momentum_spatial_magnitude(fresh(), &p, 0), 1);
+        sound(mimamsa_four_momentum_dot(fresh(), &p, &p, 0), 1);
+        sound(mimamsa_four_momentum_add(fresh(), &p, &p, 0), 4);
+        sound(mimamsa_four_momentum_sub(fresh(), &p, &p, 0), 4);
+        sound(mimamsa_scalar_propagator(fresh(), &p, 1.0, MIMAMSA_DEFAULT_EPSILON, 0), 2);
+        sound(mimamsa_gauge_boson_propagator(fresh(), &p, MIMAMSA_DEFAULT_EPSILON, 0), 2);
+        i = i + 1;
+    }
+    verdict(7 * HOSTILE, "a hostile momentum");
+    four(&p, 5.0, 3.0, 1.0, 0.0);
+    i = 0;
+    while (i < HOSTILE * HOSTILE) {
+        var mass: f64 = hostile(i / HOSTILE);
+        var epsilon: f64 = hostile(i % HOSTILE);
+        sound(mimamsa_scalar_propagator(fresh(), &p, mass, epsilon, 0), 2);
+        sound(mimamsa_fermion_propagator_scalar(fresh(), &p, mass, MIMAMSA_DEFAULT_EPSILON, 0), 2);
+        sound(mimamsa_scalar_propagator(fresh(), &p, 1.0, epsilon, 0), 2);
+        sound(mimamsa_gauge_boson_propagator(fresh(), &p, epsilon, 0), 2);
+        i = i + 1;
+    }
+    verdict(4 * HOSTILE * HOSTILE, "a hostile mass and regulator");
+    i = 0;
+    while (i < 5 * HOSTILE) {
+        var x: f64 = hostile(i / 5);
+        var n = i % 5 - 1;                                       # −1 to 2, and 64
+        if (n == 3) { n = 64; }
+        sound(mimamsa_scalar_propagator_position_space(fresh(), x, 0.5, n, 10.0, 0), 2);
+        sound(mimamsa_scalar_propagator_position_space(fresh(), 1.0, x, n, 10.0, 0), 2);
+        sound(mimamsa_scalar_propagator_position_space(fresh(), 1.0, 0.5, n, x, 0), 2);
+        i = i + 1;
+    }
+    return verdict(15 * HOSTILE, "mimamsa_scalar_propagator_position_space");
+}
+
+# rust tests/adversarial.rs: fuzz_zero_point_energy, fuzz_casimir_force_per_area, fuzz_casimir_energy_per_area
+# rust tests/adversarial.rs: fuzz_regularized_vacuum_energy_density, fuzz_vacuum_energy_density_dimreg
+# rust tests/adversarial.rs: fuzz_zero_point_energy_sum
+fn vacuum() {
+    test_group("the vacuum");
+    each_one(&mimamsa_zero_point_energy, "mimamsa_zero_point_energy");
+    each_one(&mimamsa_casimir_force_per_area, "mimamsa_casimir_force_per_area");
+    each_one(&mimamsa_casimir_energy_per_area, "mimamsa_casimir_energy_per_area");
+    each_one(&mimamsa_regularized_vacuum_energy_density, "mimamsa_regularized_vacuum_energy_density");
+    each_pair(&mimamsa_vacuum_energy_density_dimreg, "mimamsa_vacuum_energy_density_dimreg");
+    var i = 0;
+    while (i < HOSTILE) {
+        var x: f64 = hostile(i);
+        sound(mimamsa_vacuum_energy_density_dimreg(fresh(), x, 1.0, 0), 1);
+        sound(mimamsa_vacuum_energy_density_dimreg(fresh(), 1.0, x, 0), 1);
+        sound(mimamsa_zero_point_energy_sum(fresh(), x, -1, 0), 1);
+        sound(mimamsa_zero_point_energy_sum(fresh(), x, 0, 0), 1);
+        sound(mimamsa_zero_point_energy_sum(fresh(), x, 1, 0), 1);
+        sound(mimamsa_zero_point_energy_sum(fresh(), x, 1000, 0), 1);
+        sound(mimamsa_zero_point_energy_sum(fresh(), x, 0x7FFFFFFFFFFFFFFF, 0), 1);
+        i = i + 1;
+    }
+    return verdict(7 * HOSTILE, "a hostile mass, scale or box");
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
@@ -239,6 +316,8 @@ fn main(): i64 {
     geodesic();
     lensing();
     cosmology();
+    propagators();
+    vacuum();
     return assert_summary();
 }
 

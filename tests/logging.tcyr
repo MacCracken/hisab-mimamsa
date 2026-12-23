@@ -23,6 +23,9 @@ include "src/geodesic.cyr"
 include "src/lensing.cyr"
 include "src/friedmann.cyr"
 include "src/expansion.cyr"
+include "src/quantum_field.cyr"
+include "src/propagator.cyr"
+include "src/vacuum.cyr"
 include "tests/parity_core.cyr"
 
 # What sakshi passed on since the last forget(): how many, the last one's level and text, and the text of all, each
@@ -353,6 +356,55 @@ fn cosmology_spans() {
     return 0;
 }
 
+# Of quantum_field.rs's own file and zero_point_energy there are none. The rest have one at trace, but the propagator
+# by time, whose is at debug.
+fn quantum_spans() {
+    test_group("the spans of quantum_field");
+    var out: f64[4];
+    var p: MimamsaFourMomentum;
+    mimamsa_four_momentum_new(&p, 5.0, 3.0, 1.0, 2.0, 0);
+    area = "quantum_field::";
+    forget(SK_TRACE);
+    mimamsa_scalar_propagator(&out, &p, 1.0, 0.5, 0);
+    nested("propagator::scalar_propagator", "\0");
+    mimamsa_fermion_propagator_scalar(&out, &p, 1.0, 0.5, 0);
+    nested("propagator::fermion_propagator_scalar", "propagator::scalar_propagator\0\0");
+    mimamsa_gauge_boson_propagator(&out, &p, 0.5, 0);
+    nested("propagator::gauge_boson_propagator", "\0");
+    mimamsa_scalar_propagator_position_space(&out, 1.0, 0.5, 2, 10.0, 0);
+    nested("propagator::scalar_propagator_position_space", "\0");
+    mimamsa_zero_point_energy_sum(&out, 1.0, 2, 0);
+    nested("vacuum::zero_point_energy_sum", "\0");
+    mimamsa_casimir_force_per_area(&out, 1.0, 0);
+    nested("vacuum::casimir_force_per_area", "\0");
+    mimamsa_casimir_energy_per_area(&out, 1.0, 0);
+    nested("vacuum::casimir_energy_per_area", "\0");
+    mimamsa_regularized_vacuum_energy_density(&out, 1.0, 0);
+    nested("vacuum::regularized_vacuum_energy_density", "\0");
+    mimamsa_vacuum_energy_density_dimreg(&out, 1.0, 2.0, 0);
+    nested("vacuum::vacuum_energy_density_dimreg", "\0");
+    var e = mimamsa_zero_point_energy(&out, 1.0, 0) | mimamsa_four_momentum_new(&p, 1.0, 1.0, 1.0, 1.0, 0);
+    e = e | mimamsa_four_momentum_add(&p, &p, &p, 0) | mimamsa_four_momentum_dot(&out, &p, &p, 0);
+    e = e | mimamsa_four_momentum_invariant_mass_sq(&out, &p, 0) | mimamsa_four_momentum_sub(&p, &p, &p, 0);
+    e = e | mimamsa_four_momentum_spatial_magnitude(&out, &p, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && seen == 0, 1, "the mode's energy and the momentum's functions have none");
+    forget(SK_DEBUG);
+    e = mimamsa_scalar_propagator_position_space(&out, 1.0, 0.5, 2, 10.0, 0);
+    nested("propagator::scalar_propagator_position_space", "\0");
+    forget(SK_DEBUG);
+    e = e | mimamsa_fermion_propagator_scalar(&out, &p, 1.0, 0.5, 0) | mimamsa_gauge_boson_propagator(&out, &p, 0.5, 0);
+    e = e | mimamsa_zero_point_energy_sum(&out, 1.0, 2, 0) | mimamsa_casimir_force_per_area(&out, 1.0, 0);
+    e = e | mimamsa_casimir_energy_per_area(&out, 1.0, 0) | mimamsa_regularized_vacuum_energy_density(&out, 1.0, 0);
+    e = e | mimamsa_vacuum_energy_density_dimreg(&out, 1.0, 2.0, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && seen == 0, 1, "at debug the others are not sent");
+    forget(SK_INFO);
+    e = mimamsa_scalar_propagator_position_space(&out, 1.0, 0.5, 2, 10.0, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && seen == 0, 1, "and at info there is none at all");
+    assert_eq(sakshi_span_depth(), 0, "every span was closed");
+    area = "relativity::";
+    return 0;
+}
+
 # BlackHoleProperties::from_mass, whose span is one at debug and which sends what it returns (1.0.1's `ret`): the event
 # inside the span, after the five functions it calls, and on a refusal none (ADR 007 row 23).
 fn returned() {
@@ -409,8 +461,85 @@ fn spans_balance() {
     return 0;
 }
 
-# One of 1.0.1's events: error.rs's two, relativity's twelve and cosmology's seven through the functions that send them,
-# and two with a field of each kind that a module will give, made as it will make them. Returns the function's code.
+# Those of the momentum, the propagators and the vacuum, for raise(): 23 to 34.
+fn raise_quantum(which, out, err: *MimamsaError): i64 {
+    var p: MimamsaFourMomentum;
+    mimamsa_four_momentum_new(&p, 5.0, 3.0, 1.0, 2.0, 0);
+    match which {
+        23 => { return mimamsa_four_momentum_new(out, 1.0, 1.0, _MIMAMSA_INTERVAL_SCALE, 0.0, err); }
+        24 => { return mimamsa_scalar_propagator(out, &p, 1.0, 0.0, err); }
+        25 => { return mimamsa_gauge_boson_propagator(out, &p, -1.0, err); }
+        26 => { return mimamsa_scalar_propagator_position_space(out, 1.0, 0.5, 0, 10.0, err); }
+        27 => { return mimamsa_scalar_propagator_position_space(out, 0.0, 0.5, 2, 10.0, err); }
+        28 => { return mimamsa_scalar_propagator_position_space(out, 2.0, 0.5, 2, 1.5, err); }
+        29 => { return mimamsa_zero_point_energy(out, -1.0, err); }
+        30 => { return mimamsa_zero_point_energy_sum(out, -2.0, 3, err); }
+        31 => { return mimamsa_casimir_force_per_area(out, 0.0, err); }
+        32 => { return mimamsa_casimir_energy_per_area(out, -0.5, err); }
+        33 => { return mimamsa_regularized_vacuum_energy_density(out, -1.0, err); }
+        _ => { return mimamsa_vacuum_energy_density_dimreg(out, 1.5, 0.0, err); }
+    }
+    return MIMAMSA_ERR_NONE;
+}
+
+# What raise_quantum() sends.
+#must_use
+#pure
+fn said_quantum(which): cstring {
+    match which {
+        23 => {
+            return "hisab_mimamsa::quantum_field: FourMomentum component magnitude too large e=1.0 px=1.0 "
+                + "py=4.149515568880993e180 pz=0.0";
+        }
+        24 => {
+            return "hisab_mimamsa::quantum_field::propagator: scalar_propagator: epsilon must be positive epsilon=0.0";
+        }
+        25 => {
+            return "hisab_mimamsa::quantum_field::propagator: gauge_boson_propagator: epsilon must be positive "
+                + "epsilon=-1.0";
+        }
+        26 => {
+            return "hisab_mimamsa::quantum_field::propagator: scalar_propagator_position_space: n_points must be at "
+                + "least 1";
+        }
+        27 => {
+            return "hisab_mimamsa::quantum_field::propagator: scalar_propagator_position_space: mass must be positive "
+                + "mass_gev=0.0";
+        }
+        28 => {
+            return "hisab_mimamsa::quantum_field::propagator: scalar_propagator_position_space: e_max must exceed the "
+                + "mass e_max=1.5 mass_gev=2.0";
+        }
+        29 => {
+            return "hisab_mimamsa::quantum_field::vacuum: zero_point_energy: omega must be non-negative omega=-1.0";
+        }
+        30 => {
+            return "hisab_mimamsa::quantum_field::vacuum: zero_point_energy_sum: box_size must be positive "
+                + "box_size_m=-2.0";
+        }
+        31 => {
+            return "hisab_mimamsa::quantum_field::vacuum: casimir_force_per_area: separation must be positive "
+                + "plate_separation_m=0.0";
+        }
+        32 => {
+            return "hisab_mimamsa::quantum_field::vacuum: casimir_energy_per_area: separation must be positive "
+                + "plate_separation_m=-0.5";
+        }
+        33 => {
+            return "hisab_mimamsa::quantum_field::vacuum: regularized_vacuum_energy_density: cutoff must be positive "
+                + "cutoff_gev=-1.0";
+        }
+        _ => {
+            return "hisab_mimamsa::quantum_field::vacuum: vacuum_energy_density_dimreg: mass and scale must be "
+                + "positive mass_gev=1.5 mu_gev=0.0";
+        }
+    }
+    return "";
+}
+
+# One of 1.0.1's events: error.rs's two, relativity's twelve, cosmology's seven and the momentum's, propagators' and
+# vacuum's twelve through the functions that send them, and two with a field of each kind that a module will give, made
+# as it will make them. Returns the function's code.
 fn raise(which): i64 {
     var err: MimamsaError;
     mimamsa_error_init(&err, 0);
@@ -463,7 +592,8 @@ fn raise(which): i64 {
         }
         20 => { e = mimamsa_luminosity_distance(&out, &p, 1.0, 0, &err); }
         21 => { e = mimamsa_lookback_time(&out, &p, -1.0, 10, &err); }
-        _ => { e = mimamsa_redshift_from_scale_factor(&out, -0.5, &err); }
+        22 => { e = mimamsa_redshift_from_scale_factor(&out, -0.5, &err); }
+        _ => { e = raise_quantum(which, &out, &err); }
     }
     mimamsa_error_drop(&err);
     return e;
@@ -557,15 +687,16 @@ fn said(which): cstring {
             return "hisab_mimamsa::cosmology::expansion: redshift_from_scale_factor: scale factor must be positive "
                 + "a=-0.5";
         }
-        _ => {
+        15 => {
             return "hisab_mimamsa::relativity::geodesic: shapiro_delay: impact parameter exceeds endpoint distance "
                 + "r1=1000.0 r2=0.5 impact_parameter=2.0";
         }
+        _ => { return said_quantum(which); }
     }
     return "";
 }
 
-const EVENTS = 23;
+const EVENTS = 35;
 
 # The code of each: what its function refuses with, or raise()'s own.
 #must_use
@@ -574,11 +705,11 @@ fn code_of(which): i64 {
     if (which >= 6 && which <= 8) { return MIMAMSA_ERR_SUPERLUMINAL; }
     if (which >= 10 && which <= 12) { return MIMAMSA_ERR_SINGULARITY; }
     if (which == 5 || which == 13) { return MIMAMSA_ERR_DIVERGENCE; }
-    if (which >= 16 && which != 20) { return MIMAMSA_ERR_INVALID_COSMOLOGY; }
+    if (which >= 16 && which <= 22 && which != 20) { return MIMAMSA_ERR_INVALID_COSMOLOGY; }
     return MIMAMSA_ERR_COMPUTATION;
 }
 
-# Each of the twenty-three, at its level, with its text; filtered out below it; and sent with no text without memory.
+# Each of the thirty-five, at its level, with its text; filtered out below it; and sent with no text without memory.
 fn events() {
     test_group("events");
     fl_poison_enable();
@@ -641,6 +772,7 @@ fn main(): i64 {
     spans_balance();
     relativity_spans();
     cosmology_spans();
+    quantum_spans();
     returned();
     events();
     test_group("golden levels");

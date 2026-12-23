@@ -102,8 +102,8 @@ fn _par_fn(p, n, err: *MimamsaError, text: *MimamsaBuf): i64 {
         memcpy(&r0, in_at + 0, 32);
         var code = mimamsa_four_vector_boost_x(&out, &r0, x4, err);
         _par_silent(code, mimamsa_four_vector_boost_x(&again, &r0, x4, 0), &out, &again, 4);
-        var placed = mimamsa_four_vector_boost_x(&r0, &r0, x4, 0);
-        _par_in_place(code, placed, &out, &r0, in_at + 0, 4);
+        var placed0 = mimamsa_four_vector_boost_x(&r0, &r0, x4, 0);
+        _par_in_place(code, placed0, &out, &r0, in_at + 0, 4);
         return 1 + _par_got_code(code, &out, "ffff", err, text);
     }
     if (_par_eq(p, n, "relativity::metric::schwarzschild_radius") == 1) {
@@ -287,6 +287,126 @@ fn _par_fn(p, n, err: *MimamsaError, text: *MimamsaBuf): i64 {
     if (_par_eq(p, n, "cosmology::expansion::cmb_temperature") == 1) {
         var code = mimamsa_cmb_temperature(&out, x0, err);
         _par_silent(code, mimamsa_cmb_temperature(&again, x0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::FourMomentum::new") == 1) {
+        var code = mimamsa_four_momentum_new(&out, x0, x1, x2, x3, err);
+        _par_silent(code, mimamsa_four_momentum_new(&again, x0, x1, x2, x3, 0), &out, &again, 4);
+        return 1 + _par_got_code(code, &out, "ffff", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::FourMomentum::eq") == 1) {
+        var r0: MimamsaFourMomentum;
+        memcpy(&r0, in_at + 0, 32);
+        var r4: MimamsaFourMomentum;
+        memcpy(&r4, in_at + 32, 32);
+        return 1 + _par_got(105, mimamsa_four_momentum_eq(&r0, &r4));
+    }
+    if (_par_eq(p, n, "quantum_field::FourMomentum::invariant_mass_sq") == 1) {
+        var r0: MimamsaFourMomentum;
+        memcpy(&r0, in_at + 0, 32);
+        var code = mimamsa_four_momentum_invariant_mass_sq(&out, &r0, err);
+        _par_silent(code, mimamsa_four_momentum_invariant_mass_sq(&again, &r0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::FourMomentum::spatial_magnitude") == 1) {
+        var r0: MimamsaFourMomentum;
+        memcpy(&r0, in_at + 0, 32);
+        var code = mimamsa_four_momentum_spatial_magnitude(&out, &r0, err);
+        _par_silent(code, mimamsa_four_momentum_spatial_magnitude(&again, &r0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::FourMomentum::add") == 1) {
+        var r0: MimamsaFourMomentum;
+        memcpy(&r0, in_at + 0, 32);
+        var r4: MimamsaFourMomentum;
+        memcpy(&r4, in_at + 32, 32);
+        var code = mimamsa_four_momentum_add(&out, &r0, &r4, err);
+        _par_silent(code, mimamsa_four_momentum_add(&again, &r0, &r4, 0), &out, &again, 4);
+        var placed0 = mimamsa_four_momentum_add(&r0, &r0, &r4, 0);
+        _par_in_place(code, placed0, &out, &r0, in_at + 0, 4);
+        memcpy(&r0, in_at + 0, 32);
+        var placed4 = mimamsa_four_momentum_add(&r4, &r0, &r4, 0);
+        _par_in_place(code, placed4, &out, &r4, in_at + 32, 4);
+        return 1 + _par_got_code(code, &out, "ffff", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::FourMomentum::sub") == 1) {
+        var r0: MimamsaFourMomentum;
+        memcpy(&r0, in_at + 0, 32);
+        var r4: MimamsaFourMomentum;
+        memcpy(&r4, in_at + 32, 32);
+        var code = mimamsa_four_momentum_sub(&out, &r0, &r4, err);
+        _par_silent(code, mimamsa_four_momentum_sub(&again, &r0, &r4, 0), &out, &again, 4);
+        var placed0 = mimamsa_four_momentum_sub(&r0, &r0, &r4, 0);
+        _par_in_place(code, placed0, &out, &r0, in_at + 0, 4);
+        memcpy(&r0, in_at + 0, 32);
+        var placed4 = mimamsa_four_momentum_sub(&r4, &r0, &r4, 0);
+        _par_in_place(code, placed4, &out, &r4, in_at + 32, 4);
+        return 1 + _par_got_code(code, &out, "ffff", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::FourMomentum::dot") == 1) {
+        var r0: MimamsaFourMomentum;
+        memcpy(&r0, in_at + 0, 32);
+        var r4: MimamsaFourMomentum;
+        memcpy(&r4, in_at + 32, 32);
+        var code = mimamsa_four_momentum_dot(&out, &r0, &r4, err);
+        _par_silent(code, mimamsa_four_momentum_dot(&again, &r0, &r4, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::propagator::scalar_propagator") == 1) {
+        var r0: MimamsaFourMomentum;
+        memcpy(&r0, in_at + 0, 32);
+        var code = mimamsa_scalar_propagator(&out, &r0, x4, x5, err);
+        _par_silent(code, mimamsa_scalar_propagator(&again, &r0, x4, x5, 0), &out, &again, 2);
+        return 1 + _par_got_code(code, &out, "ff", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::propagator::fermion_propagator_scalar") == 1) {
+        var r0: MimamsaFourMomentum;
+        memcpy(&r0, in_at + 0, 32);
+        var code = mimamsa_fermion_propagator_scalar(&out, &r0, x4, x5, err);
+        _par_silent(code, mimamsa_fermion_propagator_scalar(&again, &r0, x4, x5, 0), &out, &again, 2);
+        return 1 + _par_got_code(code, &out, "ff", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::propagator::gauge_boson_propagator") == 1) {
+        var r0: MimamsaFourMomentum;
+        memcpy(&r0, in_at + 0, 32);
+        var code = mimamsa_gauge_boson_propagator(&out, &r0, x4, err);
+        _par_silent(code, mimamsa_gauge_boson_propagator(&again, &r0, x4, 0), &out, &again, 2);
+        return 1 + _par_got_code(code, &out, "ff", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::propagator::scalar_propagator_position_space") == 1) {
+        var code = mimamsa_scalar_propagator_position_space(&out, x0, x1, load64(in_at + 16), x3, err);
+        _par_silent(code, mimamsa_scalar_propagator_position_space(&again, x0, x1, load64(in_at + 16), x3, 0), &out,
+          &again, 2);
+        return 1 + _par_got_code(code, &out, "ff", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::vacuum::zero_point_energy") == 1) {
+        var code = mimamsa_zero_point_energy(&out, x0, err);
+        _par_silent(code, mimamsa_zero_point_energy(&again, x0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::vacuum::zero_point_energy_sum") == 1) {
+        var code = mimamsa_zero_point_energy_sum(&out, x0, load64(in_at + 8), err);
+        _par_silent(code, mimamsa_zero_point_energy_sum(&again, x0, load64(in_at + 8), 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::vacuum::casimir_force_per_area") == 1) {
+        var code = mimamsa_casimir_force_per_area(&out, x0, err);
+        _par_silent(code, mimamsa_casimir_force_per_area(&again, x0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::vacuum::casimir_energy_per_area") == 1) {
+        var code = mimamsa_casimir_energy_per_area(&out, x0, err);
+        _par_silent(code, mimamsa_casimir_energy_per_area(&again, x0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::vacuum::regularized_vacuum_energy_density") == 1) {
+        var code = mimamsa_regularized_vacuum_energy_density(&out, x0, err);
+        _par_silent(code, mimamsa_regularized_vacuum_energy_density(&again, x0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::vacuum::vacuum_energy_density_dimreg") == 1) {
+        var code = mimamsa_vacuum_energy_density_dimreg(&out, x0, x1, err);
+        _par_silent(code, mimamsa_vacuum_energy_density_dimreg(&again, x0, x1, 0), &out, &again, 1);
         return 1 + _par_got_code(code, &out, "f", err, text);
     }
     return 0;

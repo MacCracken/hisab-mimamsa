@@ -108,13 +108,13 @@ const MIMAMSA_DEFAULT_EPSILON = 0.0000000001;
 # whose decimal is 156 characters long, so its bits stand here.
 var _MIMAMSA_MAX_COMPONENT: f64 = 0x5FDFFB3ABD82527B;
 
-# The size of a four-vector's largest component above which mimamsa_four_vector_interval_type divides it by the scale:
-# its squares would overflow (ADR 007 row A10). The port's own. It is 1e+150, whose decimal is 153 characters long, so
-# its bits stand here.
+# The size of a four-vector's largest component above which mimamsa_four_vector_interval_type divides it by the scale,
+# and mimamsa_four_momentum_spatial_magnitude by itself: its squares would overflow (ADR 007 rows A7 and A10). The
+# port's own. It is 1e+150, whose decimal is 153 characters long, so its bits stand here.
 var _MIMAMSA_INTERVAL_LARGE: f64 = 0x5F138D352E5096AF;
 
-# The size below which it multiplies by the scale: the squares would lose digits, or be 0. The port's own. It is
-# 1e-140, whose decimal is 142 characters long, so its bits stand here.
+# The size below which the first multiplies by the scale, and the second divides by itself: the squares would lose
+# digits, or be 0. The port's own. It is 1e-140, whose decimal is 142 characters long, so its bits stand here.
 var _MIMAMSA_INTERVAL_SMALL: f64 = 0x22DE7C5F127BD87E;
 
 # The scale, 2^600: exact on any component but one too small to count. The port's own. It is 4.149515568880993e+180,
@@ -2838,4 +2838,496 @@ fn mimamsa_cmb_temperature(out, z: f64, err: *MimamsaError): i64 {
     var e = _mimamsa_require_physical_redshift(z, "cmb_temperature", err);
     if (e != MIMAMSA_ERR_NONE) { return e; }
     return mimamsa_ensure_finite(out, 2.7255 * (1.0 + z), "cmb_temperature", err);
+}
+
+# --- quantum_field.cyr ---
+
+# quantum_field.cyr — the four-momentum and its products, and the names of the kinds of field and of the gauge
+# (quantum_field/mod.rs).
+# spec: quantum_field/mod.rs
+#
+# Natural units, ħ = c = 1: energies, momenta and masses in GeV. The signature is mostly minus, p² = E² − |p|², where
+# src/lorentz.cyr's four-vectors have it mostly plus.
+
+# A four-momentum (E, px, py, pz) (GeV).
+struct MimamsaFourMomentum { e: f64; px: f64; py: f64; pz: f64; }
+
+# Makes `out` the four-momentum of these components, each finite and none above 1.34·10¹⁵⁴ in size, √(f64::MAX), so
+# that the square of one cannot overflow.
+fn mimamsa_four_momentum_new(out: *MimamsaFourMomentum, e: f64, px: f64, py: f64, pz: f64, err: *MimamsaError): i64 {
+    var made: MimamsaFourMomentum;
+    made.e = e;
+    made.px = px;
+    made.py = py;
+    made.pz = pz;
+    var code = mimamsa_require_all_finite(&made, 4, "FourMomentum::new", err);
+    if (code != MIMAMSA_ERR_NONE) { return code; }
+    if (_mimamsa_max(f64_abs(e), _mimamsa_momentum_size(&made)) > _MIMAMSA_MAX_MOMENTUM_COMPONENT) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field", "FourMomentum component magnitude too large",
+          "e={:?} px={:?} py={:?} pz={:?}", e, px, py, pz);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "FourMomentum component magnitude too large");
+    }
+    out.e = e;
+    out.px = px;
+    out.py = py;
+    out.pz = pz;
+    return MIMAMSA_ERR_NONE;
+}
+
+# 1 when the components of `a` and `b` are equal as Rust's `==` compares them: a NaN equals nothing, and 0.0 is −0.0.
+#must_use
+fn mimamsa_four_momentum_eq(a: *MimamsaFourMomentum, b: *MimamsaFourMomentum): i64 {
+    return a.e == b.e && a.px == b.px && a.py == b.py && a.pz == b.pz;
+}
+
+# The largest size of the three components in space.
+#must_use
+fn _mimamsa_momentum_size(p: *MimamsaFourMomentum): f64 {
+    return _mimamsa_max(_mimamsa_max(f64_abs(p.px), f64_abs(p.py)), f64_abs(p.pz));
+}
+
+# The invariant mass squared p² = E² − |p|² (GeV²) at `out`: m² for a particle on its mass shell, and below 0 for a
+# momentum that no particle has.
+fn mimamsa_four_momentum_invariant_mass_sq(out, p: *MimamsaFourMomentum, err: *MimamsaError): i64 {
+    var p2: f64 = p.e * p.e - p.px * p.px - p.py * p.py - p.pz * p.pz;
+    return mimamsa_ensure_finite(out, p2, "FourMomentum::invariant_mass_sq", err);
+}
+
+# |p| = √(px² + py² + pz²) (GeV) at `out`. Components whose squares would leave the range of an f64 are divided by the
+# largest first (ADR 007 row A7).
+fn mimamsa_four_momentum_spatial_magnitude(out, p: *MimamsaFourMomentum, err: *MimamsaError): i64 {
+    var x: f64 = p.px;
+    var y: f64 = p.py;
+    var z: f64 = p.pz;
+    var size: f64 = _mimamsa_momentum_size(p);
+    var inside = size > _MIMAMSA_INTERVAL_SMALL && size < _MIMAMSA_INTERVAL_LARGE;
+    if (inside == 1 || size == 0.0 || _mimamsa_is_finite(size) == 0) {     # lit: no momentum at all
+        return mimamsa_ensure_finite(out, f64_sqrt(x * x + y * y + z * z), "FourMomentum::spatial_magnitude", err);
+    }
+    x = x / size;
+    y = y / size;
+    z = z / size;
+    return mimamsa_ensure_finite(out, size * f64_sqrt(x * x + y * y + z * z), "FourMomentum::spatial_magnitude", err);
+}
+
+# Makes `out`, which may be either, p + q. A component past the bound of mimamsa_four_momentum_new is refused as it is
+# there.
+fn mimamsa_four_momentum_add(out: *MimamsaFourMomentum, p: *MimamsaFourMomentum, q: *MimamsaFourMomentum,
+  err: *MimamsaError): i64 {
+    return mimamsa_four_momentum_new(out, p.e + q.e, p.px + q.px, p.py + q.py, p.pz + q.pz, err);
+}
+
+# Makes `out`, which may be either, p − q, as mimamsa_four_momentum_add makes the sum.
+fn mimamsa_four_momentum_sub(out: *MimamsaFourMomentum, p: *MimamsaFourMomentum, q: *MimamsaFourMomentum,
+  err: *MimamsaError): i64 {
+    return mimamsa_four_momentum_new(out, p.e - q.e, p.px - q.px, p.py - q.py, p.pz - q.pz, err);
+}
+
+# Minkowski's product p·q (GeV²) at `out`, the energies' product less the momenta's.
+fn mimamsa_four_momentum_dot(out, p: *MimamsaFourMomentum, q: *MimamsaFourMomentum, err: *MimamsaError): i64 {
+    var product: f64 = p.e * q.e - p.px * q.px - p.py * q.py - p.pz * q.pz;
+    return mimamsa_ensure_finite(out, product, "FourMomentum::dot", err);
+}
+
+# ln(a/b) for a and b above 0, also where a/b is no normal number: it is then the difference of the logarithms (ADR 007
+# row A7).
+#must_use
+fn _mimamsa_ln_ratio(a: f64, b: f64): f64 {
+    var ratio: f64 = a / b;
+    var exponent = load64(&ratio) >> 52;
+    if (exponent >= 1 && exponent <= 2046) { return _mimamsa_ln(ratio); }
+    var above: f64 = _mimamsa_ln(a);
+    var below: f64 = _mimamsa_ln(b);
+    return above - below;
+}
+
+# The kinds of quantum field, by spin: 1.0.1's FieldType. Append-only, compared as integers.
+enum MimamsaFieldType {
+    # Spin 0 (Klein and Gordon).
+    MIMAMSA_FIELD_TYPE_SCALAR = 0;
+    # Spin 1/2 (Dirac).
+    MIMAMSA_FIELD_TYPE_FERMION = 1;
+    # Spin 1.
+    MIMAMSA_FIELD_TYPE_GAUGE_BOSON = 2;
+}
+
+# The gauge of a gauge boson's propagator: 1.0.1's GaugeChoice. Append-only, compared as integers.
+enum MimamsaGaugeChoice {
+    # Feynman's, ξ = 1, in which the propagator is simplest.
+    MIMAMSA_GAUGE_CHOICE_FEYNMAN = 0;
+}
+
+# ── JSON ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# FourMomentum's four fields, in order (src/json.cyr's records of numbers).
+const _MIMAMSA_FOUR_MOMENTUM_SHAPE = "1e\01px\01py\01pz\0";
+
+# Appends `p` as serde_json writes 1.0.1's FourMomentum. Returns MIMAMSA_ERR_NONE or MIMAMSA_ERR_OUT_OF_MEMORY, with
+# `out` as it was.
+fn mimamsa_four_momentum_to_json(p: *MimamsaFourMomentum, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_put_record(out, p, _MIMAMSA_FOUR_MOMENTUM_SHAPE);
+}
+
+# Reads the `n` bytes at `p` as 1.0.1 reads a FourMomentum, by name or by position. Its components are not checked
+# beyond being finite, as in 1.0.1. Anything else is MIMAMSA_ERR_DESERIALIZE with the reason, and `out` is then as it
+# was.
+fn mimamsa_four_momentum_from_json(out: *MimamsaFourMomentum, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_record(out, _MIMAMSA_FOUR_MOMENTUM_SHAPE, p, n, err);
+}
+
+# The name serde gives a FieldType, or "" for a number that is none.
+#must_use
+#pure
+fn _mimamsa_field_type_name(k): cstring {
+    match k {
+        MIMAMSA_FIELD_TYPE_SCALAR => { return "Scalar"; }
+        MIMAMSA_FIELD_TYPE_FERMION => { return "Fermion"; }
+        MIMAMSA_FIELD_TYPE_GAUGE_BOSON => { return "GaugeBoson"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# The name serde gives a GaugeChoice, or "" for a number that is none.
+#must_use
+#pure
+fn _mimamsa_gauge_choice_name(k): cstring {
+    match k {
+        MIMAMSA_GAUGE_CHOICE_FEYNMAN => { return "Feynman"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# Appends the FieldType `k` as serde_json writes it. A number that is none is MIMAMSA_ERR_COMPUTATION, with nothing
+# written.
+fn mimamsa_field_type_to_json(k, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_write_variant(k, &_mimamsa_field_type_name, 3, out);
+}
+
+# Reads the `n` bytes at `p` as a FieldType into the word at `out`, as mimamsa_interval_type_from_json does.
+fn mimamsa_field_type_from_json(out, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_variant(out, p, n, err, &_mimamsa_field_type_name, 3);
+}
+
+# Appends the GaugeChoice `k` as serde_json writes it. A number that is none is MIMAMSA_ERR_COMPUTATION, with nothing
+# written.
+fn mimamsa_gauge_choice_to_json(k, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_write_variant(k, &_mimamsa_gauge_choice_name, 1, out);
+}
+
+# Reads the `n` bytes at `p` as a GaugeChoice into the word at `out`, as mimamsa_interval_type_from_json does.
+fn mimamsa_gauge_choice_from_json(out, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_variant(out, p, n, err, &_mimamsa_gauge_choice_name, 1);
+}
+
+# --- propagator.cyr ---
+
+# propagator.cyr — Feynman's propagators of free fields: by momentum, and by time at one place
+# (quantum_field/propagator.rs).
+# spec: quantum_field/propagator.rs
+#
+# Natural units (GeV). A propagator is a complex number, and its division is hisab's (ADR 011), which does not square
+# the divisor as 1.0.1's did: that gave 0 with success above an energy of about 1.2·10⁷⁷ GeV (ADR 007 row A9).
+
+# The scalar propagator Δ_F(p) = i/(p² − m² + iε) (GeV⁻²) at `out`, for a mass in GeV. `epsilon`, above 0, keeps it off
+# its pole: MIMAMSA_DEFAULT_EPSILON is 10⁻¹⁰ GeV².
+fn mimamsa_scalar_propagator(out: *MimamsaComplex, p: *MimamsaFourMomentum, mass_gev: f64, epsilon: f64,
+  err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::propagator::scalar_propagator");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = _mimamsa_require_both_finite(mass_gev, epsilon, "scalar_propagator", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (epsilon <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::propagator",
+          "scalar_propagator: epsilon must be positive", "epsilon={:?}", epsilon);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "scalar_propagator: epsilon must be positive");
+    }
+    var p2: f64 = 0.0;     # the out-pointer's start
+    e = mimamsa_four_momentum_invariant_mass_sq(&p2, p, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var over: MimamsaComplex;
+    over.re = 0.0;
+    over.im = 1.0;
+    return _mimamsa_propagator(out, &over, p2 - mass_gev * mass_gev, epsilon, "scalar_propagator", err);
+}
+
+# over/(re + iε) at `out`, when it is finite.
+fn _mimamsa_propagator(out: *MimamsaComplex, over: *MimamsaComplex, re: f64, epsilon: f64, context: cstring,
+  err: *MimamsaError): i64 {
+    var under: MimamsaComplex;
+    var ratio: MimamsaComplex;
+    under.re = re;
+    under.im = epsilon;
+    cx_div_into(&ratio, over, &under);
+    return mimamsa_ensure_finite_complex(out, &ratio, context, err);
+}
+
+# The scalar factor i/(p² − m² + iε) (GeV⁻²) at `out` of a fermion's propagator: mimamsa_scalar_propagator's value and
+# refusals. The whole propagator is this times the matrix p̸ + m, which is the caller's.
+fn mimamsa_fermion_propagator_scalar(out: *MimamsaComplex, p: *MimamsaFourMomentum, mass_gev: f64, epsilon: f64,
+  err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::propagator::fermion_propagator_scalar");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    return mimamsa_scalar_propagator(out, p, mass_gev, epsilon, err);
+}
+
+# The scalar factor −i/(k² + iε) (GeV⁻²) at `out` of a massless gauge boson's propagator in Feynman's gauge. The whole
+# propagator is this times the metric g^μν.
+fn mimamsa_gauge_boson_propagator(out: *MimamsaComplex, k: *MimamsaFourMomentum, epsilon: f64,
+  err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::propagator::gauge_boson_propagator");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_finite(epsilon, "gauge_boson_propagator", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (epsilon <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::propagator",
+          "gauge_boson_propagator: epsilon must be positive", "epsilon={:?}", epsilon);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "gauge_boson_propagator: epsilon must be positive");
+    }
+    var k2: f64 = 0.0;     # the out-pointer's start
+    e = mimamsa_four_momentum_invariant_mass_sq(&k2, k, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var over: MimamsaComplex;
+    over.re = 0.0;
+    over.im = -1.0;
+    return _mimamsa_propagator(out, &over, k2, epsilon, "gauge_boson_propagator", err);
+}
+
+# [cos(Et) − cos(mt)]/(E² − m²), for half of t. Written as a product of sines it does not cancel, and at E = m it has
+# its limit.
+#must_use
+fn _mimamsa_regular_term(m: f64, half_t: f64, energy: f64): f64 {
+    var gap: f64 = energy - m;
+    var sum: f64 = energy + m;
+    var near: f64 = half_t;                                          # sin(gap·t/2)/gap, which tends to t/2
+    if (gap != 0.0) {
+        near = _mimamsa_sin(gap * half_t);
+        near = near / gap;
+    }
+    var far: f64 = _mimamsa_sin(sum * half_t);
+    return -2.0 * far * near / sum;
+}
+
+# The scalar propagator at `out` between two events at one place, `time_separation` t apart (GeV⁻¹):
+# ∫ dE/(2π) e^(−iEt) i/(E² − m² + i0) over |E| below the cutoff `e_max` (GeV), which has to be above the mass, and that
+# above 0.
+#
+# The poles at ±m give the real part, cos(mt)/(2m). The imaginary part is the principal value over 2π. The pole's own
+# share of that is known, cos(mt) ln((Λ − m)/(Λ + m))/m, and the smooth rest is summed by the midpoint rule on
+# `n_points` nodes, at least 1; the time taken grows with them. The logarithm is worked out from its small argument
+# (ADR 007 row A4), and the sum is Neumaier's (row A5).
+#
+# As the cutoff grows this tends to e^(−im|t|)/(2m). The imaginary part is then off by about 1/(Λ²|t|), and by 1/(πΛ) at
+# t = 0. The rule needs many more nodes than Λ|t|.
+fn mimamsa_scalar_propagator_position_space(out: *MimamsaComplex, mass_gev: f64, time_separation: f64, n_points,
+  e_max: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_DEBUG, "hisab_mimamsa::quantum_field::propagator::scalar_propagator_position_space");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var e = _mimamsa_require_both_finite(mass_gev, time_separation, "scalar_propagator_position_space", err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_require_finite(e_max, "scalar_propagator_position_space", err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (n_points < 1) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::propagator",
+          "scalar_propagator_position_space: n_points must be at least 1");
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION,
+          "scalar_propagator_position_space: n_points must be at least 1");
+    }
+    if (mass_gev <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::propagator",
+          "scalar_propagator_position_space: mass must be positive", "mass_gev={:?}", mass_gev);
+        #endif
+        var text = "scalar_propagator_position_space: mass must be positive "
+            + "(the massless propagator diverges at zero separation)";
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, text);
+    }
+    if (e_max <= mass_gev) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::propagator",
+          "scalar_propagator_position_space: e_max must exceed the mass", "e_max={:?} mass_gev={:?}", e_max, mass_gev);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION,
+          "scalar_propagator_position_space: e_max must exceed mass_gev");
+    }
+    var half_t: f64 = 0.5 * time_separation;
+    var step: f64 = e_max / f64_from(n_points);
+    var sum: f64 = 0.0;
+    var lost: f64 = 0.0;                                             # what the additions to `sum` have rounded off
+    var k = 0;
+    while (k < n_points) {
+        var term: f64 = _mimamsa_regular_term(mass_gev, half_t, (f64_from(k) + 0.5) * step);
+        var next: f64 = sum + term;
+        if (f64_abs(sum) >= f64_abs(term)) {
+            lost = lost + ((sum - next) + term);
+        } else {
+            lost = lost + ((term - next) + sum);
+        }
+        sum = next;
+        k = k + 1;
+    }
+    var regular: f64 = 2.0 * (sum + lost) * step;                    # the integrand is even
+    var turn: f64 = _mimamsa_cos(mass_gev * time_separation);
+    var edge: f64 = _mimamsa_log1p(-2.0 * mass_gev / (e_max + mass_gev));
+    var principal: f64 = regular + turn * edge / mass_gev;
+    var value: MimamsaComplex;
+    value.re = turn / (2.0 * mass_gev);
+    value.im = principal / (2.0 * _MIMAMSA_PI);
+    return mimamsa_ensure_finite_complex(out, &value, "scalar_propagator_position_space", err);
+}
+
+# --- vacuum.cyr ---
+
+# vacuum.cyr — the energy of the vacuum: zero-point modes, Casimir's effect, and the density with a cutoff or by
+# dimensional regularization (quantum_field/vacuum.rs).
+# spec: quantum_field/vacuum.rs
+#
+# The first four functions are in SI units, and the two densities in natural units (GeV⁴). Where 1.0.1 raised a length
+# or an energy to a power first, its powers are divided or multiplied in one by one, so that none leaves the range of an
+# f64 on the way (ADR 007 row A7).
+
+# The energy E₀ = ħω/2 (J) at `out` of one mode's vacuum, for an angular frequency ω in s⁻¹, 0 or more.
+fn mimamsa_zero_point_energy(out, omega: f64, err: *MimamsaError): i64 {
+    var e = mimamsa_require_finite(omega, "zero_point_energy", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (omega < 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::vacuum", "zero_point_energy: omega must be non-negative",
+          "omega={:?}", omega);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "zero_point_energy: omega must be non-negative");
+    }
+    return mimamsa_ensure_finite(out, 0.5 * MIMAMSA_HBAR * omega, "zero_point_energy", err);
+}
+
+# The sum Σ ħω_n/2 (J) at `out` over the first `n_max` modes, ω_n = πcn/L, of a scalar field in one dimension in a box
+# of length L (m), in closed form: ħcπ/(2L) · n(n + 1)/2. It grows without bound with `n_max`, which is the cutoff. For
+# no mode it is 0, and fewer than none is MIMAMSA_ERR_COMPUTATION.
+fn mimamsa_zero_point_energy_sum(out, box_size_m: f64, n_max, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::vacuum::zero_point_energy_sum");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_finite(box_size_m, "zero_point_energy_sum", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (box_size_m <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::vacuum",
+          "zero_point_energy_sum: box_size must be positive", "box_size_m={:?}", box_size_m);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "zero_point_energy_sum: box_size must be positive");
+    }
+    if (n_max < 0) {                                                 # no value of Rust's type (ADR 007 row 7)
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "zero_point_energy_sum: n_max must be non-negative");
+    }
+    var n: f64 = f64_from(n_max);
+    var sum: f64 = 0.0;
+    if (n_max > 0) { sum = 0.5 * MIMAMSA_HBAR * MIMAMSA_C * _MIMAMSA_PI * (0.5 * n * (n + 1.0)) / box_size_m; }
+    return mimamsa_ensure_finite(out, sum, "zero_point_energy_sum", err);
+}
+
+# Casimir's force F/A = −π²ħc/(240 d⁴) (N/m²) at `out` between two conducting plates `plate_separation_m` d apart, above
+# 0. Below 0, the plates attract each other.
+fn mimamsa_casimir_force_per_area(out, plate_separation_m: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::vacuum::casimir_force_per_area");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_finite(plate_separation_m, "casimir_force_per_area", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (plate_separation_m <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::vacuum",
+          "casimir_force_per_area: separation must be positive", "plate_separation_m={:?}", plate_separation_m);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "casimir_force_per_area: plate separation must be positive");
+    }
+    var d2: f64 = plate_separation_m * plate_separation_m;
+    var pull: f64 = -_MIMAMSA_PI;
+    pull = pull * _MIMAMSA_PI * MIMAMSA_HBAR * MIMAMSA_C / 240.0;
+    return mimamsa_ensure_finite(out, pull / d2 / d2, "casimir_force_per_area", err);
+}
+
+# Casimir's energy E/A = −π²ħc/(720 d³) (J/m²) at `out` between two conducting plates `plate_separation_m` d apart,
+# above 0.
+fn mimamsa_casimir_energy_per_area(out, plate_separation_m: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::vacuum::casimir_energy_per_area");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_finite(plate_separation_m, "casimir_energy_per_area", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (plate_separation_m <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::vacuum",
+          "casimir_energy_per_area: separation must be positive", "plate_separation_m={:?}", plate_separation_m);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION,
+          "casimir_energy_per_area: plate separation must be positive");
+    }
+    var d: f64 = plate_separation_m;
+    var bound: f64 = -_MIMAMSA_PI;
+    bound = bound * _MIMAMSA_PI * MIMAMSA_HBAR * MIMAMSA_C / 720.0;
+    return mimamsa_ensure_finite(out, bound / d / d / d, "casimir_energy_per_area", err);
+}
+
+# The vacuum's energy density Λ⁴/(16π²) (GeV⁴) at `out` with momenta up to the cutoff Λ (GeV), above 0.
+fn mimamsa_regularized_vacuum_energy_density(out, cutoff_gev: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::vacuum::regularized_vacuum_energy_density");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_finite(cutoff_gev, "regularized_vacuum_energy_density", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (cutoff_gev <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::vacuum",
+          "regularized_vacuum_energy_density: cutoff must be positive", "cutoff_gev={:?}", cutoff_gev);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION,
+          "regularized_vacuum_energy_density: cutoff must be positive");
+    }
+    var l2: f64 = cutoff_gev * cutoff_gev;
+    var density: f64 = l2 / (16.0 * _MIMAMSA_PI * _MIMAMSA_PI) * l2;
+    return mimamsa_ensure_finite(out, density, "regularized_vacuum_energy_density", err);
+}
+
+# The vacuum's energy density m⁴/(64π²) (ln(m²/μ²) − 3/2) (GeV⁴) at `out` of a scalar field of mass m, by dimensional
+# regularization at the scale μ, both in GeV and above 0.
+fn mimamsa_vacuum_energy_density_dimreg(out, mass_gev: f64, mu_gev: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::vacuum::vacuum_energy_density_dimreg");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = _mimamsa_require_both_finite(mass_gev, mu_gev, "vacuum_energy_density_dimreg", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (mass_gev <= 0.0 || mu_gev <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::vacuum",
+          "vacuum_energy_density_dimreg: mass and scale must be positive", "mass_gev={:?} mu_gev={:?}", mass_gev,
+          mu_gev);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION,
+          "vacuum_energy_density_dimreg: mass and scale must be positive");
+    }
+    var m2: f64 = mass_gev * mass_gev;
+    var log: f64 = 2.0 * _mimamsa_ln_ratio(mass_gev, mu_gev) - 1.5;                  # lit: ln(m²/μ²) = 2 ln(m/μ)
+    var density: f64 = m2 / (64.0 * _MIMAMSA_PI * _MIMAMSA_PI) * log * m2;
+    return mimamsa_ensure_finite(out, density, "vacuum_energy_density_dimreg", err);
 }

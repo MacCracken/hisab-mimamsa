@@ -70,3 +70,6 @@ formula of them in the port's order; **C** with a correctly rounded operation of
 | `lensing` | 1,322 | B | the three of `src/lensing.cyr` |
 | `friedmann` | 6,548 | C, B, A | the seven numeric functions of `src/friedmann.cyr`: the preset twice, `is_flat`, and four that can refuse |
 | `expansion` | 12,542 | C, B | the nine of `src/expansion.cyr`, with step counts about each 16th, where a node is taken afresh |
+| `quantum_field` | 2,589 | B, A | the seven numeric functions of `src/quantum_field.cyr`, on momenta about the bound and with squares outside the range |
+| `propagator` | 2,147 | B, C | the four of `src/propagator.cyr`: on the mass shell and beside it, and the one by time with a node on the pole |
+| `vacuum` | 2,308 | B, C | the six of `src/vacuum.cyr`, with counts of modes up to the largest `i64` |

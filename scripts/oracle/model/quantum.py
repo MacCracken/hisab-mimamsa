@@ -11,6 +11,7 @@ from . import hisab as H
 from .consts import C, HBAR
 from .num import (MIN_POSITIVE, PI, abs_, computation, cos, div, divergence, ensure_finite, ensure_finite_complex, ln, ln_1p, max_,
                   powi, require_all_finite, require_finite, sin, sqrt)
+from .relativity import INTERVAL_LARGE, INTERVAL_SMALL
 
 MAX_MOMENTUM_COMPONENT = 1.34e154
 DEFAULT_EPSILON = 1e-10
@@ -40,7 +41,7 @@ def invariant_mass_sq(p):
 def spatial_magnitude(p):
     """Scaled by the largest component where the squares leave binary64's range (row A7)."""
     big = max_(max_(abs_(p.px), abs_(p.py)), abs_(p.pz))
-    if 1e-140 < big < 1e150 or big == 0.0 or big - big != 0.0:
+    if INTERVAL_SMALL < big < INTERVAL_LARGE or big == 0.0 or big - big != 0.0:
         return ensure_finite(sqrt(p.px * p.px + p.py * p.py + p.pz * p.pz), "FourMomentum::spatial_magnitude")
     x, y, z = p.px / big, p.py / big, p.pz / big
     return ensure_finite(big * sqrt(x * x + y * y + z * z), "FourMomentum::spatial_magnitude")
@@ -86,7 +87,7 @@ def position_space_guards(mass_gev, time_separation, n_points, e_max):
     require_finite(mass_gev, context)
     require_finite(time_separation, context)
     require_finite(e_max, context)
-    if n_points == 0:
+    if n_points < 1:                                                                            # below 0 too: ADR 007 row 7
         raise computation(f"{context}: n_points must be at least 1")
     if mass_gev <= 0.0:
         raise computation(f"{context}: mass must be positive (the massless propagator diverges at zero separation)")
@@ -207,6 +208,8 @@ def zero_point_energy_sum(box_size_m, n_max):
     require_finite(box_size_m, context)
     if box_size_m <= 0.0:
         raise computation(f"{context}: box_size must be positive")
+    if n_max < 0:                                                                               # ADR 007 row 7
+        raise computation(f"{context}: n_max must be non-negative")
     if n_max == 0:
         return 0.0
     n = float(n_max)

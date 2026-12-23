@@ -13,27 +13,19 @@ fn _jt_name(which, k): cstring {
         0 => { return "Scalar"; }
         1 => { return "Fermion"; }
         2 => { return "Photon"; }
-        10 => { return "Scalar"; }
-        11 => { return "Fermion"; }
-        12 => { return "GaugeBoson"; }
-        20 => { return "Feynman"; }
-        30 => { return "RadiationDominated"; }
-        31 => { return "MatterDominated"; }
+        10 => { return "RadiationDominated"; }
+        11 => { return "MatterDominated"; }
         _ => { return "DarkEnergyDominated"; }
     }
     return "DarkEnergyDominated";
 }
 
 fn _jt_particle(k): cstring { return _jt_name(0, k); }                                # ParticleType's names
-fn _jt_field(k): cstring { return _jt_name(1, k); }                                   # FieldType's
-fn _jt_gauge(k): cstring { return _jt_name(2, k); }                                   # GaugeChoice's
-fn _jt_phase(k): cstring { return _jt_name(3, k); }                                   # CosmicPhase's
+fn _jt_phase(k): cstring { return _jt_name(1, k); }                                   # CosmicPhase's
 
 # The names function of the unit enum that the `n` bytes at `p` name, and its count of variants; (0, 0) for none.
 fn _jt_enum(p, n): (i64, i64) {
     if (_jt_is(p, n, "ParticleType") == 1) { return (&_jt_particle, 3); }
-    if (_jt_is(p, n, "FieldType") == 1) { return (&_jt_field, 3); }
-    if (_jt_is(p, n, "GaugeChoice") == 1) { return (&_jt_gauge, 1); }
     if (_jt_is(p, n, "CosmicPhase") == 1) { return (&_jt_phase, 3); }
     return (0, 0);
 }
@@ -50,7 +42,6 @@ fn _jt_shape(p, n): i64 {
     if (_jt_is(p, n, "CouplingAnalysis") == 1) {
         return "1alpha_at_scale\01beta_value\01scale_gev\0tis_asymptotically_free\0";
     }
-    if (_jt_is(p, n, "FourMomentum") == 1) { return _JT_MOMENTUM; }
     if (_jt_is(p, n, "BridgeOutput") == 1) { return "1intensity\01phase\01unity_param\01convergence_rate\0"; }
     if (_jt_is(p, n, "PlanetaryField") == 1) {
         return "4element_balance\03modality_balance\01aspect_tension\01aspect_harmony\0chouse_emphasis\0"
@@ -231,6 +222,10 @@ fn _jt_landed(ty, n, p, len, err: *MimamsaError, out: *MimamsaBuf): (i64, i64) {
         read = &mimamsa_cosmological_parameters_from_json;
         write = &mimamsa_cosmological_parameters_to_json;
     }
+    if (_jt_is(ty, n, "FourMomentum") == 1) {
+        read = &mimamsa_four_momentum_from_json;
+        write = &mimamsa_four_momentum_to_json;
+    }
     if (read == 0) { record = 0; }                         # an enum's codec takes its number, and not its address
     if (_jt_is(ty, n, "IntervalType") == 1) {
         read = &mimamsa_interval_type_from_json;
@@ -247,6 +242,14 @@ fn _jt_landed(ty, n, p, len, err: *MimamsaError, out: *MimamsaBuf): (i64, i64) {
     if (_jt_is(ty, n, "GeodesicType") == 1) {
         read = &mimamsa_geodesic_type_from_json;
         write = &mimamsa_geodesic_type_to_json;
+    }
+    if (_jt_is(ty, n, "FieldType") == 1) {
+        read = &mimamsa_field_type_from_json;
+        write = &mimamsa_field_type_to_json;
+    }
+    if (_jt_is(ty, n, "GaugeChoice") == 1) {
+        read = &mimamsa_gauge_choice_from_json;
+        write = &mimamsa_gauge_choice_to_json;
     }
     if (read == 0) { return (0, 0); }
     var rec: i64[_MIMAMSA_JSON_CELLS];

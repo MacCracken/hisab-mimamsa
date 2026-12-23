@@ -51,6 +51,9 @@ modules = [
     "src/lensing.cyr",
     "src/friedmann.cyr",
     "src/expansion.cyr",
+    "src/quantum_field.cyr",
+    "src/propagator.cyr",
+    "src/vacuum.cyr",
 ]
 
 # [features]: none. The Rust crate's `cosmology`, `qft`, `unified`, `std` and `full` gate no dependency, so one bundle holds

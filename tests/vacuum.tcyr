@@ -1,0 +1,106 @@
+# vacuum.tcyr — 1.0.1's seventeen tests of quantum_field/vacuum.rs, each held at least as tightly. Every value is the
+# golden module `vacuum`'s.
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/quantum_field.cyr"
+include "src/vacuum.cyr"
+include "tests/check.cyr"
+
+const MICRON = 0.000001;
+
+# rust src/quantum_field/vacuum.rs: test_zero_point_energy_positive, test_zero_point_energy_zero_omega
+# rust src/quantum_field/vacuum.rs: test_zero_point_sum, test_zero_point_sum_closed_form, test_zero_point_sum_zero_n
+fn modes() {
+    test_group("zero-point modes");
+    var x: f64 = 7.0;
+    var one: f64 = got(mimamsa_zero_point_energy(&x, 1000000000000000.0, 0), &x);
+    assert(off(one, 0.5 * MIMAMSA_HBAR * 1000000000000000.0) < 0.000000000000001 && one > 0.0, "ħω/2");
+    assert(got(mimamsa_zero_point_energy(&x, 0.0, 0), &x) == 0.0, "0 for no frequency");
+    var first: f64 = got(mimamsa_zero_point_energy_sum(&x, 2.0, 1, 0), &x);
+    var ten: f64 = got(mimamsa_zero_point_energy_sum(&x, 2.0, 10, 0), &x);
+    assert(first > 0.0 && off(ten, 55.0 * first) < 0.000000000000001, "ten modes are 55 times the first");
+    assert(got(mimamsa_zero_point_energy_sum(&x, 1.0, 10, 0), &x) == 2.0 * ten, "half the box doubles them");
+    assert(got(mimamsa_zero_point_energy_sum(&x, 1.0, 0, 0), &x) == 0.0, "no mode has no energy");
+    var most = 0x7FFFFFFFFFFFFFFF;
+    assert(off(got(mimamsa_zero_point_energy_sum(&x, 1.0, most, 0), &x), 2112351556346.656) < 0.000000000000001,
+        "the largest count there is takes no longer");
+    return 0;
+}
+
+# rust src/quantum_field/vacuum.rs: test_casimir_force_attractive, test_casimir_force_1um, test_casimir_energy_negative
+# rust src/quantum_field/vacuum.rs: test_casimir_force_scales_as_d4, test_casimir_reference_values
+fn plates() {
+    test_group("Casimir's plates");
+    var x: f64 = 7.0;
+    var force: f64 = got(mimamsa_casimir_force_per_area(&x, MICRON, 0), &x);
+    assert(off(force, -0.0013001257732443655) < 0.000000000000001, "−1.300 mN/m² at a micrometre");
+    var energy: f64 = got(mimamsa_casimir_energy_per_area(&x, MICRON, 0), &x);
+    assert(off(energy, -0.00000000043337525774812185) < 0.000000000000001, "... and −0.433 nJ/m²");
+    assert(off(force, 3.0 * energy / MICRON) < 0.000000000000001, "the force is the energy's slope");
+    var wider: f64 = got(mimamsa_casimir_force_per_area(&x, 2.0 * MICRON, 0), &x);
+    assert(force / wider == 16.0, "twice as far apart, a sixteenth");
+    return 0;
+}
+
+# rust src/quantum_field/vacuum.rs: test_regularized_vacuum_scales_as_lambda4, test_vacuum_dimreg
+fn densities() {
+    test_group("the vacuum's energy density");
+    var x: f64 = 7.0;
+    var low: f64 = got(mimamsa_regularized_vacuum_energy_density(&x, 100.0, 0), &x);
+    var high: f64 = got(mimamsa_regularized_vacuum_energy_density(&x, 200.0, 0), &x);
+    assert(off(low, 633257.3977646112) < 0.000000000000001 && high / low == 16.0, "Λ⁴/(16π²)");
+    var pi: f64 = _MIMAMSA_PI;
+    var rho: f64 = got(mimamsa_vacuum_energy_density_dimreg(&x, 1.0, 1.0, 0), &x);
+    assert(rho == -1.5 / (64.0 * pi * pi), "−3/2 · m⁴/(64π²) at μ = m");
+    assert(got(mimamsa_vacuum_energy_density_dimreg(&x, 2.0, 0.5, 0), &x) > 0.0, "... above 0 at a low scale");
+    # μ² would overflow, or be 0 (ADR 007 row A7).
+    var k: f64 = _MIMAMSA_INTERVAL_SCALE;                                                        # 2^600
+    rho = got(mimamsa_vacuum_energy_density_dimreg(&x, 1.0, k, 0), &x);
+    var log: f64 = -1200.0 * _mimamsa_ln(2.0);
+    assert(off(rho, (log - 1.5) / (64.0 * pi * pi)) < 0.000000000000001, "a scale of 2^600");
+    return 0;
+}
+
+# rust src/quantum_field/vacuum.rs: test_zero_point_energy_negative_rejected, test_zero_separation_rejected
+# rust src/quantum_field/vacuum.rs: test_zero_point_sum_negative_box_rejected
+# rust src/quantum_field/vacuum.rs: test_casimir_energy_negative_separation_rejected
+# rust src/quantum_field/vacuum.rs: test_regularized_vacuum_negative_cutoff_rejected
+fn refused() {
+    test_group("what is refused");
+    var x: f64 = 7.0;
+    assert_eq(mimamsa_zero_point_energy(&x, -1.0, 0), MIMAMSA_ERR_COMPUTATION, "a frequency below 0");
+    assert_eq(mimamsa_zero_point_energy_sum(&x, -1.0, 10, 0), MIMAMSA_ERR_COMPUTATION, "a box below 0");
+    assert_eq(mimamsa_zero_point_energy_sum(&x, 0.0, 10, 0), MIMAMSA_ERR_COMPUTATION, "... or of 0");
+    assert_eq(mimamsa_zero_point_energy_sum(&x, 1.0, -1, 0), MIMAMSA_ERR_COMPUTATION, "fewer modes than none");
+    assert_eq(mimamsa_casimir_force_per_area(&x, 0.0, 0), MIMAMSA_ERR_COMPUTATION, "plates that touch");
+    assert_eq(mimamsa_casimir_force_per_area(&x, -1.0, 0), MIMAMSA_ERR_COMPUTATION, "... or below 0");
+    assert_eq(mimamsa_casimir_energy_per_area(&x, 0.0, 0), MIMAMSA_ERR_COMPUTATION, "... and their energy");
+    assert_eq(mimamsa_casimir_energy_per_area(&x, -1.0, 0), MIMAMSA_ERR_COMPUTATION, "... likewise");
+    assert_eq(mimamsa_regularized_vacuum_energy_density(&x, -1.0, 0), MIMAMSA_ERR_COMPUTATION, "a cutoff below 0");
+    assert_eq(mimamsa_regularized_vacuum_energy_density(&x, 0.0, 0), MIMAMSA_ERR_COMPUTATION, "... or of 0");
+    assert_eq(mimamsa_vacuum_energy_density_dimreg(&x, 0.0, 1.0, 0), MIMAMSA_ERR_COMPUTATION, "no mass");
+    assert_eq(mimamsa_vacuum_energy_density_dimreg(&x, 1.0, 0.0, 0), MIMAMSA_ERR_COMPUTATION, "no scale");
+    assert(x == 7.0, "... with nothing written");
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    modes();
+    plates();
+    densities();
+    refused();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

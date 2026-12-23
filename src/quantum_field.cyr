@@ -1,0 +1,180 @@
+# quantum_field.cyr — the four-momentum and its products, and the names of the kinds of field and of the gauge
+# (quantum_field/mod.rs).
+# spec: quantum_field/mod.rs
+#
+# Natural units, ħ = c = 1: energies, momenta and masses in GeV. The signature is mostly minus, p² = E² − |p|², where
+# src/lorentz.cyr's four-vectors have it mostly plus.
+
+# A four-momentum (E, px, py, pz) (GeV).
+struct MimamsaFourMomentum { e: f64; px: f64; py: f64; pz: f64; }
+
+# Makes `out` the four-momentum of these components, each finite and none above 1.34·10¹⁵⁴ in size, √(f64::MAX), so
+# that the square of one cannot overflow.
+fn mimamsa_four_momentum_new(out: *MimamsaFourMomentum, e: f64, px: f64, py: f64, pz: f64, err: *MimamsaError): i64 {
+    var made: MimamsaFourMomentum;
+    made.e = e;
+    made.px = px;
+    made.py = py;
+    made.pz = pz;
+    var code = mimamsa_require_all_finite(&made, 4, "FourMomentum::new", err);
+    if (code != MIMAMSA_ERR_NONE) { return code; }
+    if (_mimamsa_max(f64_abs(e), _mimamsa_momentum_size(&made)) > _MIMAMSA_MAX_MOMENTUM_COMPONENT) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field", "FourMomentum component magnitude too large",
+          "e={:?} px={:?} py={:?} pz={:?}", e, px, py, pz);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "FourMomentum component magnitude too large");
+    }
+    out.e = e;
+    out.px = px;
+    out.py = py;
+    out.pz = pz;
+    return MIMAMSA_ERR_NONE;
+}
+
+# 1 when the components of `a` and `b` are equal as Rust's `==` compares them: a NaN equals nothing, and 0.0 is −0.0.
+#must_use
+fn mimamsa_four_momentum_eq(a: *MimamsaFourMomentum, b: *MimamsaFourMomentum): i64 {
+    return a.e == b.e && a.px == b.px && a.py == b.py && a.pz == b.pz;
+}
+
+# The largest size of the three components in space.
+#must_use
+fn _mimamsa_momentum_size(p: *MimamsaFourMomentum): f64 {
+    return _mimamsa_max(_mimamsa_max(f64_abs(p.px), f64_abs(p.py)), f64_abs(p.pz));
+}
+
+# The invariant mass squared p² = E² − |p|² (GeV²) at `out`: m² for a particle on its mass shell, and below 0 for a
+# momentum that no particle has.
+fn mimamsa_four_momentum_invariant_mass_sq(out, p: *MimamsaFourMomentum, err: *MimamsaError): i64 {
+    var p2: f64 = p.e * p.e - p.px * p.px - p.py * p.py - p.pz * p.pz;
+    return mimamsa_ensure_finite(out, p2, "FourMomentum::invariant_mass_sq", err);
+}
+
+# |p| = √(px² + py² + pz²) (GeV) at `out`. Components whose squares would leave the range of an f64 are divided by the
+# largest first (ADR 007 row A7).
+fn mimamsa_four_momentum_spatial_magnitude(out, p: *MimamsaFourMomentum, err: *MimamsaError): i64 {
+    var x: f64 = p.px;
+    var y: f64 = p.py;
+    var z: f64 = p.pz;
+    var size: f64 = _mimamsa_momentum_size(p);
+    var inside = size > _MIMAMSA_INTERVAL_SMALL && size < _MIMAMSA_INTERVAL_LARGE;
+    if (inside == 1 || size == 0.0 || _mimamsa_is_finite(size) == 0) {     # lit: no momentum at all
+        return mimamsa_ensure_finite(out, f64_sqrt(x * x + y * y + z * z), "FourMomentum::spatial_magnitude", err);
+    }
+    x = x / size;
+    y = y / size;
+    z = z / size;
+    return mimamsa_ensure_finite(out, size * f64_sqrt(x * x + y * y + z * z), "FourMomentum::spatial_magnitude", err);
+}
+
+# Makes `out`, which may be either, p + q. A component past the bound of mimamsa_four_momentum_new is refused as it is
+# there.
+fn mimamsa_four_momentum_add(out: *MimamsaFourMomentum, p: *MimamsaFourMomentum, q: *MimamsaFourMomentum,
+  err: *MimamsaError): i64 {
+    return mimamsa_four_momentum_new(out, p.e + q.e, p.px + q.px, p.py + q.py, p.pz + q.pz, err);
+}
+
+# Makes `out`, which may be either, p − q, as mimamsa_four_momentum_add makes the sum.
+fn mimamsa_four_momentum_sub(out: *MimamsaFourMomentum, p: *MimamsaFourMomentum, q: *MimamsaFourMomentum,
+  err: *MimamsaError): i64 {
+    return mimamsa_four_momentum_new(out, p.e - q.e, p.px - q.px, p.py - q.py, p.pz - q.pz, err);
+}
+
+# Minkowski's product p·q (GeV²) at `out`, the energies' product less the momenta's.
+fn mimamsa_four_momentum_dot(out, p: *MimamsaFourMomentum, q: *MimamsaFourMomentum, err: *MimamsaError): i64 {
+    var product: f64 = p.e * q.e - p.px * q.px - p.py * q.py - p.pz * q.pz;
+    return mimamsa_ensure_finite(out, product, "FourMomentum::dot", err);
+}
+
+# ln(a/b) for a and b above 0, also where a/b is no normal number: it is then the difference of the logarithms (ADR 007
+# row A7).
+#must_use
+fn _mimamsa_ln_ratio(a: f64, b: f64): f64 {
+    var ratio: f64 = a / b;
+    var exponent = load64(&ratio) >> 52;
+    if (exponent >= 1 && exponent <= 2046) { return _mimamsa_ln(ratio); }
+    var above: f64 = _mimamsa_ln(a);
+    var below: f64 = _mimamsa_ln(b);
+    return above - below;
+}
+
+# The kinds of quantum field, by spin: 1.0.1's FieldType. Append-only, compared as integers.
+enum MimamsaFieldType {
+    # Spin 0 (Klein and Gordon).
+    MIMAMSA_FIELD_TYPE_SCALAR = 0;
+    # Spin 1/2 (Dirac).
+    MIMAMSA_FIELD_TYPE_FERMION = 1;
+    # Spin 1.
+    MIMAMSA_FIELD_TYPE_GAUGE_BOSON = 2;
+}
+
+# The gauge of a gauge boson's propagator: 1.0.1's GaugeChoice. Append-only, compared as integers.
+enum MimamsaGaugeChoice {
+    # Feynman's, ξ = 1, in which the propagator is simplest.
+    MIMAMSA_GAUGE_CHOICE_FEYNMAN = 0;
+}
+
+# ── JSON ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# FourMomentum's four fields, in order (src/json.cyr's records of numbers).
+const _MIMAMSA_FOUR_MOMENTUM_SHAPE = "1e\01px\01py\01pz\0";
+
+# Appends `p` as serde_json writes 1.0.1's FourMomentum. Returns MIMAMSA_ERR_NONE or MIMAMSA_ERR_OUT_OF_MEMORY, with
+# `out` as it was.
+fn mimamsa_four_momentum_to_json(p: *MimamsaFourMomentum, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_put_record(out, p, _MIMAMSA_FOUR_MOMENTUM_SHAPE);
+}
+
+# Reads the `n` bytes at `p` as 1.0.1 reads a FourMomentum, by name or by position. Its components are not checked
+# beyond being finite, as in 1.0.1. Anything else is MIMAMSA_ERR_DESERIALIZE with the reason, and `out` is then as it
+# was.
+fn mimamsa_four_momentum_from_json(out: *MimamsaFourMomentum, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_record(out, _MIMAMSA_FOUR_MOMENTUM_SHAPE, p, n, err);
+}
+
+# The name serde gives a FieldType, or "" for a number that is none.
+#must_use
+#pure
+fn _mimamsa_field_type_name(k): cstring {
+    match k {
+        MIMAMSA_FIELD_TYPE_SCALAR => { return "Scalar"; }
+        MIMAMSA_FIELD_TYPE_FERMION => { return "Fermion"; }
+        MIMAMSA_FIELD_TYPE_GAUGE_BOSON => { return "GaugeBoson"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# The name serde gives a GaugeChoice, or "" for a number that is none.
+#must_use
+#pure
+fn _mimamsa_gauge_choice_name(k): cstring {
+    match k {
+        MIMAMSA_GAUGE_CHOICE_FEYNMAN => { return "Feynman"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# Appends the FieldType `k` as serde_json writes it. A number that is none is MIMAMSA_ERR_COMPUTATION, with nothing
+# written.
+fn mimamsa_field_type_to_json(k, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_write_variant(k, &_mimamsa_field_type_name, 3, out);
+}
+
+# Reads the `n` bytes at `p` as a FieldType into the word at `out`, as mimamsa_interval_type_from_json does.
+fn mimamsa_field_type_from_json(out, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_variant(out, p, n, err, &_mimamsa_field_type_name, 3);
+}
+
+# Appends the GaugeChoice `k` as serde_json writes it. A number that is none is MIMAMSA_ERR_COMPUTATION, with nothing
+# written.
+fn mimamsa_gauge_choice_to_json(k, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_write_variant(k, &_mimamsa_gauge_choice_name, 1, out);
+}
+
+# Reads the `n` bytes at `p` as a GaugeChoice into the word at `out`, as mimamsa_interval_type_from_json does.
+fn mimamsa_gauge_choice_from_json(out, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_variant(out, p, n, err, &_mimamsa_gauge_choice_name, 1);
+}

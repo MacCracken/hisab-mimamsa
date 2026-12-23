@@ -19,7 +19,8 @@ One bundle, `dist/hisab-mimamsa.cyr`. The order is the dependency order in `cyri
 | `lorentz`, `metric` | M2, landed | special relativity and four-vectors; Schwarzschild's radii, clocks and orbits |
 | `black_hole`, `geodesic`, `lensing` | M2, landed | a black hole's thermodynamics; the effective potential, light's deflection and Shapiro's delay; a point mass as a lens |
 | `friedmann`, `expansion` | M3, landed | the parameters, H(z) and Simpson's rule in ln(1+z); distances and times |
-| `field`, `propagator`, `coupling`, `vacuum`, `feynman` | M4 | the momenta; then one per Rust module, on hisab's complex arithmetic and RK4 ([ADR 011](../adr/011-hisab-and-the-complex-record.md)) |
+| `quantum_field`, `propagator`, `vacuum` | M4, landed | the momenta and the enums of `quantum_field/mod.rs`; then one per Rust module, on hisab's complex arithmetic ([ADR 011](../adr/011-hisab-and-the-complex-record.md)) |
+| `coupling`, `feynman` | M4 | one per Rust module, the couplings on hisab's RK4 |
 | `holographic`, `fixed_point` | M5 | one per Rust module |
 | `scale_bridge` | M6 | Scales 3 to 7 |
 

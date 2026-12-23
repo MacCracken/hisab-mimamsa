@@ -1,0 +1,177 @@
+# quantum_field.fcyr — the functions of momenta, propagators and the vacuum on random arguments, under `cyrius fuzz
+# --poison=ab --bounds`: any bits at all, any size, momenta beside their bound and masses beside their shell, and up to
+# 60 nodes.
+#
+# tests/random.cyr judges each call. What holds between the functions is held too: a propagator is on the side of its
+# pole that p² − m² says, a fermion's factor is the scalar's, and p·p is p². Values are the golden modules'.
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/quantum_field.cyr"
+include "src/propagator.cyr"
+include "src/vacuum.cyr"
+include "tests/random.cyr"
+
+const ROUNDS = 80000;
+const FUNCTIONS = 16;
+const CELLS = 5;
+
+# An argument: any bits one time in 16, any size, or an ordinary one, and below 0 one time in eight.
+fn number(): f64 {
+    var bits = random();
+    if (below(16) == 0) { return load64(&bits); }
+    var x: f64 = sized(below(40) - 20);
+    if (below(8) == 0) { x = sized(below(2046) - 1022); }
+    if (below(8) == 0) { return x; }
+    return f64_abs(x);
+}
+
+# Fills `p` with a momentum: each component any number, 0, or beside the bound; or all four of one size.
+fn momentum(p: *MimamsaFourMomentum): i64 {
+    var k = below(2046) - 1022;
+    var one = below(3);
+    var at = p;
+    for (var i = 0; i < 4; i = i + 1) {
+        var x: f64 = number();
+        if (one == 0) { x = sized(k); }
+        if (one == 1 && below(4) == 0) { x = beside(_MIMAMSA_MAX_MOMENTUM_COMPONENT); }
+        if (below(6) == 0) { x = 0.0; }
+        store64(at + 8 * i, load64(&x));
+    }
+    return 0;
+}
+
+# The mass of `p` moved up to eight ulps, on its shell; or any number.
+fn mass_near(p: *MimamsaFourMomentum): f64 {
+    var p2: f64 = 0.0;
+    var e = mimamsa_four_momentum_invariant_mass_sq(&p2, p, 0);
+    if (below(2) == 0 || e != MIMAMSA_ERR_NONE || p2 <= 0.0) { return number(); }
+    return beside(f64_sqrt(p2));
+}
+
+# Function `which` on two momenta, two numbers and a count, writing to `out`.
+fn call(which, out, p: *MimamsaFourMomentum, q: *MimamsaFourMomentum, x: f64, y: f64, n, err: *MimamsaError): i64 {
+    match which {
+        0 => { return mimamsa_four_momentum_new(out, p.e, p.px, p.py, p.pz, err); }
+        1 => { return mimamsa_four_momentum_add(out, p, q, err); }
+        2 => { return mimamsa_four_momentum_sub(out, p, q, err); }
+        3 => { return mimamsa_scalar_propagator(out, p, x, y, err); }
+        4 => { return mimamsa_fermion_propagator_scalar(out, p, x, y, err); }
+        5 => { return mimamsa_gauge_boson_propagator(out, p, y, err); }
+        6 => { return mimamsa_scalar_propagator_position_space(out, x, q.px, n, y, err); }
+        7 => { return mimamsa_four_momentum_invariant_mass_sq(out, p, err); }
+        8 => { return mimamsa_four_momentum_spatial_magnitude(out, p, err); }
+        9 => { return mimamsa_four_momentum_dot(out, p, q, err); }
+        10 => { return mimamsa_zero_point_energy(out, x, err); }
+        11 => { return mimamsa_zero_point_energy_sum(out, x, n, err); }
+        12 => { return mimamsa_casimir_force_per_area(out, x, err); }
+        13 => { return mimamsa_casimir_energy_per_area(out, x, err); }
+        14 => { return mimamsa_regularized_vacuum_energy_density(out, x, err); }
+        _ => { return mimamsa_vacuum_energy_density_dimreg(out, x, y, err); }
+    }
+    return MIMAMSA_ERR_NONE;
+}
+
+# How many f64s function `which` gives.
+#pure
+fn width(which): i64 {
+    if (which < 3) { return 4; }
+    if (which < 7) { return 2; }
+    return 1;
+}
+
+# What a value has to be, whatever the arguments: `a` and `b` are its first two cells.
+fn bounded(which, p: *MimamsaFourMomentum, x: f64, a: f64, b: f64): i64 {
+    var p2: f64 = p.e * p.e - p.px * p.px - p.py * p.py - p.pz * p.pz;
+    match which {
+        3 => { return a >= 0.0 && (b == 0.0 || (b < 0.0) == (p2 < x * x)); }
+        4 => { return a >= 0.0 && (b == 0.0 || (b < 0.0) == (p2 < x * x)); }
+        5 => { return a <= 0.0 && (b == 0.0 || (b < 0.0) == (p2 > 0.0)); }
+        6 => { return f64_abs(a) * x <= 0.5000000001; }
+        8 => { return a >= 0.0 && a >= f64_abs(p.px) * 0.9999999999; }
+        10 => { return a >= 0.0; }
+        11 => { return a >= 0.0; }
+        12 => { return a <= 0.0; }
+        13 => { return a <= 0.0; }
+        14 => { return a >= 0.0; }
+        _ => { return 1; }
+    }
+    return 1;
+}
+
+# What one function gives by another: `own` is what `which` gave.
+fn related(which, own, p: *MimamsaFourMomentum, q: *MimamsaFourMomentum, x: f64, y: f64): i64 {
+    var other: f64[CELLS];
+    var e = MIMAMSA_ERR_NONE;
+    if (which == 1) {
+        e = mimamsa_four_momentum_add(&other, q, p, 0);
+        expect(e == MIMAMSA_ERR_NONE && memeq(own, &other, 32) == 1, "p + q is q + p");
+        expect(mimamsa_four_momentum_eq(own, &other) == 1, "... and equal to it");
+    }
+    if (which == 4) {
+        e = mimamsa_scalar_propagator(&other, p, x, y, 0);
+        expect(e == MIMAMSA_ERR_NONE && memeq(own, &other, 16) == 1, "a fermion's factor is the scalar's");
+    }
+    if (which == 7) {
+        e = mimamsa_four_momentum_dot(&other, p, p, 0);
+        expect(e == MIMAMSA_ERR_NONE && memeq(own, &other, 8) == 1, "p·p is p²");
+    }
+    return 0;
+}
+
+# One round: a function on random arguments, with a record for its error and without. The momenta stay as they were.
+fn round(which, err: *MimamsaError): i64 {
+    var p: MimamsaFourMomentum;
+    var q: MimamsaFourMomentum;
+    var kept: f64[8];
+    momentum(&p);
+    momentum(&q);
+    var x: f64 = mass_near(&p);
+    var y: f64 = number();
+    var n = below(60) + 1;
+    if (below(12) == 0) { n = 0 - below(3); }
+    var more = &kept;
+    memcpy(more, &p, 32);
+    memcpy(more + 32, &q, 32);
+    var own: f64[CELLS];
+    var again: f64[CELLS];
+    for (var i = 0; i < CELLS; i = i + 1) {
+        own[i] = 7.0;
+        again[i] = 7.0;
+    }
+    mimamsa_error_drop(err);
+    mimamsa_error_init(err, 0);
+    var e = call(which, &own, &p, &q, x, y, n, err);
+    var silent = call(which, &again, &p, &q, x, y, n, 0);
+    if (judge(e, silent, &own, &again, width(which), CELLS, err) == 1) {
+        expect(bounded(which, &p, x, own[0], own[1]), "a value stays in its range");
+        related(which, &own, &p, &q, x, y);
+        expect(which != 6 || n > 0, "no rule without a node");
+        expect(which != 11 || n >= 0, "no sum of fewer modes than none");
+    }
+    expect(memeq(&p, more, 32) == 1 && memeq(&q, more + 32, 32) == 1, "the momenta are only read");
+    return 0;
+}
+
+# Runs the rounds; a promise that was broken fails the harness.
+fn main(): i64 {
+    alloc_init();
+    fl_poison_enable();
+    var live = fl_live_count();
+    var err: MimamsaError;
+    mimamsa_error_init(&err, 0);
+    for (var k = 0; k < ROUNDS; k = k + 1) { round(k % FUNCTIONS, &err); }
+    mimamsa_error_drop(&err);
+    expect(fl_live_count() == live, "no block is left behind");
+    expect(fl_poison_violations() == 0, "nothing was written outside a block or after its free");
+    return report(ROUNDS);
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

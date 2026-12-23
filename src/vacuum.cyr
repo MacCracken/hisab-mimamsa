@@ -1,0 +1,137 @@
+# vacuum.cyr — the energy of the vacuum: zero-point modes, Casimir's effect, and the density with a cutoff or by
+# dimensional regularization (quantum_field/vacuum.rs).
+# spec: quantum_field/vacuum.rs
+#
+# The first four functions are in SI units, and the two densities in natural units (GeV⁴). Where 1.0.1 raised a length
+# or an energy to a power first, its powers are divided or multiplied in one by one, so that none leaves the range of an
+# f64 on the way (ADR 007 row A7).
+
+# The energy E₀ = ħω/2 (J) at `out` of one mode's vacuum, for an angular frequency ω in s⁻¹, 0 or more.
+fn mimamsa_zero_point_energy(out, omega: f64, err: *MimamsaError): i64 {
+    var e = mimamsa_require_finite(omega, "zero_point_energy", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (omega < 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::vacuum", "zero_point_energy: omega must be non-negative",
+          "omega={:?}", omega);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "zero_point_energy: omega must be non-negative");
+    }
+    return mimamsa_ensure_finite(out, 0.5 * MIMAMSA_HBAR * omega, "zero_point_energy", err);
+}
+
+# The sum Σ ħω_n/2 (J) at `out` over the first `n_max` modes, ω_n = πcn/L, of a scalar field in one dimension in a box
+# of length L (m), in closed form: ħcπ/(2L) · n(n + 1)/2. It grows without bound with `n_max`, which is the cutoff. For
+# no mode it is 0, and fewer than none is MIMAMSA_ERR_COMPUTATION.
+fn mimamsa_zero_point_energy_sum(out, box_size_m: f64, n_max, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::vacuum::zero_point_energy_sum");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_finite(box_size_m, "zero_point_energy_sum", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (box_size_m <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::vacuum",
+          "zero_point_energy_sum: box_size must be positive", "box_size_m={:?}", box_size_m);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "zero_point_energy_sum: box_size must be positive");
+    }
+    if (n_max < 0) {                                                 # no value of Rust's type (ADR 007 row 7)
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "zero_point_energy_sum: n_max must be non-negative");
+    }
+    var n: f64 = f64_from(n_max);
+    var sum: f64 = 0.0;
+    if (n_max > 0) { sum = 0.5 * MIMAMSA_HBAR * MIMAMSA_C * _MIMAMSA_PI * (0.5 * n * (n + 1.0)) / box_size_m; }
+    return mimamsa_ensure_finite(out, sum, "zero_point_energy_sum", err);
+}
+
+# Casimir's force F/A = −π²ħc/(240 d⁴) (N/m²) at `out` between two conducting plates `plate_separation_m` d apart, above
+# 0. Below 0, the plates attract each other.
+fn mimamsa_casimir_force_per_area(out, plate_separation_m: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::vacuum::casimir_force_per_area");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_finite(plate_separation_m, "casimir_force_per_area", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (plate_separation_m <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::vacuum",
+          "casimir_force_per_area: separation must be positive", "plate_separation_m={:?}", plate_separation_m);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "casimir_force_per_area: plate separation must be positive");
+    }
+    var d2: f64 = plate_separation_m * plate_separation_m;
+    var pull: f64 = -_MIMAMSA_PI;
+    pull = pull * _MIMAMSA_PI * MIMAMSA_HBAR * MIMAMSA_C / 240.0;
+    return mimamsa_ensure_finite(out, pull / d2 / d2, "casimir_force_per_area", err);
+}
+
+# Casimir's energy E/A = −π²ħc/(720 d³) (J/m²) at `out` between two conducting plates `plate_separation_m` d apart,
+# above 0.
+fn mimamsa_casimir_energy_per_area(out, plate_separation_m: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::vacuum::casimir_energy_per_area");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_finite(plate_separation_m, "casimir_energy_per_area", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (plate_separation_m <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::vacuum",
+          "casimir_energy_per_area: separation must be positive", "plate_separation_m={:?}", plate_separation_m);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION,
+          "casimir_energy_per_area: plate separation must be positive");
+    }
+    var d: f64 = plate_separation_m;
+    var bound: f64 = -_MIMAMSA_PI;
+    bound = bound * _MIMAMSA_PI * MIMAMSA_HBAR * MIMAMSA_C / 720.0;
+    return mimamsa_ensure_finite(out, bound / d / d / d, "casimir_energy_per_area", err);
+}
+
+# The vacuum's energy density Λ⁴/(16π²) (GeV⁴) at `out` with momenta up to the cutoff Λ (GeV), above 0.
+fn mimamsa_regularized_vacuum_energy_density(out, cutoff_gev: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::vacuum::regularized_vacuum_energy_density");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_finite(cutoff_gev, "regularized_vacuum_energy_density", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (cutoff_gev <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::vacuum",
+          "regularized_vacuum_energy_density: cutoff must be positive", "cutoff_gev={:?}", cutoff_gev);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION,
+          "regularized_vacuum_energy_density: cutoff must be positive");
+    }
+    var l2: f64 = cutoff_gev * cutoff_gev;
+    var density: f64 = l2 / (16.0 * _MIMAMSA_PI * _MIMAMSA_PI) * l2;
+    return mimamsa_ensure_finite(out, density, "regularized_vacuum_energy_density", err);
+}
+
+# The vacuum's energy density m⁴/(64π²) (ln(m²/μ²) − 3/2) (GeV⁴) at `out` of a scalar field of mass m, by dimensional
+# regularization at the scale μ, both in GeV and above 0.
+fn mimamsa_vacuum_energy_density_dimreg(out, mass_gev: f64, mu_gev: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::vacuum::vacuum_energy_density_dimreg");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = _mimamsa_require_both_finite(mass_gev, mu_gev, "vacuum_energy_density_dimreg", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (mass_gev <= 0.0 || mu_gev <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::vacuum",
+          "vacuum_energy_density_dimreg: mass and scale must be positive", "mass_gev={:?} mu_gev={:?}", mass_gev,
+          mu_gev);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION,
+          "vacuum_energy_density_dimreg: mass and scale must be positive");
+    }
+    var m2: f64 = mass_gev * mass_gev;
+    var log: f64 = 2.0 * _mimamsa_ln_ratio(mass_gev, mu_gev) - 1.5;                  # lit: ln(m²/μ²) = 2 ln(m/μ)
+    var density: f64 = m2 / (64.0 * _MIMAMSA_PI * _MIMAMSA_PI) * log * m2;
+    return mimamsa_ensure_finite(out, density, "vacuum_energy_density_dimreg", err);
+}

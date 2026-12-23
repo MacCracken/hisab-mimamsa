@@ -45,6 +45,11 @@ The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/hisab-mim
 - **expansion** — the comoving, transverse comoving, luminosity and angular diameter distances, the lookback time, the Hubble distance, the scale factor and its redshift, and the temperature of the microwave background.
 - The integrals keep 1.0.1's rule and its step count, which is now an `i64`: 0 or fewer is refused. More steps no longer cost digits (row A5).
 - JSON functions for `CosmologicalParameters`; 19,090 golden rows, M3's 50 tests and 3 benchmarks, and a fuzz harness over random universes.
+- **M4 part 1, the first quantum fields.**
+- **quantum_field** — `MimamsaFourMomentum` with its invariant mass squared, length in space, sum, difference and product; `MIMAMSA_FIELD_TYPE_*` and `MIMAMSA_GAUGE_CHOICE_FEYNMAN`. A length no longer loses its digits when the squares leave the range ([ADR 007](docs/adr/007-port-divergences.md), row A7).
+- **propagator** — a scalar's propagator, a fermion's scalar factor and a gauge boson's propagator by momentum, and the scalar's by time at one place. They write a `MimamsaComplex`. Above 10⁷⁷ GeV they are no longer 0 (row A9), and at a large cutoff the last one keeps its imaginary part (row A4).
+- **vacuum** — the zero-point energy of a mode and of a box, Casimir's force and energy per area, and the vacuum's energy density with a cutoff and in dimensional regularization.
+- JSON functions for `FourMomentum`, `FieldType` and `GaugeChoice`; 7,044 golden rows, 56 of M4's 103 tests, four of its benchmarks, and a fuzz harness over random momenta.
 - `CLAUDE.md`, and `docs/benchmarks-rust-v-cyrius.md`, holding 1.0.1's recorded 20 benchmarks as the Rust column.
 
 ### Changed

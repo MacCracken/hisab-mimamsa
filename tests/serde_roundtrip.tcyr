@@ -89,6 +89,25 @@ fn cosmology() {
     return 0;
 }
 
+# rust tests/serde_roundtrip.rs: roundtrip_four_momentum, roundtrip_field_type, roundtrip_gauge_choice
+fn quantum_field() {
+    test_group("FourMomentum, FieldType and GaugeChoice");
+    var p: MimamsaFourMomentum;
+    var back: MimamsaFourMomentum;
+    var out: MimamsaBuf;
+    mimamsa_buf_init(&out, 0);
+    var e = mimamsa_four_momentum_new(&p, 10.0, 3.0, 4.0, 5.0, 0) | mimamsa_four_momentum_to_json(&p, &out);
+    var want = "{\"e\":10.0,\"px\":3.0,\"py\":4.0,\"pz\":5.0}";
+    assert_eq(e == MIMAMSA_ERR_NONE && out.len == strlen(want) && memeq(out.ptr, want, out.len) == 1, 1, want);
+    e = mimamsa_four_momentum_from_json(&back, out.ptr, out.len, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && mimamsa_four_momentum_eq(&p, &back) == 1, 1, "... reads back the same");
+    mimamsa_buf_drop(&out);
+    var kinds = "Scalar\0Fermion\0GaugeBoson\0";
+    each_variant(&mimamsa_field_type_to_json, &mimamsa_field_type_from_json, kinds, 3);
+    each_variant(&mimamsa_gauge_choice_to_json, &mimamsa_gauge_choice_from_json, "Feynman\0", 1);
+    return 0;
+}
+
 # rust tests/serde_roundtrip.rs: roundtrip_interval_type, roundtrip_metric_signature, roundtrip_spacetime_metric
 # rust tests/serde_roundtrip.rs: roundtrip_geodesic_type
 fn enums() {
@@ -110,6 +129,7 @@ fn main(): i64 {
     four_vector();
     records();
     cosmology();
+    quantum_field();
     enums();
     return assert_summary();
 }

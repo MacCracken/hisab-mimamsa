@@ -1,0 +1,166 @@
+# propagator.cyr — Feynman's propagators of free fields: by momentum, and by time at one place
+# (quantum_field/propagator.rs).
+# spec: quantum_field/propagator.rs
+#
+# Natural units (GeV). A propagator is a complex number, and its division is hisab's (ADR 011), which does not square
+# the divisor as 1.0.1's did: that gave 0 with success above an energy of about 1.2·10⁷⁷ GeV (ADR 007 row A9).
+
+# The scalar propagator Δ_F(p) = i/(p² − m² + iε) (GeV⁻²) at `out`, for a mass in GeV. `epsilon`, above 0, keeps it off
+# its pole: MIMAMSA_DEFAULT_EPSILON is 10⁻¹⁰ GeV².
+fn mimamsa_scalar_propagator(out: *MimamsaComplex, p: *MimamsaFourMomentum, mass_gev: f64, epsilon: f64,
+  err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::propagator::scalar_propagator");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = _mimamsa_require_both_finite(mass_gev, epsilon, "scalar_propagator", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (epsilon <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::propagator",
+          "scalar_propagator: epsilon must be positive", "epsilon={:?}", epsilon);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "scalar_propagator: epsilon must be positive");
+    }
+    var p2: f64 = 0.0;     # the out-pointer's start
+    e = mimamsa_four_momentum_invariant_mass_sq(&p2, p, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var over: MimamsaComplex;
+    over.re = 0.0;
+    over.im = 1.0;
+    return _mimamsa_propagator(out, &over, p2 - mass_gev * mass_gev, epsilon, "scalar_propagator", err);
+}
+
+# over/(re + iε) at `out`, when it is finite.
+fn _mimamsa_propagator(out: *MimamsaComplex, over: *MimamsaComplex, re: f64, epsilon: f64, context: cstring,
+  err: *MimamsaError): i64 {
+    var under: MimamsaComplex;
+    var ratio: MimamsaComplex;
+    under.re = re;
+    under.im = epsilon;
+    cx_div_into(&ratio, over, &under);
+    return mimamsa_ensure_finite_complex(out, &ratio, context, err);
+}
+
+# The scalar factor i/(p² − m² + iε) (GeV⁻²) at `out` of a fermion's propagator: mimamsa_scalar_propagator's value and
+# refusals. The whole propagator is this times the matrix p̸ + m, which is the caller's.
+fn mimamsa_fermion_propagator_scalar(out: *MimamsaComplex, p: *MimamsaFourMomentum, mass_gev: f64, epsilon: f64,
+  err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::propagator::fermion_propagator_scalar");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    return mimamsa_scalar_propagator(out, p, mass_gev, epsilon, err);
+}
+
+# The scalar factor −i/(k² + iε) (GeV⁻²) at `out` of a massless gauge boson's propagator in Feynman's gauge. The whole
+# propagator is this times the metric g^μν.
+fn mimamsa_gauge_boson_propagator(out: *MimamsaComplex, k: *MimamsaFourMomentum, epsilon: f64,
+  err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::propagator::gauge_boson_propagator");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_finite(epsilon, "gauge_boson_propagator", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (epsilon <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::propagator",
+          "gauge_boson_propagator: epsilon must be positive", "epsilon={:?}", epsilon);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "gauge_boson_propagator: epsilon must be positive");
+    }
+    var k2: f64 = 0.0;     # the out-pointer's start
+    e = mimamsa_four_momentum_invariant_mass_sq(&k2, k, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var over: MimamsaComplex;
+    over.re = 0.0;
+    over.im = -1.0;
+    return _mimamsa_propagator(out, &over, k2, epsilon, "gauge_boson_propagator", err);
+}
+
+# [cos(Et) − cos(mt)]/(E² − m²), for half of t. Written as a product of sines it does not cancel, and at E = m it has
+# its limit.
+#must_use
+fn _mimamsa_regular_term(m: f64, half_t: f64, energy: f64): f64 {
+    var gap: f64 = energy - m;
+    var sum: f64 = energy + m;
+    var near: f64 = half_t;                                          # sin(gap·t/2)/gap, which tends to t/2
+    if (gap != 0.0) {
+        near = _mimamsa_sin(gap * half_t);
+        near = near / gap;
+    }
+    var far: f64 = _mimamsa_sin(sum * half_t);
+    return -2.0 * far * near / sum;
+}
+
+# The scalar propagator at `out` between two events at one place, `time_separation` t apart (GeV⁻¹):
+# ∫ dE/(2π) e^(−iEt) i/(E² − m² + i0) over |E| below the cutoff `e_max` (GeV), which has to be above the mass, and that
+# above 0.
+#
+# The poles at ±m give the real part, cos(mt)/(2m). The imaginary part is the principal value over 2π. The pole's own
+# share of that is known, cos(mt) ln((Λ − m)/(Λ + m))/m, and the smooth rest is summed by the midpoint rule on
+# `n_points` nodes, at least 1; the time taken grows with them. The logarithm is worked out from its small argument
+# (ADR 007 row A4), and the sum is Neumaier's (row A5).
+#
+# As the cutoff grows this tends to e^(−im|t|)/(2m). The imaginary part is then off by about 1/(Λ²|t|), and by 1/(πΛ) at
+# t = 0. The rule needs many more nodes than Λ|t|.
+fn mimamsa_scalar_propagator_position_space(out: *MimamsaComplex, mass_gev: f64, time_separation: f64, n_points,
+  e_max: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_DEBUG, "hisab_mimamsa::quantum_field::propagator::scalar_propagator_position_space");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var e = _mimamsa_require_both_finite(mass_gev, time_separation, "scalar_propagator_position_space", err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_require_finite(e_max, "scalar_propagator_position_space", err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (n_points < 1) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::propagator",
+          "scalar_propagator_position_space: n_points must be at least 1");
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION,
+          "scalar_propagator_position_space: n_points must be at least 1");
+    }
+    if (mass_gev <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::propagator",
+          "scalar_propagator_position_space: mass must be positive", "mass_gev={:?}", mass_gev);
+        #endif
+        var text = "scalar_propagator_position_space: mass must be positive "
+            + "(the massless propagator diverges at zero separation)";
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, text);
+    }
+    if (e_max <= mass_gev) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::propagator",
+          "scalar_propagator_position_space: e_max must exceed the mass", "e_max={:?} mass_gev={:?}", e_max, mass_gev);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION,
+          "scalar_propagator_position_space: e_max must exceed mass_gev");
+    }
+    var half_t: f64 = 0.5 * time_separation;
+    var step: f64 = e_max / f64_from(n_points);
+    var sum: f64 = 0.0;
+    var lost: f64 = 0.0;                                             # what the additions to `sum` have rounded off
+    var k = 0;
+    while (k < n_points) {
+        var term: f64 = _mimamsa_regular_term(mass_gev, half_t, (f64_from(k) + 0.5) * step);
+        var next: f64 = sum + term;
+        if (f64_abs(sum) >= f64_abs(term)) {
+            lost = lost + ((sum - next) + term);
+        } else {
+            lost = lost + ((term - next) + sum);
+        }
+        sum = next;
+        k = k + 1;
+    }
+    var regular: f64 = 2.0 * (sum + lost) * step;                    # the integrand is even
+    var turn: f64 = _mimamsa_cos(mass_gev * time_separation);
+    var edge: f64 = _mimamsa_log1p(-2.0 * mass_gev / (e_max + mass_gev));
+    var principal: f64 = regular + turn * edge / mass_gev;
+    var value: MimamsaComplex;
+    value.re = turn / (2.0 * mass_gev);
+    value.im = principal / (2.0 * _MIMAMSA_PI);
+    return mimamsa_ensure_finite_complex(out, &value, "scalar_propagator_position_space", err);
+}

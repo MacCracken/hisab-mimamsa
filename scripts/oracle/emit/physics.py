@@ -19,6 +19,7 @@ import golden as G
 from emit import error
 from emit import jsonread as JR
 from model import cosmology as CO
+from model import quantum as QU
 from model import relativity as RE
 from model.consts import C
 from model.num import MimamsaError
@@ -53,6 +54,9 @@ GE = "relativity::geodesic::"
 LE = "relativity::lensing::"
 FR = "cosmology::friedmann::"
 EX = "cosmology::expansion::"
+QF = "quantum_field::FourMomentum::"
+PR = "quantum_field::propagator::"
+VA = "quantum_field::vacuum::"
 FNS = [
     Fn(SR + "lorentz_factor", "mimamsa_lorentz_factor", "lorentz", "f", "!f", "B", RE.lorentz_factor),
     Fn(SR + "beta", "mimamsa_beta", "lorentz", "f", "!f", "B", RE.beta),
@@ -109,10 +113,33 @@ FNS = [
     Fn(EX + "scale_factor", "mimamsa_scale_factor", "expansion", "f", "!f", "B", CO.scale_factor),
     Fn(EX + "redshift_from_scale_factor", "mimamsa_redshift_from_scale_factor", "expansion", "f", "!f", "B", CO.redshift_from_scale_factor),
     Fn(EX + "cmb_temperature", "mimamsa_cmb_temperature", "expansion", "f", "!f", "B", CO.cmb_temperature),
+    Fn(QF + "new", "mimamsa_four_momentum_new", "quantum_field", "ffff", "!ffff", "B", QU.four_momentum_new, "quantum_field.invariant_mass_sq"),
+    Fn(QF + "eq", "mimamsa_four_momentum_eq", "quantum_field", "MM", "i", "A", same, "momenta"),
+    Fn(QF + "invariant_mass_sq", "mimamsa_four_momentum_invariant_mass_sq", "quantum_field", "M", "!f", "B", QU.invariant_mass_sq,
+       "quantum_field.invariant_mass_sq"),
+    Fn(QF + "spatial_magnitude", "mimamsa_four_momentum_spatial_magnitude", "quantum_field", "M", "!f", "B", QU.spatial_magnitude,
+       "quantum_field.spatial_magnitude"),
+    Fn(QF + "add", "mimamsa_four_momentum_add", "quantum_field", "MM", "!ffff", "B", QU.add, "quantum_field.dot"),
+    Fn(QF + "sub", "mimamsa_four_momentum_sub", "quantum_field", "MM", "!ffff", "B", QU.sub, "quantum_field.dot"),
+    Fn(QF + "dot", "mimamsa_four_momentum_dot", "quantum_field", "MM", "!f", "B", QU.dot, "quantum_field.dot"),
+    Fn(PR + "scalar_propagator", "mimamsa_scalar_propagator", "propagator", "Mff", "!ff", "B", QU.scalar_propagator),
+    Fn(PR + "fermion_propagator_scalar", "mimamsa_fermion_propagator_scalar", "propagator", "Mff", "!ff", "B", QU.fermion_propagator_scalar,
+       "propagator.scalar_propagator"),
+    Fn(PR + "gauge_boson_propagator", "mimamsa_gauge_boson_propagator", "propagator", "Mf", "!ff", "B", QU.gauge_boson_propagator),
+    Fn(PR + "scalar_propagator_position_space", "mimamsa_scalar_propagator_position_space", "propagator", "ffif", "!ff", "C",
+       QU.scalar_propagator_position_space),
+    Fn(VA + "zero_point_energy", "mimamsa_zero_point_energy", "vacuum", "f", "!f", "B", QU.zero_point_energy),
+    Fn(VA + "zero_point_energy_sum", "mimamsa_zero_point_energy_sum", "vacuum", "fi", "!f", "B", QU.zero_point_energy_sum),
+    Fn(VA + "casimir_force_per_area", "mimamsa_casimir_force_per_area", "vacuum", "f", "!f", "B", QU.casimir_force_per_area),
+    Fn(VA + "casimir_energy_per_area", "mimamsa_casimir_energy_per_area", "vacuum", "f", "!f", "B", QU.casimir_energy_per_area),
+    Fn(VA + "regularized_vacuum_energy_density", "mimamsa_regularized_vacuum_energy_density", "vacuum", "f", "!f", "B",
+       QU.regularized_vacuum_energy_density),
+    Fn(VA + "vacuum_energy_density_dimreg", "mimamsa_vacuum_energy_density_dimreg", "vacuum", "ff", "!f", "C", QU.vacuum_energy_density_dimreg),
 ]
 KINDS = JR.J.ENUMS["GeodesicType"]
 # a record argument: its cells, the model's type and the port's
-RECORDS = {"V": (4, RE.FourVector, "MimamsaFourVector"), "P": (5, CO.Params, "MimamsaCosmologicalParameters")}
+RECORDS = {"V": (4, RE.FourVector, "MimamsaFourVector"), "P": (5, CO.Params, "MimamsaCosmologicalParameters"),
+           "M": (4, QU.FourMomentum, "MimamsaFourMomentum")}
 
 
 # ── arguments ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -181,6 +208,30 @@ PATHS = [*((*p, z, 20) for p in UNIVERSES for z in (1.0, 1100.0)), *((*PLANCK, z
          *((*p, z, n) for p in (PLANCK, (70.0, 0.3, 0.0, 0.0, 0.7), (70.0, 1.3, 0.0, 0.0, -0.3)) for z in (1100.0, 1.0, -0.5) for n in STEPS),
          *((*p, z, n) for p in (BOUNCE, (NAN, 1.0, 1.0, 1.0, 1.0), (0.0, 1.0, 0.0, 0.0, 0.0)) for z in (NAN, -1.0, 2.0, 100.0) for n in (0, 10)),
          (*PLANCK, 1100.0, 10000)]
+def momenta():
+    """Each component wild, on both sides of the bound and of the sizes past which |p| is scaled, and squares whose sum overflows."""
+    big = QU.MAX_MOMENTUM_COMPONENT
+    out = [tuple(x if j == i else y for j in range(4)) for i in range(4) for x in [*WILD, *about(big), *about(-big)] for y in (0.0, 1.0)]
+    out += [(big, big, 0.0, 0.0), (0.0, big, big, big), (big,) * 4, (big, 1e153, 1e153, 0.0), (NAN, INF, 1.0, MOST), (10.0, 10.0, 0.0, 0.0),
+            (5.0, 3.0, 0.0, 4.0), (0.000511, 0.0, 0.0, 0.0), (1.0, NAN, 1e-200, 0.0), (1.0, NAN, NAN, NAN), (0.0, 1e200, 1e200, 0.0)]
+    return out + [(1.0, *p) for size in (RE.INTERVAL_LARGE, RE.INTERVAL_SMALL, 1e-162, 5e-324) for x in about(size)
+                  for p in ((x, 0.5 * x, 0.0), (0.0, x, -x), (0.3 * x, x, x), (x, 0.0, 0.0))]
+
+
+BIG_P, AT_REST = QU.MAX_MOMENTUM_COMPONENT, (0.00051099895069, 0.0, 0.0, 0.0)
+MOMENTA = [(5.0, 3.0, 1.0, 2.0), (-0.0, 0.0, -0.0, 0.0), AT_REST, (NAN, 1.0, 1.0, 1.0), (1.0, 1.0, INF, 1.0), (BIG_P,) * 4, (0.0, BIG_P, BIG_P, BIG_P),
+           (1e-170,) * 4, (2e77, 0.0, 0.0, 0.0), (1e100, 0.0, 0.0, 0.0), (10.0, 5.0, 0.0, 0.0), (1.0, 1.0, 0.0, 0.0), (0.0, 0.0, 0.0, 91.0)]
+REGULATORS = [*WILD, 1e-10, -1e-10, 1e10, 1e200, 1e-200]
+FIELD_MASSES = [*WILD, AT_REST[0], 1e154, 1.4e154, 1e160, 91.1876, -1.0]
+NODES = [-2 ** 63, -1, 0, 1, 2, 3, 16, 100]
+TIMES = [
+    *((m, t, n, cut) for x in WILD for n in (0, 1, 3) for m, t, cut in ((x, 0.5, 10.0), (1.0, x, 10.0), (1.0, 0.5, x))),
+    *((x, 0.5, 3, y) for x in WILD for y in WILD), *((1.0, 0.5, n, 10.0) for n in NODES), *((x, 0.5, n, 10.0) for x in (0.0, NAN) for n in (-1, 0)),
+    *((1.0, 0.7, 8, x) for x in about(1.0)), (1.5, 0.7, 3, 3.0), (1.0, 0.0, 16, 1e4), (1.0, 0.0, 16, 1e17), (1.0, -1.0, 256, 50.0), (1.0, 1.0, 256, 50.0),
+    (1.0, 1.0, 4096, 50.0), (2.0, 3.0, 2000, 1000.0), (1e-300, 1e300, 8, 1e-299), (1e-300, 1e10, 8, 1e10), (1e300, 1e-300, 8, 1e301), (1e-309, 1.0, 4, 1.0),
+    (1e308, 1.0, 4, 1.7e308), (5e-324, 0.0, 2, 1e-323), (1.0, 1e300, 5, 1e10), (1.0, 1e22, 5, 50.0)]
+LENGTHS = [*WILD, *(10.0 ** k for k in range(-320, 309, 8)), 1e-6, 2e-6, 1e-9, 1e-80, 1e-81, 1e-82, 1e-107, 1e-108, 1e-109, 1e76, 1e77, 3e77, 1e78]
+MODES = [-2 ** 63, -1, 0, 1, 2, 10, 1000, 10 ** 6, 2 ** 53 - 1, 2 ** 53, 2 ** 53 + 1, 2 ** 63 - 513, 2 ** 63 - 512, 2 ** 63 - 1]
 MASSES = product([*WILD, M_SUN, *(10.0 ** k for k in range(-320, 309, 8))])
 KPC, AU = 3.086e19, 1.496e11
 PAIRS = product(WILD, SPEEDS)
@@ -217,12 +268,24 @@ EDGES = {
     **{f: PATHS for f in ("age_of_universe", "comoving_distance", "transverse_comoving_distance", "luminosity_distance", "angular_diameter_distance",
                           "lookback_time")},
     "scale_factor": product(REDSHIFTS), "cmb_temperature": product(REDSHIFTS), "redshift_from_scale_factor": product([*REDSHIFTS, *about(1.0), 1e-309]),
+    "FourMomentum::new": momenta(), "FourMomentum::invariant_mass_sq": momenta(), "FourMomentum::spatial_magnitude": momenta(),
+    "FourMomentum::eq": [(*a, *b) for a in ((1.0, 2.0, 3.0, 4.0), (0.0, -0.0, NAN, 1.0), (0.0,) * 4, (NAN,) * 4, (INF, -INF, 1.0, 1.0))
+                         for b in ((1.0, 2.0, 3.0, 4.0), (0.0, -0.0, NAN, 1.0), (-0.0,) * 4, (INF, -INF, 1.0, 1.0), (INF, INF, 1.0, 1.0))],
+    **{"FourMomentum::" + f: [(*a, *b) for a in MOMENTA for b in MOMENTA] for f in ("add", "sub", "dot")},
+    **{f: [*((*p, m, 1e-10) for p in MOMENTA for m in FIELD_MASSES), *((*p, m, e) for p in (MOMENTA[0], AT_REST) for m in (1.0, NAN, AT_REST[0])
+                                                                       for e in REGULATORS)]
+       for f in ("scalar_propagator", "fermion_propagator_scalar")},
+    "gauge_boson_propagator": [(*p, e) for p in MOMENTA for e in REGULATORS], "scalar_propagator_position_space": TIMES,
+    "zero_point_energy": product([*LENGTHS, 1e15]), "zero_point_energy_sum": product([*WILD, 1e-6, 1e302, 1e-310, 2.0], MODES),
+    **{f: product(LENGTHS) for f in ("casimir_force_per_area", "casimir_energy_per_area", "regularized_vacuum_energy_density")},
+    "vacuum_energy_density_dimreg": [*product(WILD, WILD), *each_wild((1.0, 1.0)), (1.2e77, 1.2e77), (1.0, 1e-170), (1.0, 1e170), (1e-160, 1e155),
+                                     (1e-160, 1e148), (1e160, 1e-150), (1e-200, 1e108), (1e-200, 1e107), *((1.0, x) for x in about(math.exp(-0.75)))],
 }
 
 
-def pair(rng):
-    """Two four-vectors: the same, or one component apart."""
-    a = list(T.event(rng))
+def pair(rng, draw=T.event):
+    """Two records of four: the same, or one component apart."""
+    a = list(draw(rng))
     b = list(a)
     k = rng.randrange(4)
     b[k] = rng.choice((a[k], math.nextafter(a[k], INF), -a[k], NAN))
@@ -230,7 +293,7 @@ def pair(rng):
 
 
 CASES = {c.name: c for c in T.CASES}
-SAMPLES = {"pair": pair}
+SAMPLES = {"pair": pair, "momenta": lambda rng: pair(rng, T.momentum)}
 
 
 def sample(fn, rng):
@@ -239,6 +302,8 @@ def sample(fn, rng):
     x = SAMPLES[name](rng) if name in SAMPLES else CASES[name].sample(rng)
     if fn.ins == "Pfi":                                                               # the truth gate has the step count first
         x = (*x[1:], x[0])
+    if name == "propagator.scalar_propagator_position_space":                         # ... and here last
+        x = (x[0], x[1], x[3], x[2])
     return tuple(KINDS.index(y) if isinstance(y, str) else y for y in (x if isinstance(x, tuple) else (x,)))
 
 
@@ -273,7 +338,7 @@ def module(name):
         rng = random.Random(fn.rust)
         kinds = "".join("f" * RECORDS[k][0] if k in RECORDS else k for k in fn.ins)
         outs = fn.outs.lstrip("!>")
-        for flat in [*EDGES[fn.rust.split("::", 2)[2]], *(sample(fn, rng) for _ in range(COUNT if fn.ins else 0))]:
+        for flat in [*EDGES[fn.rust.split("::", 1 if fn.rust.startswith(QF) else 2)[-1]], *(sample(fn, rng) for _ in range(COUNT if fn.ins else 0))]:
             ins = [token(k, x) for k, x in zip(kinds, flat, strict=True)]
             try:
                 got = call(fn, flat)
@@ -326,8 +391,10 @@ def parity_fns(mark):
                 lines.append(f"        _par_silent(code, {f.port}(&again{given}, 0), &out, &again, {len(kinds)});")
             for r, kind in records:
                 if len(kinds) == RECORDS[kind][0]:
-                    lines += [f"        var placed = {f.port}(&r{r}{given}{', 0' if f.outs[0] == '!' else ''});",
-                              f"        _par_in_place(code, placed, &out, &r{r}, in_at + {8 * r}, {len(kinds)});"]
+                    lines += [f"        var placed{r} = {f.port}(&r{r}{given}{', 0' if f.outs[0] == '!' else ''});",
+                              f"        _par_in_place(code, placed{r}, &out, &r{r}, in_at + {8 * r}, {len(kinds)});"]
+                    if (r, kind) != records[-1]:                                     # the next call reads it again
+                        lines.append(f"        memcpy(&r{r}, in_at + {8 * r}, {8 * RECORDS[kind][0]});")
             lines.append(f'        return 1 + _par_got_code(code, &out, "{kinds}", err, text);')
         else:
             lines.append(f"        return 1 + {'_par_got(105, ' if f.outs == 'i' else '_par_got_f('}{f.port}({', '.join(args)}));")

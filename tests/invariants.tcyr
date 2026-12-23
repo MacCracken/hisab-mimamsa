@@ -276,6 +276,57 @@ fn times() {
     return 0;
 }
 
+# rust tests/invariants.rs: propagator_symmetry_p_equals_neg_p, position_space_propagator_modulus_is_one_over_2m
+fn propagators() {
+    test_group("propagators");
+    var p: MimamsaFourMomentum;
+    var q: MimamsaFourMomentum;
+    var z: MimamsaComplex;
+    var y: MimamsaComplex;
+    var same = 0;
+    var i = 1;
+    while (i <= 40) {
+        var k: f64 = f64_from(i);
+        four(&p, 5.0 * k, 3.0 * k, k * k, 2.0);
+        four(&q, -5.0 * k, -3.0 * k, -k * k, -2.0);
+        var e = mimamsa_scalar_propagator(&z, &p, 1.0, MIMAMSA_DEFAULT_EPSILON, 0);
+        e = e | mimamsa_scalar_propagator(&y, &q, 1.0, MIMAMSA_DEFAULT_EPSILON, 0);
+        if (e == MIMAMSA_ERR_NONE && memeq(&y, &z, sizeof(MimamsaComplex)) == 1) { same = same + 1; }
+        i = i + 1;
+    }
+    assert_eq(same, 40, "p and −p have the same, to the bit");
+    same = 0;
+    i = 0;
+    while (i < 4) {
+        var t: f64 = 0.5 * f64_from(1 << i);                                                 # 1/2, 1, 2 and 4
+        var e = mimamsa_scalar_propagator_position_space(&z, 1.0, t, 32768, 500.0, 0);
+        var size: f64 = f64_sqrt(z.re * z.re + z.im * z.im);
+        if (e == MIMAMSA_ERR_NONE && off(size, 0.5) < 0.000003) { same = same + 1; }
+        i = i + 1;
+    }
+    assert_eq(same, 4, "at one place its size is 1/(2m) at any time, up to the cutoff's 3e-6");
+    return 0;
+}
+
+# rust tests/invariants.rs: casimir_force_always_attractive, casimir_force_scales_as_inverse_d4
+fn plates() {
+    test_group("Casimir's force");
+    var x: f64 = 0.0;
+    var pulls = 0;
+    var fourth = 0;
+    var d: f64 = 0.000000001;
+    while (d < 2.0) {
+        var f: f64 = got(mimamsa_casimir_force_per_area(&x, d, 0), &x);
+        var g: f64 = got(mimamsa_casimir_force_per_area(&x, 2.0 * d, 0), &x);
+        pulls = pulls + (f < 0.0);
+        fourth = fourth + (f / g == 16.0);
+        d = d * 3.0;
+    }
+    assert_eq(pulls, 20, "it attracts from a nanometre to a metre");
+    assert_eq(fourth, 20, "... and falls as d⁻⁴, to the bit");
+    return 0;
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
@@ -287,6 +338,8 @@ fn main(): i64 {
     light();
     distances();
     times();
+    propagators();
+    plates();
     return assert_summary();
 }
 

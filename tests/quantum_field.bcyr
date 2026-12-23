@@ -1,0 +1,67 @@
+# quantum_field.bcyr — the twins of 1.0.1's criterion benches of propagators and the vacuum, on the same arguments
+# (docs/benchmarks-rust-v-cyrius.md).
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/quantum_field.cyr"
+include "src/propagator.cyr"
+include "src/vacuum.cyr"
+
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var momentum: f64[4];     # the arguments, from memory as criterion's black_box has them
+var size: f64 = 0.0;
+var out: f64[4];
+var sink = 0;
+
+# One call by number; 0 is the loop's floor.
+fn call(which): i64 {
+    match which {
+        # rust benches/benchmarks.rs: scalar_propagator
+        1 => { return mimamsa_scalar_propagator(&out, &momentum, size, MIMAMSA_DEFAULT_EPSILON, 0); }
+        # rust benches/benchmarks.rs: casimir_force_per_area
+        2 => { return mimamsa_casimir_force_per_area(&out, size, 0); }
+        # rust benches/benchmarks.rs: zero_point_energy_sum_n1e6
+        3 => { return mimamsa_zero_point_energy_sum(&out, size, 1000000, 0); }
+        # rust benches/benchmarks.rs: scalar_propagator_position_space_n4096
+        4 => { return mimamsa_scalar_propagator_position_space(&out, size, size, 4096, 50.0, 0); }
+        _ => { return 0; }
+    }
+    return 0;
+}
+
+# Times WINDOWS windows of `calls` calls of bench `which` with the argument x.
+fn measure(name, which, x: f64, calls): i64 {
+    var b = bench_new(name);
+    size = x;
+    for (var w = 0; w < WINDOWS; w = w + 1) {
+        bench_batch_start(b);
+        for (var i = 0; i < calls; i = i + 1) {
+            sink = sink + call(which);
+        }
+        bench_batch_stop(b, calls);
+    }
+    bench_report(b);
+    return 0;
+}
+
+# Runs them. A call that failed would add its code to `sink`.
+fn main(): i64 {
+    alloc_init();
+    mimamsa_four_momentum_new(&momentum, 100.0, 50.0, 30.0, 10.0, 0);
+    measure("floor", 0, 1.0, 65536);
+    measure("scalar_propagator", 1, 0.000511, 65536);
+    measure("casimir_force_per_area", 2, 0.000001, 65536);
+    measure("zero_point_energy_sum_n1e6", 3, 0.000001, 65536);
+    measure("scalar_propagator_position_space_n4096", 4, 1.0, 32);
+    return sink != 0;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

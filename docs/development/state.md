@@ -23,8 +23,9 @@ The plan of record is [`hisab-mimamsa-port-plan.md`](hisab-mimamsa-port-plan.md)
 | M1 part 2: owned memory, errors, JSON parts, logging. It closes M1 | done 2026-12-23 (ff0b4e1) |
 | M2 part 1: `lorentz` and `metric`, the first physics | done 2026-12-23 (5c550c8) |
 | M2 part 2: `black_hole`, `geodesic`, `lensing`. It closes M2 | done 2026-12-23 (67dcd5c) |
-| M3: `friedmann` and `expansion`, in one part | done 2026-12-23, awaiting the maintainer's commit |
-| M4: the quantum fields, in two parts | next |
+| M3: `friedmann` and `expansion`, in one part | done 2026-12-23 (03e26eb) |
+| M4 part 1: `quantum_field` (the momenta), `propagator`, `vacuum` | done 2026-12-23, awaiting the maintainer's commit |
+| M4 part 2: `coupling`, `feynman`. It closes M4 | next |
 | M5–M7 | — |
 
 **The constants are settled**: the maintainer accepted R10 to R13 on 2026-12-22 (plan §14). `src/constants.cyr` is generated from them.
@@ -180,6 +181,28 @@ to A14.
   its quota: `TMPDIR` on a disk avoids that. The suites run all 79 public functions. The gate skips by name the examples (M7) and the guides' code
   blocks. The CI job's commands pass on a fresh copy of the files git would commit; the workflow itself has not run, which needs a push.
 
+### M4 part 1, 2026-12-23
+
+- **`src/quantum_field.cyr`**: `MimamsaFourMomentum` with its sum, difference, product, p² and length in space, `MIMAMSA_FIELD_TYPE_*` and
+  `MIMAMSA_GAUGE_CHOICE_FEYNMAN`. **`src/propagator.cyr`**: a scalar's propagator, a fermion's scalar factor and a gauge boson's by momentum, and
+  the scalar's by time at one place. **`src/vacuum.cyr`**: the zero-point energy of a mode and of a box, Casimir's force and energy, and the
+  vacuum's energy density with a cutoff and in dimensional regularization.
+- **The first module on hisab's complex arithmetic** (`cx_div_into`, [ADR 011](../adr/011-hisab-and-the-complex-record.md)). Above 10⁷⁷ GeV, where
+  1.0.1's propagator is 0, this one keeps its digits.
+- **The formulas are the model's**, and [ADR 007](../adr/007-port-divergences.md) has no new row: they are in A4, A5, A7 and A9. In the model two
+  tests changed, so that it refuses a negative count of nodes or of modes as the port does (row 7).
+- **7,044 golden rows**, bit for bit on the three targets.
+- **56 of M4's 103 tests** are ported, 4 of its 7 benches ([figures](../benchmarks-rust-v-cyrius.md)) and 52 of its 111 public items.
+- **The propagator by time takes 12 times as long as Rust's**: 0.98 ms at 4,096 nodes. Nine tenths of that are its 8,192 sines, correctly rounded
+  ([ADR 009](../adr/009-correct-rounding-and-rust-float-semantics.md)). Writing the term inside the loop, which helped M3's integrals, gains
+  nothing here.
+- **A third numeric fuzz harness**, `tests/quantum_field.fcyr`: 80,000 calls on random momenta, masses beside their shell, and up to 60 nodes. It
+  also holds what one function gives by another, such as p·p = p².
+- **87 faults planted in copies are all reported.** One planted at first changes no result, whatever the input, and was replaced by one that does.
+- **Checks**, at 6.7.24: `gates.sh` is green, 55 steps in 1,059 seconds on a busy host. The suites run all 102 public functions. It skips by name
+  the examples (M7) and the guides' code blocks. The CI job's commands pass on a fresh copy of the files git would commit; the workflow itself has
+  not run, which needs a push.
+
 ## Toolchain
 
 - **Cyrius pin**: 6.7.24 (`cyrius.cyml` `[package].cyrius`), hisab 3.6.0's own
@@ -191,15 +214,16 @@ to A14.
   at `rust-old/`.
 - **Cyrius port**: `constants`, `crmath_ext`, `mathx`, `numtext`, `owned`, `error`, `logging`, `json`, `lorentz`,
   `metric`, `black_hole`, `geodesic`, `lensing`,
-  `friedmann` and `expansion`, 2,841 lines as a bundle, and the scaffold's binary, `src/main.cyr`.
+  `friedmann`, `expansion`, `quantum_field`, `propagator` and `vacuum`, 3,333 lines as a bundle, and the scaffold's binary, `src/main.cyr`.
 
 ## Tests
 
-1,205 assertions in 18 suites: `mathx` 393, `logging` 310, `crmath` 61, `foundation` 60, `lorentz` 55, `adversarial` 41, `buffers` 34, `friedmann`
-34, `invariants` 31, `geodesic` 27, `metric` 26, `expansion` 26, `black_hole` 25, `lensing` 21, `serde_roundtrip` 21, `constants` 14, `hisab` 10
-and `parity` 16, which replays the corpus (59,144 rows; `logging` replays its own 560). `adversarial`, `invariants` and `serde_roundtrip` run on
-the bundle, as a consumer takes it. The [Rust test ledger](rust-test-ledger.md) stands at 164 of 360 (222 unit, 74 adversarial, 34 invariant, 17
-serde, 4 integration, 9 doc), and the public surface at 175 of 369 items: those of M1 (33), M2 (105) and M3 (36) are all there.
+1,441 assertions in 21 suites: `logging` 432, `mathx` 393, `crmath` 61, `foundation` 60, `lorentz` 55, `adversarial` 51, `invariants` 35,
+`buffers` 34, `friedmann` 34, `propagator` 34, `quantum_field` 30, `geodesic` 27, `serde_roundtrip` 27, `vacuum` 27, `metric` 26, `expansion` 26,
+`black_hole` 25, `lensing` 21, `constants` 14, `hisab` 10 and `parity` 19, which replays the corpus (66,188 rows; `logging` replays its own 560).
+`adversarial`, `invariants` and `serde_roundtrip` run on the bundle, as a consumer takes it. The [Rust test ledger](rust-test-ledger.md) stands at
+220 of 360 (222 unit, 74 adversarial, 34 invariant, 17 serde, 4 integration, 9 doc), and the public surface at 226 of 369 items: those of M1 (33),
+M2 (105) and M3 (36) are all there, and 52 of M4's 111.
 
 ## Dependencies
 
@@ -217,7 +241,7 @@ No project beside this one on the maintainer's machine names hisab-mimamsa in it
 
 ## Next
 
-M4 (plan §7), the quantum fields: momenta, propagators, couplings, the vacuum and the diagrams, in two parts. Their truth and models stand since
-M0 part 3.
+M4 part 2 (plan §7): `coupling`, on hisab's RK4, and `feynman`, the first records with lists of their own. Their truth and models stand since M0
+part 3.
 
 `rust-old/` is still needed: `spec_facts.py --check` compares the record with it.

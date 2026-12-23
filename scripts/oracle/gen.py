@@ -63,8 +63,10 @@ DOC = {
     "HBAR_C_SQ_GEV2_MB": "(ħc)² in GeV² mb: times a cross-section in GeV⁻², the cross-section in millibarns",
     "MAX_COMPONENT": "The largest component a four-vector may have, √(f64::MAX)/2: three squares of it cannot overflow.",
     "INTERVAL_LARGE": "The size of a four-vector's largest component above which mimamsa_four_vector_interval_type divides it by the "
-                      "scale: its squares would overflow (ADR 007 row A10). The port's own.",
-    "INTERVAL_SMALL": "The size below which it multiplies by the scale: the squares would lose digits, or be 0. The port's own.",
+                      "scale, and mimamsa_four_momentum_spatial_magnitude by itself: its squares would overflow (ADR 007 rows A7 and A10). "
+                      "The port's own.",
+    "INTERVAL_SMALL": "The size below which the first multiplies by the scale, and the second divides by itself: the squares would lose digits, or be 0. "
+                      "The port's own.",
     "INTERVAL_SCALE": "The scale, 2^600: exact on any component but one too small to count. The port's own.",
     "MAX_MOMENTUM_COMPONENT": "The largest component a four-momentum may have (GeV), √(f64::MAX): its square cannot overflow.",
     "DEFAULT_EPSILON": "The iε regulator of the propagators inside a tree-level amplitude (GeV²).",

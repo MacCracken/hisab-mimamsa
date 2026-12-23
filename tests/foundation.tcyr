@@ -17,6 +17,9 @@ include "src/geodesic.cyr"
 include "src/lensing.cyr"
 include "src/friedmann.cyr"
 include "src/expansion.cyr"
+include "src/quantum_field.cyr"
+include "src/propagator.cyr"
+include "src/vacuum.cyr"
 include "tests/json_types.cyr"
 
 # 1 when the bytes of `b` are the C string `s`.
