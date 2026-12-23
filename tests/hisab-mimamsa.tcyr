@@ -1,0 +1,51 @@
+# hisab-mimamsa test suite: the scaffold's own checks, until the first module lands (M1).
+# Stdlib and hisab auto-included via cyrius.cyml
+
+# The shape the port will hand hisab where hisab takes an HComplex: two f64s, re and im (D10, ADR 011).
+struct Pair { re: f64; im: f64; }
+
+# The context of `ramp`.
+struct Ramp { slope: f64; }
+
+# dy/dt = slope · t, the slope in the context word. RK4 has no truncation error here, and these steps no rounding.
+fn ramp(ctx: *Ramp, t: f64, y: f64): f64 { return ctx.slope * t; }
+
+# hisab links, at the tag cyrius.cyml names, and answers exactly where the exact answer is a double.
+fn hisab_rows() {
+    test_group("hisab 3.6.0 links");
+    var a: Pair; var b: Pair; var q: Pair;
+    a.re = 4.0; a.im = 2.0; b.re = 1.0; b.im = 1.0;
+    cx_div_into(&q, &a, &b);
+    assert(q.re == 3.0, "(4 + 2i) / (1 + i): the real part is 3");
+    assert(q.im == -1.0, "...and the imaginary part -1");
+    cx_mul_into(&q, &q, &b);
+    assert(q.re == 4.0, "times (1 + i) again, into an operand: 4");
+    assert(q.im == 2.0, "...and 2");
+    cx_scale_into(&q, &q, 0.5);
+    assert(q.re == 2.0, "scaled by 1/2: 2");
+    assert(q.im == 1.0, "...and 1");
+    var c: Ramp;
+    c.slope = 2.0;
+    var code, y = num_rk4_steps(&ramp, &c, 0.0, 0.0, 3.0, 4);
+    assert_eq(code, 0, "num_rk4_steps takes four steps");
+    var got: f64 = y;
+    assert(got == 9.0, "y' = 2t from 0 to 3 is 9");
+    var refused, why = num_rk4_steps(&ramp, &c, 0.0, 0.0, 3.0, 0);
+    assert(refused != 0, "no steps is a refusal");
+    assert_eq(why, HSB_ERR_INVALID_INPUT, "...with hisab's code for an invalid input");
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main() {
+    alloc_init();
+    hisab_rows();
+    return assert_summary();
+}
+
+var exit_code = main();
+# Clamp before exiting: assert_summary() returns the raw failure COUNT, and a
+# wait status is only 8 bits — an unclamped 256 / 512 / 768 failures would exit
+# 0 and score PASS. Any failure at all is exit 1.
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

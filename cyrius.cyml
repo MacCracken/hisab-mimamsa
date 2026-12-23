@@ -1,0 +1,41 @@
+[package]
+name = "hisab-mimamsa"
+version = "${file:VERSION}"
+description = "Hisab-Mimamsa — theoretical physics: relativity, quantum fields, cosmology and unified field models"
+license = "GPL-3.0-only"
+repository = "https://github.com/MacCracken/hisab-mimamsa"
+language = "cyrius"
+cyrius = "6.7.24"
+
+[build]
+entry = "src/main.cyr"
+output = "build/hisab-mimamsa"
+dce = true
+
+# stdlib leaves, vendored into lib/ by `cyrius deps` and prepended to every compile. A leaf joins with its first caller,
+# so the list never names a module nothing uses. Today's set:
+#   string, fmt, alloc, vec, str, syscalls, io    the scaffold (src/main.cyr and the test, bench and fuzz stubs)
+#   math, ganita, fnptr, result                   hisab's bundle (its dist/hisab.deps), with five of the above
+# Planned (port plan §0.2):
+#   bayan, float_text    src/json.cyr and src/numtext.cyr: the JSON tree, and Rust's text of an f64 (D11, D12; probes P5, P7; M1)
+#   freelist             src/owned.cyr: the owner of a buffer that is freed (D14; M1)
+#   sakshi               src/logging.cyr, under -D MIMAMSA_LOGGING (D16; M1)
+[deps]
+stdlib = ["string", "fmt", "alloc", "vec", "str", "syscalls", "io", "math", "ganita", "fnptr", "result"]
+
+# The one git dependency (D4, ADR 011), for complex arithmetic (cx_mul_into, cx_div_into, cx_scale_into) and num_rk4_steps. A new
+# tag is taken on purpose: with the checks of the port plan's §5, and the golden corpus.
+[deps.hisab]
+git = "https://github.com/MacCracken/hisab.git"
+tag = "3.6.0"
+modules = ["dist/hisab.cyr"]
+
+# [lib] (dist/hisab-mimamsa.cyr) is added when the first module lands (M1): one bundle, its modules in dependency order, and no
+# src/ file includes another (D9).
+#
+# [features]: none. The Rust crate's `cosmology`, `qft`, `unified`, `std` and `full` gate no dependency, so one bundle holds
+# everything and dead-code elimination drops what a program does not call. `logging` is -D MIMAMSA_LOGGING (D9, D16).
+
+# Test, bench and fuzz compiles only.
+[test]
+stdlib = ["assert", "bench"]

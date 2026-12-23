@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/hisab-mimamsa-port-plan.md)). `VERSION` stays at 1.0.1 until the release milestone.
+
+### Added
+
+- **M0 part 1, the scaffold** (`cyrius port`, toolchain 6.7.24): `cyrius.cyml` and its lock, the stdlib leaves and hisab 3.6.0 vendored in `lib/`, the scaffold binary, a suite that holds the four hisab functions the port will call to exact values, bench and fuzz stubs, and Cyrius CI and release workflows.
+- ADRs 006–011: the port and its decisions, the divergence register, the two accuracy gates, correct rounding, JSON compatibility, and hisab behind a typed complex record. 006 supersedes ADR 005 for 2.0.0.
+- `CLAUDE.md`, and `docs/benchmarks-rust-v-cyrius.md`, holding 1.0.1's recorded 20 benchmarks as the Rust column.
+
+### Changed
+
+- The Rust 1.0.1 crate moved to `rust-old/`, unchanged. It is the port's functional spec, read as text and never built.
+- ADRs 001–005 moved from `docs/architecture/adr/` to `docs/adr/`.
+- `CONTRIBUTING.md`, the README, the roadmap and the architecture overview describe the port.
+
 ## [1.0.1] — 2026-12-14
 
 P(-1) audit release: toolchain and dependency refresh, and a physics bug sweep. No public signature changed; one function and one constant were added. Several numerical results change because the functions computing them were wrong; see **Fixed**. Inputs that used to produce unphysical `Ok` values are now rejected; see **Changed**.

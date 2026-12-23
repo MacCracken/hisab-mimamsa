@@ -6,7 +6,23 @@
 
 ### 2.0.0 — the Cyrius port
 
-The plan of record is [`hisab-mimamsa-port-plan.md`](hisab-mimamsa-port-plan.md), accepted on 2026-12-20. Rust 1.0.1 is the last Rust release. **Its start gate is met**: hisab 3.6.0 (2026-12-20) has what the port needs, checked on 2026-12-22 (plan §5). Nothing below folds into 2.0.0.
+**Under way: M0 began on 2026-12-22.** The plan of record is [`hisab-mimamsa-port-plan.md`](hisab-mimamsa-port-plan.md), and progress is in [`state.md`](state.md). Rust 1.0.1 is the last Rust release; it stays on crates.io. Everything 1.0.1 does, accurate by two gates ([ADR 008](../adr/008-two-gates-truth-and-bits.md)), f64 only. Nothing below folds into it (D18).
+
+| Milestone | Content |
+|---|---|
+| M0 | Scaffold, the oracle (truth and model), probes P1–P7 |
+| M1 | Foundation: math, constants, errors, logging, JSON |
+| M2 | Relativity: boosts, Schwarzschild, black holes, geodesics, lensing |
+| M3 | Cosmology: H(z), distances, ages |
+| M4 | Quantum fields: propagators, couplings, the vacuum, diagrams |
+| M5 | The fixed point: entropy bounds, phases, the intensity |
+| M6 | The scale bridge, Scales 3 to 7 |
+| M7 | Release |
+
+### After the port
+
+- **2.0.x**: the audit and its repairs; then the maintainer deletes `rust-old/`
+- **2.1, bridges to other libraries**: bhava, tara, jyotish, and brahmanda's Scale 5, each with its own ADR and bundle
 
 ### Post-v1.0 — Scale Integration
 

@@ -1,6 +1,6 @@
 # ADR-005: Feature-Gated Physics Modules
 
-**Status**: Accepted  
+**Status**: Accepted for the Rust crate; superseded by [006](006-cyrius-port-rust-spec-accuracy-reference.md) (D9) for 2.0.0  
 **Date**: 2026-03-30
 
 ## Context

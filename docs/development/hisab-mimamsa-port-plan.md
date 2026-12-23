@@ -1,8 +1,9 @@
 # hisab-mimamsa Rust → Cyrius port plan
 
-> **Plan of record.** The maintainer accepted D1–D20 (§0.2) on 2026-12-20 ("Accept all"). ADR 006 records them at M0.
-> **Nothing has been ported, and nothing holds M0 any longer.** The start gate was a hisab release that meets §5. **hisab 3.6.0**, tagged
-> 2026-12-20, meets it, checked here on 2026-12-22. M0 starts on the maintainer's word.
+> **Plan of record.** The maintainer accepted D1–D20 (§0.2) on 2026-12-20 ("Accept all").
+> [ADR 006](../adr/006-cyrius-port-rust-spec-accuracy-reference.md) records them.
+> **M0 began on 2026-12-22**, on the maintainer's word ("Start M0"). Its start gate was a hisab release that meets §5: **hisab 3.6.0**, tagged
+> 2026-12-20, checked here on 2026-12-22. The Rust tree is in `rust-old/`. How each part went is in [`state.md`](state.md).
 >
 > **The goal**, in the maintainer's words (2026-12-20): "Rust is taken as functionality and features - accuracy is the oracle.
 > Moving away from Rust do not make oracles in that language. Bridges can be held until after primary port process."
@@ -248,16 +249,19 @@ the same on all three.
 
 ## 6. M0: prep
 
+**Part 1 is steps 0 to 3, done 2026-12-22. Part 2 is the oracle's core with P1, P2 and P7. Part 3 is P3, the truth and the model, P4 to P6, and
+`gates.sh`.**
+
 0. **The gate is checked** (§5, 2026-12-22). The scratch program is not kept: P2 repeats it in the repository.
 1. **Scaffold.** `cargo clean` first: `target/` is 3.0 GB, and `cyrius port` would move it. Then `cyrius port .`. The dry run on
    2026-12-20 keeps `VERSION` and the roadmap and moves the Rust tree and both workflows to `rust-old/`. It does not list
-   `BENCHMARKS.md` or the two scripts, so those move by hand.
+   `BENCHMARKS.md` or the two scripts, so those move by hand. *(Done: 43 files, byte for byte the tag's.)*
 2. **Documents.** A `CLAUDE.md` as falak's (there is none today). ADRs 001–005 move to `docs/adr/`. New ones: **006** the port and
    D1–D20; **007** the divergence register; **008** the two gates; **009** correct rounding; **010** JSON compatible with 1.x;
    **011** hisab and the complex record.
-3. **`cyrius.cyml`**: the pin, `version = "${file:VERSION}"`, `dce = true`, one `[lib]` bundle, `[deps.hisab]` at tag **3.6.0**
-   with `dist/hisab.cyr`, and the nine stdlib leaves its bundle needs: `alloc`, `math`, `vec`, `fnptr`, `ganita`, `result`, `str`, `fmt`
-   and `string`.
+3. **`cyrius.cyml`**: the pin, `version = "${file:VERSION}"`, `dce = true`, one `[lib]` bundle *(it joins with the first module, M1:
+   there is nothing to bundle yet)*, `[deps.hisab]` at tag **3.6.0** with `dist/hisab.cyr`, and the nine stdlib leaves its bundle needs:
+   `alloc`, `math`, `vec`, `fnptr`, `ganita`, `result`, `str`, `fmt` and `string`.
 4. **The oracle**: falak's core re-pointed, with `truth/`, the published sources, `spec_facts.txt` and `gates.sh`.
 5. **Probes**, each a script with its result in `port-parity.md`:
 
@@ -286,7 +290,7 @@ coverage, the fuzzers under `--poison`, planted faults, benches, the CHANGELOG a
 | Milestone | Key work | Parts |
 |---|---|---|
 | **Gate** | hisab 3.6.0 (§5): **met** 2026-12-22 | — |
-| **M0** | §6 | 3 |
+| **M0** | §6. Part 1 done 2026-12-22 | 3 |
 | **M1 Foundation** | the wrappers, owned memory, errors with Rust's text, JSON parts, logging, the constants | 2 |
 | **M2 Relativity** | four-vectors and boosts, Schwarzschild quantities, black holes, geodesics, lensing. R7, R8 | 2 |
 | **M3 Cosmology** | the parameters and H(z), the quadrature, distances and ages. R5 | 1 |
@@ -380,3 +384,4 @@ n = 100) and the quadratures (0.37 µs at n = 100). R5's fix adds one `exp` in 6
   until P3 has opened their sources.
 - **2026-12-22**: hisab 3.6.0 meets the start gate (D3, §5), checked on three targets. D4, D13 and D20 settle as written: hisab at 3.6.0,
   `sinh` by falak's method, cyrius 6.7.24. No decision changed. The siblings' facts in §1, §1.1 and §12 were read again the same day.
+- **2026-12-22**: the maintainer started M0 ("Start M0"). Part 1 is done: the scaffold, the manifest with hisab 3.6.0, and ADRs 006–011.

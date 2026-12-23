@@ -1,32 +1,37 @@
-# Build
-/target/
-**/*.rs.bk
+# Build artifacts
+/build/
 
-# IDE
-.idea/
-.vscode/
+# The golden corpus is generated, never committed (port plan D2); scripts/oracle/digests.txt is.
+/tests/golden/
+
+# The published sources (port plan §6 step 5, P3): fetched at pinned hashes, never committed.
+/scripts/oracle/downloads/
+
+# Python bytecode from the reference tooling
+**/__pycache__/
+
+# The frozen Rust crate (port plan §6 step 1): its build output stays untracked. Its Cargo.lock is tracked, as in 1.0.1
+/rust-old/target/
+
+# Debugging (a crash under qemu-aarch64 writes qemu_<name>_<date>_<pid>.core into the working directory)
+core
+core.*
+*.core
+
+# Editor / OS files
 *.swp
 *.swo
 *~
-
-# OS
+.idea/
+.vscode/
 .DS_Store
 Thumbs.db
-
-# Coverage / profiling
-/coverage/
-*.profraw
-*.profdata
-lcov.info
-tarpaulin-report.*
+coverage/
 
 # Claude Code
 .claude/
 
-# Benchmarks (CSV tracked, raw criterion not)
-/target/criterion/
-
-# Secrets
+# Environment / secrets
 .env
 .env.*
 *.pem

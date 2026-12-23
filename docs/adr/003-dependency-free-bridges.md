@@ -22,3 +22,9 @@ Bridge functions in `unified::scale_bridge`:
 - Consumers (bhava, soorat) import only hisab-mimamsa types, not the full science stack
 - The orchestration layer (kiran, joshua) is the only component that imports all crates
 - Adding new upstream crates (e.g., brahmanda for Scale 5) requires no API changes in hisab-mimamsa — just new bridge functions accepting f64
+
+## Amendment, 2026-12-22 (the Cyrius port)
+
+The decision holds in 2.0.0: `scale_bridge` takes plain numbers and arrays and imports no sibling library. Bridges that do take a sibling's
+records (bhava, tara, jyotish, brahmanda) come after 2.0.0, each with its own ADR and in its own bundle
+([port plan](../development/hisab-mimamsa-port-plan.md) §12). They stand beside `scale_bridge` and do not change it.

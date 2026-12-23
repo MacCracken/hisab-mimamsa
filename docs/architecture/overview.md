@@ -2,6 +2,30 @@
 
 > hisab-mimamsa — Theoretical physics engine for AGNOS
 
+Hisab-Mimamsa is mid-port from Rust to Cyrius. This page gives the Cyrius library's planned modules, then the map of the Rust 1.0.1 crate they
+are ported from. What has landed is in [`state.md`](../development/state.md).
+
+## Module map: Cyrius 2.0.0 (planned)
+
+One bundle, `dist/hisab-mimamsa.cyr`. The order is the dependency order in `cyrius.cyml` `[lib]`, and no `src/` file includes another.
+
+| Module | Milestone | Content |
+|---|---|---|
+| `constants` | M1 | generated from the spec record, each value from its cited source |
+| `mathx`, `crmath_ext` | M1 | correctly rounded transcendentals and Rust's float rules; `sinh` ([ADR 009](../adr/009-correct-rounding-and-rust-float-semantics.md)) |
+| `numtext`, `owned` | M1 | Rust's text of an f64; owned arrays and byte strings |
+| `error`, `json`, `logging` | M1 | `MIMAMSA_ERR_*` and `MimamsaError`; the JSON parts ([ADR 010](../adr/010-json-byte-compatible-with-1x.md)); spans and events under `-D MIMAMSA_LOGGING` |
+| `lorentz`, `metric`, `black_hole`, `geodesic`, `lensing` | M2 | one per Rust module |
+| `friedmann`, `expansion` | M3 | the parameters, H(z) and Simpson's rule in ln(1+z); distances and times |
+| `field`, `propagator`, `coupling`, `vacuum`, `feynman` | M4 | the momenta; then one per Rust module, on hisab's complex arithmetic and RK4 ([ADR 011](../adr/011-hisab-and-the-complex-record.md)) |
+| `holographic`, `fixed_point` | M5 | one per Rust module |
+| `scale_bridge` | M6 | Scales 3 to 7 |
+
+# The functional spec: Rust 1.0.1 (`rust-old/src/`)
+
+The rest of this page describes the Rust crate. Its physics, units, data flow and three layers of checks hold in both languages; its feature
+flags do not (ADR 006, D9).
+
 ## System Diagram
 
 ```
@@ -138,7 +162,7 @@ Enable with the `logging` feature and `HISAB_MIMAMSA_LOG` env var (e.g., `HISAB_
 
 ## Constants
 
-Centralized in `src/constants.rs`. SI units for GR/cosmology, natural units (GeV) for QFT.
+Centralized in `constants.rs`. SI units for GR/cosmology, natural units (GeV) for QFT.
 
 Modules re-export relevant constants for backward compatibility (e.g., `lorentz::C`, `metric::G`).
 
