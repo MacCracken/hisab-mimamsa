@@ -1,14 +1,17 @@
 # Getting started with hisab-mimamsa
 
-Hisab-Mimamsa is mid-port from Rust to Cyrius. Until modules land there is no library to call: this guide covers building the tree
-and adding a module to it.
+Hisab-Mimamsa is mid-port from Rust to Cyrius. The bundle, `dist/hisab-mimamsa.cyr`, holds the constants and no functions to call yet:
+this guide covers building the tree and adding a module to it.
 
 ## Build
 
 ```sh
 cyrius deps                                      # resolve dependencies (vendors lib/, hisab included)
 cyrius build src/main.cyr build/hisab-mimamsa    # compile
+python3 -I -B scripts/oracle/gen.py --write .    # write the golden corpus that tests/parity.tcyr replays
 cyrius test                                      # run tests/*.tcyr
+cyrius distlib                                   # write the bundle
+bash scripts/gates.sh                            # every check, on three targets
 ```
 
 ## Layout

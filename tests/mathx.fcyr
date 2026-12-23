@@ -1,0 +1,136 @@
+# mathx.fcyr — the private parts on random bits, under `cyrius fuzz --poison=ab --bounds`: every f64 there is, not the
+# ones formulas make.
+#
+# Each primitive keeps the symmetry and the range its function has, whatever the argument, and a number's text stays
+# inside the room its printer asks for and reads back as the number. Values are parity.tcyr's and cr_verify.py's.
+# (brahmanda 2.0.0's tests/brahmanda.fcyr.)
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+
+const ROUNDS = 200000;
+const ROOM = 512;
+
+var state = 0x2545F4914F6CDD1D;
+var bad = 0;
+
+# The next 64 pseudo-random bits (xorshift64*).
+fn roll(): i64 {
+    state = state ^ (state >> 12);
+    state = state ^ (state << 25);
+    state = state ^ (state >> 27);
+    return state * 0x2545F4914F6CDD1D;
+}
+
+# An f64 of random bits, or every other time one whose size is nearer 1.
+#must_use
+fn any(k): f64 {
+    var bits = roll();
+    if (k % 2 == 1) { bits = (bits & 0x800FFFFFFFFFFFFF) | ((983 + (bits >> 53) % 80) << 52); }
+    return load64(&bits);
+}
+
+# Counts a property that does not hold, and names it and its argument.
+fn want(ok, what: cstring, x: f64): i64 {
+    if (ok == 1) { return 0; }
+    bad = bad + 1;
+    if (bad <= 20) {
+        print(what, strlen(what));
+        print(" at ", 4);
+        fmt_hex(load64(&x));
+        println("");
+    }
+    return 0;
+}
+
+# 1 when a and b are the same bits, or both a NaN.
+#must_use
+fn same(a: f64, b: f64): i64 {
+    if (a != a && b != b) { return 1; }
+    return load64(&a) == load64(&b);
+}
+
+# The odd and the even functions, and the ranges and domains.
+fn one_argument(x: f64): i64 {
+    var m: f64 = -x;
+    var s: f64 = _mimamsa_sin(x);
+    var c: f64 = _mimamsa_cos(x);
+    want(same(_mimamsa_sin(m), -s), "sin is odd", x);
+    want(same(_mimamsa_cos(m), c), "cos is even", x);
+    var finite = _mimamsa_is_finite(x);
+    want(finite == (f64_abs(s) <= 1.0 && f64_abs(c) <= 1.0), "a sine and a cosine in [-1, 1]", x);
+    var h: f64 = _mimamsa_sinh(x);
+    want(same(_mimamsa_sinh(m), -h), "sinh is odd", x);
+    want((x == x) == (f64_abs(h) >= f64_abs(x)), "sinh is no smaller than x", x);
+    var e: f64 = _mimamsa_exp(x);
+    want((x == x) == (e >= 0.0), "exp is not negative", x);
+    var l: f64 = _mimamsa_ln(x);
+    want((x >= 0.0) == (l == l), "ln of x ≥ 0 alone", x);
+    var t: f64 = _mimamsa_log10(x);
+    want((x >= 0.0) == (t == t), "log10 of x ≥ 0 alone", x);
+    var p: f64 = _mimamsa_log1p(x);
+    want((x >= -1.0) == (p == p), "log1p of x ≥ -1 alone", x);
+    var held: f64 = _mimamsa_clamp(x, 0.0, 1.0);
+    want((x == x) == (held >= 0.0 && held <= 1.0), "clamp within its bounds", x);
+    return 0;
+}
+
+# The functions of two arguments.
+fn two_arguments(x: f64, y: f64): i64 {
+    if (x == x && y == y) { want(_mimamsa_max(x, y) >= _mimamsa_min(x, y), "max is no less than min", x); }
+    var big: f64 = _mimamsa_max(x, y);
+    want((big != big) == (x != x && y != y), "max is a NaN only when both are", x);
+    want(_mimamsa_total_cmp(x, y) == 0 - _mimamsa_total_cmp(y, x), "total_cmp turns round", x);
+    var r: f64 = _mimamsa_rem(x, y);
+    var ordinary = _mimamsa_is_finite(x) == 1 && y == y && y != 0.0;
+    want(ordinary == (r == r), "a remainder of a finite x by a y that is not 0", x);
+    want(ordinary == 0 || (f64_abs(r) < f64_abs(y) && f64_abs(r) <= f64_abs(x)), "a remainder is below its divisor", x);
+    want(ordinary == 0 || (load64(&r) < 0) == (load64(&x) < 0), "a remainder has x's sign", x);
+    var n = 1 + (roll() >> 1) % 60;
+    want(same(_mimamsa_powi(x, n), ganita_f64_pow_cr(x, f64_from(n))), "powi is pow", x);
+    return 0;
+}
+
+# A text of x, `n` bytes at `room`, ends inside `most` with nothing written past it, and reads back as x if it is one
+# that must.
+fn text(room, n, most, x: f64, exact, what: cstring): i64 {
+    want(n > 0 && n <= most && load8(room + n) == 7, what, x);
+    if (exact == 1) { want(same(f64_parse_n(room, n), x), "a shortest text reads back as its number", x); }
+    memset(room, 7, ROOM);
+    return 0;
+}
+
+# Every text of x, in the forms the library prints and in those of its examples.
+fn texts(x: f64): i64 {
+    var room[ROOM];
+    memset(&room, 7, ROOM);
+    text(&room, _mimamsa_display(x, &room), _MIMAMSA_F64_TEXT, x, 1, "{} in its room");
+    text(&room, _mimamsa_lower_exp(x, &room), 24, x, 1, "{:e} in its room");
+    text(&room, _mimamsa_exp3(x, &room), 11, x, 0, "{:.3e} in its room");
+    var places = (roll() >> 1) % 41;
+    text(&room, fmt_float_fixed_buf(load64(&x), &room, places), 311 + places, x, 0, "{:.N} in its room");
+    text(&room, fmt_float_serde_buf(load64(&x), &room), 24, x, _mimamsa_is_finite(x), "serde_json's text in its room");
+    return 0;
+}
+
+# Runs the rounds; a property that failed fails the harness.
+fn main(): i64 {
+    alloc_init();
+    for (var k = 0; k < ROUNDS; k = k + 1) {
+        var x: f64 = any(k);
+        one_argument(x);
+        two_arguments(x, any(k >> 1));
+        if (k % 8 == 0) { texts(any(k >> 3)); }
+    }
+    print("fuzz: ", 6);
+    print_num(ROUNDS);
+    print(" rounds, ", 9);
+    print_num(bad);
+    println(" properties broken");
+    return bad > 0;
+}
+
+var r = main();
+sys_exit_group(r);

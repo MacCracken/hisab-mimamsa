@@ -48,6 +48,10 @@ target.
 | ganita | `sincos` | 200,622 | correctly rounded |
 | ganita | `pow` | 302,169 | correctly rounded at 1.0.1's three `powi` exponents, 3, 4 and 5 |
 
+**Again in M1, through `src/mathx.cyr`'s wrappers** (2026-12-22): 2,929,166 arguments on each target, 0 mismatches. `powi` has 503,156 of them,
+for every n from −4 to 42: tara's integer form decides from 3 to 40, and ganita's `pow` near a tie and everywhere else. The other rows are as
+above.
+
 - **`sinh` is copied by a script** (`scripts/vendor_crmath.py`): nine functions from falak's tag, at a pinned hash, on ganita's kernels.
 - **Planted faults**: 13 in the copy. The suite and the verifier catch nine. The other four cannot be seen in a result: three narrow a proven error
   bound that the fast path's real error stays far below (0 mismatches in 1,033,657 arguments), and one widens it, which only sends more

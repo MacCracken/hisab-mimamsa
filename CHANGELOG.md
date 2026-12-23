@@ -11,7 +11,7 @@ The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/hisab-mim
 
 ### Added
 
-- **M0 part 1, the scaffold** (`cyrius port`, toolchain 6.7.24): `cyrius.cyml` and its lock, the stdlib leaves and hisab 3.6.0 vendored in `lib/`, the scaffold binary, a suite that holds the four hisab functions the port will call to exact values, bench and fuzz stubs, and Cyrius CI and release workflows.
+- **M0 part 1, the scaffold** (`cyrius port`, toolchain 6.7.24): `cyrius.cyml` and its lock, the stdlib leaves and hisab 3.6.0 vendored in `lib/`, the scaffold binary, a suite that holds the four hisab functions the port will call to exact values, bench and fuzz stubs (M1 replaced them), and Cyrius CI and release workflows.
 - ADRs 006–011: the port and its decisions, the divergence register, the two accuracy gates, correct rounding, JSON compatibility, and hisab behind a typed complex record. 006 supersedes ADR 005 for 2.0.0.
 - **M0 part 2, the oracle's core** (`scripts/oracle/`): MPFR's correctly rounded functions, the golden row format, 1.0.1's facts frozen from its text, the corpus generator, a bit-exact model of hisab's complex arithmetic and RK4, and the verifier of the math functions.
 - **crmath_ext** — `sinh`, correctly rounded, copied from falak 2.1.1 by script ([ADR 009](docs/adr/009-correct-rounding-and-rust-float-semantics.md)).
@@ -19,6 +19,10 @@ The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/hisab-mim
 - **M0 part 3, the truth gate and the conflict sweep**: every numeric function of 1.0.1 as an exact definition in MPFR and as the binary64 formula the port will use (`scripts/oracle/truth/`, `model/`). 206,507 rows, all within K = 16 ([ADR 008](docs/adr/008-two-gates-truth-and-bits.md)). Every place where 2.0.0 will differ from 1.0.1's values is listed in [ADR 007](docs/adr/007-port-divergences.md), rows A1 to A14.
 - Probe P3, every constant against 14 pinned published sources, and probes P5 (1.x's JSON) and P6 (the cost of correct rounding).
 - `scripts/gates.sh`, the whole check in one command; the ledgers of 1.0.1's tests, its public surface and the requests to upstream libraries; a link checker for the documents.
+- **M1 part 1, the first library modules**, and the bundle `dist/hisab-mimamsa.cyr` that holds them. The library has no functions to call yet.
+- **constants** — every physical constant of 1.0.1, generated from its cited source and rounded once, and `MIMAMSA_ALPHA_MZ`, the fine-structure constant at the Z boson's mass. `MIMAMSA_HBAR`, `MIMAMSA_MPC_IN_KM`, `MIMAMSA_H0` and the two `MIMAMSA_HBAR_C_SQ_*` are no longer cut after ten or eleven digits ([ADR 007](docs/adr/007-port-divergences.md), rows A11 to A13).
+- **mathx**, **numtext** — private: the correctly rounded functions and Rust's float rules behind one file, and Rust's text of a number.
+- `tests/parity.tcyr` replays the golden corpus, 17,194 rows, bit for bit on three targets; a benchmark of each math function; and a fuzz harness over random bits. CI writes the corpus before it runs the suites.
 - `CLAUDE.md`, and `docs/benchmarks-rust-v-cyrius.md`, holding 1.0.1's recorded 20 benchmarks as the Rust column.
 
 ### Changed

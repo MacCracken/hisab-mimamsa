@@ -31,7 +31,7 @@ bash scripts/gates.sh                                      # all of it, and the 
 | `golden.py` | the golden row format (its docstring is the specification), and Rust's `{}`, `{:.N}`, `{:.Ne}`, `{:e}` and serde_json's text by exact arithmetic |
 | `rustsrc.py` | the readers of `rust-old/`: a tokenizer and an item parser that raise on any form they do not know |
 | `spec_facts.py`, `spec_facts.txt` | the readers' recorded answers (D19). Every tool reads the record, so deleting `rust-old/` breaks nothing |
-| `gen.py`, `digests.txt` | the golden corpus and the generated Cyrius files; the corpus is never committed, its digests are |
+| `gen.py`, `digests.txt` | the golden corpus, and the generated Cyrius files `src/constants.cyr` and `tests/parity_const.cyr`; the corpus is never committed, its digests are |
 | `model/hisab.py` | hisab's complex arithmetic and RK4, bit for bit, from their documented rules; the unbounded forms are exact rationals |
 | `published.py`, `published.txt` | the published sources at pinned hashes, and the numbers read out of them. `downloads/` is not committed |
 | `constants.py` | P3: each constant rounded once from its definition, against 1.0.1's |
@@ -39,7 +39,7 @@ bash scripts/gates.sh                                      # all of it, and the 
 | `model/` (the rest) | the port's binary64 formulas, by module. `v101.py` has 1.0.1's own where they differ, `jsontext.py` its JSON text |
 | `truth_check.py` | the truth gate: the model against the truth, within K = 16 |
 | `milestones.py` | which milestone brings which module; the ledgers read it |
-| `cr_verify.py` | probe P2's first half: ganita's functions over this library's arguments, and `sinh` over its whole domain, against MPFR |
+| `cr_verify.py` | probe P2's first half: `src/mathx.cyr`'s wrappers against MPFR, ganita's functions over this library's arguments, `powi` for n from −4 to 42, and `sinh` over its whole domain |
 | `targets.py` | builds a program and runs it on ELF, aarch64 and PE, side by side |
 
 **To change a formula**, change `truth/` only from a definition or a cited source, never to agree with `model/`. Then run `truth_check.py --rows 2400`.

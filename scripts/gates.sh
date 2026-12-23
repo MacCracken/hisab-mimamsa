@@ -188,6 +188,10 @@ EOF
             pe) flag=(--win) how=(wine) ;;
         esac
         for d in plain logging; do
+            if [ $d = logging ] && ! grep -q '^fn mimamsa_log_init(' src/*.cyr; then
+                [ $t = elf ] && skip "the bundle with logging (src/logging.cyr comes in M1 part 2)"
+                continue
+            fi
             [ $d = plain ] && define=() || define=(-D MIMAMSA_LOGGING)
             run "consumer-$t-$d-build" 'OK \(' cyrius build "${flag[@]}" "${define[@]}" build/gates/consumer.cyr "build/gates/consumer-$t-$d"
             clean "consumer-$t-$d-build"
@@ -224,7 +228,7 @@ if [ -f scripts/doc_code.py ]; then
     run doc-code-self-test '^doc_code --self-test: [1-9][0-9]* of [1-9][0-9]* cases pass$' $PY scripts/doc_code.py . --self-test
     run doc-code '^doc code: [1-9][0-9]* blocks, 0 problems$' $PY scripts/doc_code.py .
 else
-    skip "doc_code.py, the guides' code blocks (it comes with the first guide that shows a call, M1)"
+    skip "doc_code.py, the guides' code blocks (it comes with the first guide that shows a call)"
 fi
 
 # ── 3. The suites: ELF, ELF --bounds, aarch64 (qemu), PE (wine) ─────────────────────────────────────────────────────
@@ -265,7 +269,7 @@ clean fuzz
 if grep -qE '^(pub(lic)? )?fn mimamsa_' src/*.cyr; then
     run coverage 'Functions executed' cyrius coverage --exec --min 80
 else
-    skip "coverage (src/ has no public function until M1: there is nothing to measure)"
+    skip "coverage (src/ has no public function until M1 part 2: there is nothing to measure)"
 fi
 run audit 'ok: lint clean' cyrius audit
 

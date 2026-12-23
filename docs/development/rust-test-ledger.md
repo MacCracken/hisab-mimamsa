@@ -5,11 +5,11 @@
 > bench gets a twin named the same way, and every example a counterpart in `docs/examples/`. Each is due when its
 > milestone lands; a test that calls a later milestone's functions waits for that one.
 
-**0 of 360 tests, 0 of 20 benches, 0 of 4 examples accounted for**.
+**2 of 360 tests, 0 of 20 benches, 0 of 4 examples accounted for**.
 
 | Milestone | Tests | Benches | Examples |
 |---|---:|---:|---:|
-| M1 | 0 of 11 |  |  |
+| M1 | 2 of 11 |  |  |
 | M2 | 0 of 103 | 0 of 6 |  |
 | M3 | 0 of 50 | 0 of 3 |  |
 | M4 | 0 of 103 | 0 of 7 |  |
@@ -19,8 +19,8 @@
 
 | File | Name | Milestone | Ported by |
 |---|---|---|---|
-| `src/constants.rs` | `hbar_c_squared_matches_exact_si_values` | M1 | — |
-| `src/constants.rs` | `gev_to_joules_is_elementary_charge_times_1e9` | M1 | — |
+| `src/constants.rs` | `hbar_c_squared_matches_exact_si_values` | M1 | `tests/constants.tcyr:16` |
+| `src/constants.rs` | `gev_to_joules_is_elementary_charge_times_1e9` | M1 | `tests/constants.tcyr:16` |
 | `src/cosmology/expansion.rs` | `test_scale_factor_now` | M3 | — |
 | `src/cosmology/expansion.rs` | `test_scale_factor_cmb` | M3 | — |
 | `src/cosmology/expansion.rs` | `test_cmb_temperature_now` | M3 | — |

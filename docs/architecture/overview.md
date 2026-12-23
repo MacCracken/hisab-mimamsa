@@ -11,9 +11,10 @@ One bundle, `dist/hisab-mimamsa.cyr`. The order is the dependency order in `cyri
 
 | Module | Milestone | Content |
 |---|---|---|
-| `constants` | M1 | generated from the spec record, each value from its cited source |
-| `mathx`, `crmath_ext` | M1 | correctly rounded transcendentals and Rust's float rules; `sinh`, which is here since M0 ([ADR 009](../adr/009-correct-rounding-and-rust-float-semantics.md)) |
-| `numtext`, `owned` | M1 | Rust's text of an f64; owned arrays and byte strings |
+| `constants` | M1, landed | generated from the spec record, each value from its cited source |
+| `mathx`, `crmath_ext` | M1, landed | correctly rounded transcendentals and Rust's float rules; `sinh` ([ADR 009](../adr/009-correct-rounding-and-rust-float-semantics.md)) |
+| `numtext` | M1, landed | Rust's text of an f64: `{}`, `{:.3e}` and `{:e}` |
+| `owned` | M1 | owned arrays and byte strings |
 | `error`, `json`, `logging` | M1 | `MIMAMSA_ERR_*` and `MimamsaError`; the JSON parts ([ADR 010](../adr/010-json-byte-compatible-with-1x.md)); spans and events under `-D MIMAMSA_LOGGING` |
 | `lorentz`, `metric`, `black_hole`, `geodesic`, `lensing` | M2 | one per Rust module |
 | `friedmann`, `expansion` | M3 | the parameters, H(z) and Simpson's rule in ln(1+z); distances and times |

@@ -10,6 +10,7 @@ git clone https://github.com/MacCracken/hisab-mimamsa.git
 cd hisab-mimamsa
 cyrius deps                             # vendors the pinned stdlib and hisab into lib/
 cyrius build src/main.cyr build/hisab-mimamsa
+python3 -I -B scripts/oracle/gen.py --write .    # writes tests/golden/, which the parity suite replays; needs MPFR
 cyrius test
 ```
 
@@ -60,6 +61,8 @@ cyrius lint <files>                     # exits 0 with warnings: read its output
 cyrius vet src/main.cyr
 cyrius doc --check <files>              # every public fn documented
 cyrius build src/main.cyr build/hisab-mimamsa
+python3 -I -B scripts/oracle/gen.py --write .    # the golden corpus and the generated files; then read `git diff`
+cyrius distlib                          # the bundle, after any change in src/
 cyrius test                             # must be warning-free, not just passing
 cyrius test --bounds
 cyrius bench

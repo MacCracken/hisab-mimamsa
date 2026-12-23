@@ -1,5 +1,5 @@
-# hisab-mimamsa test suite: the scaffold's own checks, until the first module lands (M1).
-# Stdlib and hisab auto-included via cyrius.cyml
+# hisab.tcyr — what this library takes from hisab (ADR 011) links, and answers where the exact answer is a double. The
+# wide check is scripts/probes/p2_hisab.py. Stdlib and hisab come from cyrius.cyml.
 
 # The shape the port will hand hisab where hisab takes an HComplex: two f64s, re and im (D10, ADR 011).
 struct Pair { re: f64; im: f64; }

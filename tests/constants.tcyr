@@ -1,0 +1,62 @@
+# constants.tcyr — how the constants of src/constants.cyr stand to one another. Each one's own bits are the replay's
+# (tests/parity.tcyr), and its source is scripts/oracle/constants.py's.
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+
+# 1 when a is b within a relative `tol`.
+#must_use
+fn near(a: f64, b: f64, tol: f64): i64 {
+    return f64_abs(a / b - 1.0) <= tol;
+}
+
+const EPS = 0.0000000000000005;   # about two units in the last place of a number near 1
+
+# rust src/constants.rs: hbar_c_squared_matches_exact_si_values, gev_to_joules_is_elementary_charge_times_1e9
+#
+# The Rust test allowed 1e-9, since 1.0.1's ħ and (ħc)² were cut after ten and eleven digits. They are exact here (ADR
+# 007 row A11), so the test asks for the last places.
+fn test_si(): i64 {
+    test_group("the SI definitions of h, c, e and k");
+    var h: f64 = 0.000000000000000000000000000000000662607015;
+    var hbar: f64 = h / (2.0 * _MIMAMSA_PI);
+    assert(near(MIMAMSA_HBAR, hbar, EPS), "ħ is h/2π");
+    var hbar_c_gev_fm: f64 = hbar * MIMAMSA_C / MIMAMSA_GEV_TO_JOULES * 1000000000000000.0;
+    var exact: f64 = hbar_c_gev_fm * hbar_c_gev_fm;
+    assert(near(MIMAMSA_HBAR_C_SQ_GEV2_FM2, exact, 0.000000000000002), "(ħc)² in GeV² fm²");
+    assert(near(MIMAMSA_HBAR_C_SQ_GEV2_MB, 10.0 * exact, 0.000000000000002), "1 fm² is 10 mb");
+    assert(near(MIMAMSA_GEV_TO_JOULES, MIMAMSA_E_CHARGE * 1000000000.0, EPS), "one GeV is 1e9 e joules");
+    assert(MIMAMSA_C2 == MIMAMSA_C * MIMAMSA_C, "c² is c times c, which is exact but for one rounding");
+    return 0;
+}
+
+# The rest: the couplings, the Hubble constant and the guards.
+fn test_relations(): i64 {
+    test_group("the others");
+    assert(near(MIMAMSA_H0, MIMAMSA_H0_KM_S_MPC / MIMAMSA_MPC_IN_KM, EPS), "H0 in 1/s is H0 over the megaparsec");
+    assert(near(1.0 / MIMAMSA_ALPHA, 137.036, 0.000001), "1/α at zero energy is 137.036");
+    assert(near(1.0 / MIMAMSA_ALPHA_MZ, 127.952, EPS), "1/α at the Z boson's mass is 127.952");
+    assert(MIMAMSA_ALPHA_MZ > MIMAMSA_ALPHA, "the electromagnetic coupling grows with energy");
+    assert(MIMAMSA_M_MUON_GEV > 200.0 * MIMAMSA_M_ELECTRON_GEV, "a muon weighs over 200 electrons");
+    var four: f64 = _MIMAMSA_MAX_COMPONENT * _MIMAMSA_MAX_COMPONENT;
+    assert(_mimamsa_is_finite(four + four + four) == 1, "three squares of a vector's largest component are finite");
+    var momentum: f64 = _MIMAMSA_MAX_MOMENTUM_COMPONENT * _MIMAMSA_MAX_MOMENTUM_COMPONENT;
+    assert(_mimamsa_is_finite(momentum) == 1, "the square of a four-momentum's largest component is finite");
+    assert(_mimamsa_is_finite(momentum + momentum) == 0, "...and two of them are not");
+    var rest: f64 = 1.0 - _MIMAMSA_PLANCK2018_OMEGA_M - _MIMAMSA_PLANCK2018_OMEGA_R;
+    assert(rest > 0.68 && rest < 0.69, "the Planck preset leaves 0.685 to dark energy");
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main(): i64 {
+    alloc_init();
+    test_si();
+    test_relations();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

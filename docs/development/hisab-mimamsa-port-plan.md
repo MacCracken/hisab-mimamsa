@@ -409,3 +409,5 @@ about seven times Rust's whole call. hisab records 6.4 µs for 100 steps of
   - **R12**, row A12: `scale_coupling_qed` from the PDG's 1/127.952 at M_Z, by a new constant `MIMAMSA_ALPHA_MZ`.
   - **R13**: `ALPHA_S_MZ` and `M_Z_GEV` stay PDG 2020's, as 1.0.1 documents.
 - **2026-12-22**: the maintainer accepted R10 to R13 as proposed ("Accept all four"). M1 generates `src/constants.cyr` from them.
+- **2026-12-22**: M1 part 1 is done ("Start M1"): the constants, the math wrappers, a number's text, the first bundle and the golden replay.
+  Part 2 has owned memory, errors, the JSON parts and logging. No decision changed.

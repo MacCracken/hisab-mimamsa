@@ -1,0 +1,56 @@
+# numtext.cyr — the text Rust gives an f64 in 1.0.1's messages (D12): `{}`, `{:.3e}` and `{:e}`, over lib/float_text.cyr
+# (probe P7). `{:.N}` and `{:.Ne}`, which 1.0.1's examples print, are called there as they are.
+# own: Rust's core::fmt writes them, not 1.0.1's text
+#
+# Each writes at `out`, with no NUL, and returns the length. An infinity is `inf` or `-inf`, and a NaN `NaN`.
+
+# The room for any of them. The longest is `{}` of the negative smallest subnormal, 327 bytes.
+const _MIMAMSA_F64_TEXT = 336;
+
+# Rust's `{}` of x: the shortest digits that read back as x, written without an exponent.
+fn _mimamsa_display(x: f64, out): i64 {
+    return fmt_float_display_buf(load64(&x), out);
+}
+
+# Rust's `{:.3e}` of x: four digits, the exact value rounded once, half to even, and the exponent. At most 11 bytes.
+fn _mimamsa_exp3(x: f64, out): i64 {
+    return fmt_float_exp_buf(load64(&x), out, 3);
+}
+
+# Rust's `{:e}` of x: the shortest digits, a point after the first if there are more, then `e` and the exponent. At most
+# 24 bytes. An exact tie between two shortest candidates goes up, as core::fmt's does.
+fn _mimamsa_lower_exp(x: f64, out): i64 {
+    if (f64_is_finite(x) == 0) { return fmt_float_display_buf(load64(&x), out); }
+    var digits[24];
+    var e = 0;
+    var n = fmt_float_digits_buf(load64(&x), &digits, 0, &e);
+    var at = 0;
+    if (load64(&x) < 0) {
+        store8(out, 45);
+        at = 1;
+    }
+    store8(out + at, load8(&digits));
+    at = at + 1;
+    if (n > 1) {
+        store8(out + at, 46);
+        memcpy(out + at + 1, &digits + 1, n - 1);
+        at = at + n;
+    }
+    store8(out + at, 101);
+    at = at + 1;
+    if (e < 0) {
+        store8(out + at, 45);
+        at = at + 1;
+        e = 0 - e;
+    }
+    if (e >= 100) {
+        store8(out + at, 48 + e / 100);
+        at = at + 1;
+    }
+    if (e >= 10) {
+        store8(out + at, 48 + e / 10 % 10);
+        at = at + 1;
+    }
+    store8(out + at, 48 + e % 10);
+    return at + 1;
+}

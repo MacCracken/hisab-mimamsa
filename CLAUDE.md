@@ -77,7 +77,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the development process, the cleanlin
 
 - The **left** operand types the operator: write `2.0 * x`, never `2 * x`
 - Bind every call result to a `: f64` local before using it in an operator or comparison
-- Rust's `%` on f64 is `f64_fmod`; a bare `%` is the integer remainder of the bits
+- Rust's `%` on f64 is `_mimamsa_rem`; a bare `%` is the integer remainder of the bits
 - Wherever Rust writes `-x`, write unary minus on a typed f64, never `0.0 - x`: the two differ in a zero's sign
 - Never test an f64 for truth (`if (x)`): it tests bits, so −0.0 is true
 - No exponent form in literals; write them positionally
