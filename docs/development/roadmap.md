@@ -4,6 +4,10 @@
 
 ## Planned
 
+### 2.0.0 — the Cyrius port
+
+The plan of record is [`hisab-mimamsa-port-plan.md`](hisab-mimamsa-port-plan.md), accepted on 2026-12-20. Rust 1.0.1 is the last Rust release. **Its start gate is met**: hisab 3.6.0 (2026-12-20) has what the port needs, checked on 2026-12-22 (plan §5). Nothing below folds into 2.0.0.
+
 ### Post-v1.0 — Scale Integration
 
 - [ ] Scale 3 enrichment: nakshatras, dasas, yogas from jyotish
