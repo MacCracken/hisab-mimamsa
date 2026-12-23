@@ -105,7 +105,7 @@ Read on 2026-12-20. Rows marked † are run by probe P1 on three targets at M0.
 | 5 | an f64 through a function pointer | hisab's `num_rk4_steps` calls `f(ctx, t, y)` with words | typed at both ends: `fn beta(ctx: *Beta, t: f64, y: f64): f64` builds without a warning and gives the right bits on three targets (§5) † |
 | 6 | `Vec<Vertex>` with a `Vec` inside | no owned generic list without abort | D14 |
 | 7 | `{}`, `{:.3e}`, `{:e}` of an f64 | `bayan_f64_to_display`, `lib/float_text.cyr` | `{:e}` is checked by P7 |
-| 8 | `rem_euclid`, `total_cmp`, `clamp`, `min`, `max`, `is_finite` | in `math.cyr` with Rust's rules | typed wrappers; ±0 and NaN pinned |
+| 8 | `rem_euclid`, `total_cmp`, `clamp`, `min`, `max`, `is_finite` | in `math.cyr` with Rust's rules, and `f64_fmod` for Rust's `%`: a bare `%` takes the bits' integer remainder | typed wrappers; ±0 and NaN pinned |
 
 ---
 
@@ -249,7 +249,7 @@ the same on all three.
 
 ## 6. M0: prep
 
-**Part 1 is steps 0 to 3, done 2026-12-22. Part 2 is the oracle's core with P1, P2 and P7. Part 3 is P3, the truth and the model, P4 to P6, and
+**Part 1 is steps 0 to 3, done 2026-12-22. Part 2 is the oracle's core with P1, P2 and P7, done the same day. Part 3 is P3, the truth and the model, P4 to P6, and
 `gates.sh`.**
 
 0. **The gate is checked** (§5, 2026-12-22). The scratch program is not kept: P2 repeats it in the repository.
@@ -267,13 +267,13 @@ the same on all three.
 
    | # | Question |
    |---|---|
-   | P1 | Do the forms marked † compile and give the same bits on three targets? |
-   | P2 | Is every primitive correctly rounded over this library's arguments, `sinh` included? Do hisab's `cx_*_into` and `num_rk4_steps` equal their models, the extended path included? (§5 says yes for RK4 and for ordinary operands) |
+   | P1 | Do the forms marked † compile and give the same bits on three targets? *Yes: 91 checks, and the spec's 59 literals (2026-12-22)* |
+   | P2 | Is every primitive correctly rounded over this library's arguments, `sinh` included? Do hisab's `cx_*_into` and `num_rk4_steps` equal their models, the extended path included? (§5 says yes for RK4 and for ordinary operands) *Yes: 0 of 2,728,179 arguments, 95,132 complex results and 1,410 RK4 runs differ on any target (2026-12-22)* |
    | P3 | Every constant against its published source. Settles R10 to R13, and ends with a list for the maintainer |
    | P4 | The conflict sweep over every function. Confirms or drops R1 to R9 and R14, and finds the rest |
    | P5 | Do 1.x's JSON documents read back and write the same bytes, for all 23 types? |
    | P6 | What will it cost? `scalar_propagator_position_space` is the one to watch: 8,192 sines a call |
-   | P7 | Do `{}`, `{:.3e}` and `{:e}` match Rust's text? |
+   | P7 | Do `{}`, `{:.3e}` and `{:e}` match Rust's text? *Yes, and the examples' forms too: 0 of 23,909 values differ. `{:e}` is built from `float_text`'s digits (2026-12-22)* |
 
 6. **Verify the scaffold** on three targets. `gates.sh` is green, and fails on planted faults.
 
@@ -290,7 +290,7 @@ coverage, the fuzzers under `--poison`, planted faults, benches, the CHANGELOG a
 | Milestone | Key work | Parts |
 |---|---|---|
 | **Gate** | hisab 3.6.0 (§5): **met** 2026-12-22 | — |
-| **M0** | §6. Part 1 done 2026-12-22 | 3 |
+| **M0** | §6. Parts 1 and 2 done 2026-12-22 | 3 |
 | **M1 Foundation** | the wrappers, owned memory, errors with Rust's text, JSON parts, logging, the constants | 2 |
 | **M2 Relativity** | four-vectors and boosts, Schwarzschild quantities, black holes, geodesics, lensing. R7, R8 | 2 |
 | **M3 Cosmology** | the parameters and H(z), the quadrature, distances and ages. R5 | 1 |
@@ -385,3 +385,5 @@ n = 100) and the quadratures (0.37 µs at n = 100). R5's fix adds one `exp` in 6
 - **2026-12-22**: hisab 3.6.0 meets the start gate (D3, §5), checked on three targets. D4, D13 and D20 settle as written: hisab at 3.6.0,
   `sinh` by falak's method, cyrius 6.7.24. No decision changed. The siblings' facts in §1, §1.1 and §12 were read again the same day.
 - **2026-12-22**: the maintainer started M0 ("Start M0"). Part 1 is done: the scaffold, the manifest with hisab 3.6.0, and ADRs 006–011.
+- **2026-12-22**: M0 part 2 is done ("Start part 2"): the oracle's core, 1.0.1's facts, `sinh`, and P1, P2 and P7, which all answer yes
+  ([records](port-parity.md)). No decision changed. P2 leaves P4 a warning: RK4's rows need enough steps.

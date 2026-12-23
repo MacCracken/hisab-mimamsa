@@ -15,9 +15,10 @@ dce = true
 # stdlib leaves, vendored into lib/ by `cyrius deps` and prepended to every compile. A leaf joins with its first caller,
 # so the list never names a module nothing uses. Today's set:
 #   string, fmt, alloc, vec, str, syscalls, io    the scaffold (src/main.cyr and the test, bench and fuzz stubs)
-#   math, ganita, fnptr, result                   hisab's bundle (its dist/hisab.deps), with five of the above
+#   math, ganita, fnptr, result                   hisab's bundle (its dist/hisab.deps), with five of the above; ganita's kernels
+#                                                 are also under src/crmath_ext.cyr (D13)
 # Planned (port plan §0.2):
-#   bayan, float_text    src/json.cyr and src/numtext.cyr: the JSON tree, and Rust's text of an f64 (D11, D12; probes P5, P7; M1)
+#   bayan, float_text    src/json.cyr and src/numtext.cyr: the JSON tree, and Rust's text of an f64 (D11, D12; probe P5; M1)
 #   freelist             src/owned.cyr: the owner of a buffer that is freed (D14; M1)
 #   sakshi               src/logging.cyr, under -D MIMAMSA_LOGGING (D16; M1)
 [deps]

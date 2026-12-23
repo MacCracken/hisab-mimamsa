@@ -1,6 +1,6 @@
 # 009 — Correct rounding, and Rust's float semantics
 
-**Status**: Accepted (D13). P2 verifies the functions over this library's arguments before M1; its result is appended here.
+**Status**: Accepted (D13). P2 verified the functions on 2026-12-22; its result is at the end.
 **Date**: 2026-12-22
 
 ## Context
@@ -33,3 +33,9 @@ aarch64. The bits gate needs one answer for every function and argument.
 
 - **The plain builtins.** Rejected: the bits differ between x86_64 and aarch64.
 - **Wait for ganita's `sinh`.** Rejected: upstream requests do not block the port. hisab was the one exception, by the maintainer's word (D3).
+
+## P2's result (2026-12-22)
+
+On 2,728,179 arguments on each of x86_64 ELF, aarch64 and PE, ganita's functions and `sinh` gave MPFR's value every time. The
+[record](../development/port-parity.md) has the table. `sinh` is copied from falak 2.1.1 by `scripts/vendor_crmath.py` into
+`src/crmath_ext.cyr`, and stands on ganita's private kernels.

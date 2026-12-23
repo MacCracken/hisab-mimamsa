@@ -13,6 +13,9 @@ The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/hisab-mim
 
 - **M0 part 1, the scaffold** (`cyrius port`, toolchain 6.7.24): `cyrius.cyml` and its lock, the stdlib leaves and hisab 3.6.0 vendored in `lib/`, the scaffold binary, a suite that holds the four hisab functions the port will call to exact values, bench and fuzz stubs, and Cyrius CI and release workflows.
 - ADRs 006–011: the port and its decisions, the divergence register, the two accuracy gates, correct rounding, JSON compatibility, and hisab behind a typed complex record. 006 supersedes ADR 005 for 2.0.0.
+- **M0 part 2, the oracle's core** (`scripts/oracle/`): MPFR's correctly rounded functions, the golden row format, 1.0.1's facts frozen from its text, the corpus generator, a bit-exact model of hisab's complex arithmetic and RK4, and the verifier of the math functions.
+- **crmath_ext** — `sinh`, correctly rounded, copied from falak 2.1.1 by script ([ADR 009](docs/adr/009-correct-rounding-and-rust-float-semantics.md)).
+- Probes P1, P2 and P7, with their records in `docs/development/port-parity.md`.
 - `CLAUDE.md`, and `docs/benchmarks-rust-v-cyrius.md`, holding 1.0.1's recorded 20 benchmarks as the Rust column.
 
 ### Changed

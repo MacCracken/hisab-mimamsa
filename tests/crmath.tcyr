@@ -1,0 +1,87 @@
+# The correctly rounded sinh (src/crmath_ext.cyr, copied from falak 2.1.1 by scripts/vendor_crmath.py), on fixed bits.
+#
+# The wide check is scripts/oracle/cr_verify.py, about a million arguments on each target. These rows keep the special
+# values, the ends of every branch, two arguments where the fast path declines, and distances in an open universe in the
+# suite every target runs. The expected bits are MPFR 4.2.2's.
+
+include "src/crmath_ext.cyr"
+
+# One row: the f64 of bits xw gives the bits `want`, on the function itself and on its accurate path alone. Two NaNs are
+# equal, and both are quiet.
+fn row(xw, want): i64 {
+    var x: f64 = xw;
+    var r: f64 = _mimamsa_cr_sinh(x);
+    var a: f64 = _mimamsa_cr_hyp_slow(x, 1);
+    if ((want & 0x7FFFFFFFFFFFFFFF) > 0x7FF0000000000000) {
+        assert_eq((load64(&r) & 0x7FF8000000000000) == 0x7FF8000000000000, 1, "a quiet NaN");
+        assert_eq((load64(&a) & 0x7FF8000000000000) == 0x7FF8000000000000, 1, "a quiet NaN, accurate path");
+        return 0;
+    }
+    assert_eq(load64(&r), want, "the correctly rounded value");
+    assert_eq(load64(&a), want, "the same by the accurate path");
+    return 0;
+}
+
+# The special values.
+fn specials(): i64 {
+    row(0x0000000000000000, 0x0000000000000000);   # 0.0
+    row(0x8000000000000000, 0x8000000000000000);   # -0.0
+    row(0x7FF0000000000000, 0x7FF0000000000000);   # inf
+    row(0xFFF0000000000000, 0xFFF0000000000000);   # -inf
+    row(0x7FF8000000000AAA, 0x7FF8000000000000);   # a NaN
+    row(0xFFF0000000000001, 0x7FF8000000000000);   # a NaN
+    row(0x0000000000000001, 0x0000000000000001);   # 5e-324
+    row(0x8000000000000001, 0x8000000000000001);   # -5e-324
+    row(0x7FEFFFFFFFFFFFFF, 0x7FF0000000000000);   # 1.7976931348623157e+308
+    return 0;
+}
+
+# Each branch's ends, and two arguments the fast path declines.
+fn edges(): i64 {
+    row(0x3FF0000000000000, 0x3FF2CD9FC44EB982);   # 1.0
+    row(0xBFF0000000000000, 0xBFF2CD9FC44EB982);   # -1.0
+    row(0x3E4FFFFFFFFFFFFF, 0x3E4FFFFFFFFFFFFF);   # 1.4901161193847655e-08
+    row(0x3E50000000000000, 0x3E50000000000000);   # 1.4901161193847656e-08
+    row(0x3F8FFFFFFFFFFFFF, 0x3F90002AAACCCCD9);   # 0.015624999999999998
+    row(0x3F90000000000000, 0x3F90002AAACCCCDA);   # 0.015625
+    row(0x404FFFFFFFFFFFFF, 0x45A425982CF597A5);   # 63.99999999999999
+    row(0x4050000000000000, 0x45A425982CF597CD);   # 64.0
+    row(0x40862C0000000000, 0x7FD81E9B4B52D0C9);   # 709.5
+    row(0x408633CE8FB9F87D, 0x7FEFFFFFFFFFFD3B);   # 710.4758600739439
+    row(0xC08633CE8FB9F87D, 0xFFEFFFFFFFFFFD3B);   # -710.4758600739439
+    row(0x408633CE8FB9F87E, 0x7FF0000000000000);   # 710.475860073944
+    row(0x3E57137449123EF6, 0x3E57137449123EF6);   # 2.149119332890821e-08
+    row(0xBE64F747439B348A, 0xBE64F747439B348B);   # -3.905208996249581e-08
+    var x: f64 = 0x3E57137449123EF6;
+    var y, ok = _mimamsa_cr_hyp_fast(x, 1);
+    assert_eq(ok, 0, "the fast path declines, so the accurate one answers");
+    return 0;
+}
+
+# What the distance in an open universe passes: √Ω_k · d_C/d_H.
+fn distances(): i64 {
+    row(0x3FA999999999999A, 0x3FA99C54BCF10DFB);   # 0.05
+    row(0x3FD43D136248490F, 0x3FD493DC19A1F76F);   # 0.31622776601683794
+    row(0x3FE0000000000000, 0x3FE0ACD00FE63B97);   # 0.5
+    row(0x3FF6A09E667F3BCD, 0x3FFEF608A0CD0423);   # 1.4142135623730951
+    row(0x400999999999999A, 0x40287DE481D7B797);   # 3.2
+    row(0x4027000000000000, 0x40E819BC5604C1CC);   # 11.5
+    row(0xC00D99999999999A, 0xC034361720F61B9F);   # -3.7
+    return 0;
+}
+
+# Runs the groups; returns the failure count.
+fn main(): i64 {
+    alloc_init();
+    test_group("sinh: specials");
+    specials();
+    test_group("sinh: the branches' ends");
+    edges();
+    test_group("sinh: distances");
+    distances();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

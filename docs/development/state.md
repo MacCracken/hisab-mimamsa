@@ -16,9 +16,9 @@ The plan of record is [`hisab-mimamsa-port-plan.md`](hisab-mimamsa-port-plan.md)
 | Part | Status |
 |---|---|
 | M0 step 0: the start gate, hisab 3.6.0 | passed 2026-12-22 (plan §5) |
-| M0 part 1: the scaffold, the manifest, the documents, ADRs 006–011 | done 2026-12-22, awaiting the maintainer's commit |
-| M0 part 2: the oracle's core and the spec's facts; P1, P2, P7 | next |
-| M0 part 3: P3, every constant against its published source; the truth and the model, and the conflict sweep P4, which fixes K; P5, P6; `gates.sh` and the ledgers | — |
+| M0 part 1: the scaffold, the manifest, the documents, ADRs 006–011 | done 2026-12-22 (2b8a889) |
+| M0 part 2: the oracle's core and the spec's facts; `sinh`; P1, P2, P7 | done 2026-12-22, awaiting the maintainer's commit |
+| M0 part 3: P3, every constant against its published source; the truth and the model, and the conflict sweep P4, which fixes K; P5, P6; `gates.sh` and the ledgers | next |
 | M1–M7 | — |
 
 **P3 and P4 report to the maintainer before any module is written** (plan §6).
@@ -40,20 +40,37 @@ The plan of record is [`hisab-mimamsa-port-plan.md`](hisab-mimamsa-port-plan.md)
   relative link in the documents resolves. The CI job's commands pass on a fresh copy of the files git would commit; the workflows themselves
   have not run, which needs a push.
 
+### M0 part 2, 2026-12-22
+
+The probes' records are in [`port-parity.md`](port-parity.md).
+
+- **The spec's facts are frozen** (D19): 292 of them in `scripts/oracle/spec_facts.txt`, read from the text of `rust-old/`. Their totals are the
+  plan's: 360 tests, 20 benches, 4 examples, 23 serde types, 71 spans and 61 events.
+- **P1**: 91 language checks, and the spec's 59 float literals written without an exponent, on three targets. 0 differ.
+- **P2**: 2,728,179 arguments on each target. ganita's functions and `sinh` are correctly rounded on all. hisab's complex arithmetic and RK4 equal
+  their model on 95,132 results and 1,410 runs, the extended path included.
+- **P7**: 23,909 values in 13 forms, 0 differ. `{:e}` is built from `lib/float_text.cyr`'s digits, which has every other form.
+- **The first library file**: `src/crmath_ext.cyr`, copied from falak 2.1.1 by script. `[lib]` still waits for M1.
+- **For part 3**: RK4 at two or three steps over 32 e-folds is 11 to 57 ulp from the same method without rounding, so P4 has to choose its
+  step counts with care.
+- **Checks**, at 6.7.24: `deps --locked` and `--verify`; `build` with no warning and `test` on x86_64 ELF (`--bounds` too), aarch64 (qemu) and PE
+  (wine); `bench`, `fuzz --poison`, `vet` and `audit`; `fmt --check`, `lint` and `doc --check` on every Cyrius file. The corpus, its digests,
+  the facts, the literals and the copy of `sinh` are current, and every relative link resolves.
+
 ## Toolchain
 
 - **Cyrius pin**: 6.7.24 (`cyrius.cyml` `[package].cyrius`), hisab 3.6.0's own
-- **Reference tooling** (from M0 part 2): Python 3, MPFR through ctypes, and gcc. No Rust.
+- **Reference tooling**: Python 3.14 and MPFR 4.2.2 through ctypes; gcc from M0 part 3, if a model needs it. No Rust.
 
 ## Source
 
 - **Rust spec**: 5,660 lines in `src/`, of which 2,177 are library code (plan §1), and 2,120 in `tests/`, `examples/` and `benches/`. Frozen
   at `rust-old/`.
-- **Cyrius port**: the scaffold only (`src/main.cyr` and the test, bench and fuzz stubs).
+- **Cyrius port**: `crmath_ext` (`sinh`), and the scaffold (`src/main.cyr` and the test, bench and fuzz stubs).
 
 ## Tests
 
-The scaffold's suite has 10 assertions. The Rust test ledger stands at 0 of 360 (222 unit, 74 adversarial, 34 invariant, 17 serde, 4
+71 assertions in 2 suites: 61 on `sinh`, 10 in the scaffold's. The Rust test ledger stands at 0 of 360 (222 unit, 74 adversarial, 34 invariant, 17 serde, 4
 integration, 9 doc).
 
 ## Dependencies
@@ -71,5 +88,7 @@ No project beside this one on the maintainer's machine names hisab-mimamsa in it
 
 ## Next
 
-M0 part 2: the oracle's core (`mpfr_ref`, `golden`, `rustsrc`, `spec_facts`, `gen`, `literals`, `cr_verify`), then P1 (the language forms on
-three targets), P2 (the math functions and hisab's, over this library's arguments) and P7 (Rust's number text).
+M0 part 3: P3 (every constant against its published source, ending in a list for the maintainer), the truth and the model, the conflict sweep
+P4, which fixes K, P5 (1.x's JSON), P6 (the cost), and `gates.sh` with the ledgers. P3 and P4 report before any module is written.
+
+`rust-old/` is still needed: `spec_facts.py --check` compares the record with it.

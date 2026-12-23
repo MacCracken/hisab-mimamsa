@@ -1,0 +1,431 @@
+# P1 (port plan §6 step 5, §1.2): the forms this library needs, on every target. Each check compares raw bits, so the
+# output is the same text everywhere; scripts/probes/run.sh runs it on x86_64 ELF, aarch64 (qemu) and PE (wine). The
+# spec's float literals, written positionally, are p1_literals.py's.
+include "lib/freelist.cyr"
+
+var checks = 0;
+var failed = 0;
+
+# Counts one check; names it when it fails.
+fn eq(got, want, what: cstring): i64 {
+    checks = checks + 1;
+    if (got == want) { return 0; }
+    failed = failed + 1;
+    print("FAIL ", 5);
+    print(what, strlen(what));
+    print(": got ", 6);
+    fmt_hex(got);
+    print(", want ", 7);
+    fmt_hex(want);
+    println("");
+    return 0;
+}
+
+# eq on an f64's bits.
+fn bits(x: f64, want: f64, what: cstring): i64 { return eq(load64(&x), load64(&want), what); }
+
+# §1.2 row 3: PlanetaryField, its three arrays inline. The two indices are u8 in Rust.
+struct P1Field {
+    element: f64[4];
+    modality: f64[3];
+    tension: f64;
+    harmony: f64;
+    houses: f64[12];
+    retrograde: f64;
+    dominant_element: i64;
+    dominant_modality: i64;
+}
+# &[(f64, f64)]: the aspects.
+struct P1Pair { angle: f64; orb: f64; }
+# D10: the complex record, inline and typed.
+struct P1Complex { re: f64; im: f64; }
+# D12: the error record.
+struct P1Error { code: i64; value: f64; message: cstring; }
+# Row 4: what the closure into RK4 captured.
+struct P1Beta { b0: f64; calls: i64; }
+# D14: a diagram's vertex owns a list, and the diagram owns a list of vertices.
+struct P1Vertex { coupling: f64; particles: i64; count: i64; }
+struct P1Diagram { vertices: i64; count: i64; capacity: i64; }
+
+enum P1Particle { P1_SCALAR = 0; P1_FERMION = 1; P1_PHOTON = 2; }
+enum P1Code { P1_ERR_NONE = 0; P1_ERR_NON_FINITE = 1; P1_ERR_COMPUTATION = 2; P1_ERR_OUT_OF_MEMORY = 9; }
+enum P1Weight { P1_MATTER = 0; P1_TIME = 1; }
+
+# An address as a record: assigning one to a *T directly warns.
+fn pair_at(p): *P1Pair { return p; }
+# The same for a vertex.
+fn vertex_at(p): *P1Vertex { return p; }
+
+# ── arrays in a record, and slices ──
+
+# Fills a field through a pointer: houses 1 to 12, elements 0.25, modalities 0.5.
+fn fill(f: *P1Field): i64 {
+    for (var i = 0; i < 12; i = i + 1) { f.houses[i] = f64_from(i + 1); }
+    for (var j = 0; j < 4; j = j + 1) { f.element[j] = 0.25; }
+    for (var k = 0; k < 3; k = k + 1) { f.modality[k] = 0.5; }
+    f.tension = 0.125;
+    f.harmony = 0.75;
+    f.retrograde = 0.0625;
+    f.dominant_element = 3;
+    f.dominant_modality = 2;
+    return 0;
+}
+
+# The sum of n f64s at p.
+fn total(p: *f64, n): f64 {
+    var s: f64 = 0.0;
+    for (var i = 0; i < n; i = i + 1) {
+        var x: f64 = p[i];
+        s = s + x;
+    }
+    return s;
+}
+
+# The sum of the orbs of n pairs at p.
+fn orbs(p, n): f64 {
+    var s: f64 = 0.0;
+    for (var i = 0; i < n; i = i + 1) {
+        var q: *P1Pair = pair_at(p + i * sizeof(P1Pair));
+        s = s + q.orb;
+    }
+    return s;
+}
+
+# Rust's max_by keeps the last of equals: dominant_element and dominant_modality.
+fn dominant(p: *f64, n): i64 {
+    var at = 0;
+    var best: f64 = p[0];
+    for (var i = 1; i < n; i = i + 1) {
+        var x: f64 = p[i];
+        if (x >= best) {
+            best = x;
+            at = i;
+        }
+    }
+    return at;
+}
+
+# Row 3: arrays in a record, and slices.
+fn arrays(): i64 {
+    var f: P1Field;
+    fill(&f);
+    eq(sizeof(P1Field), 192, "24 words");
+    eq(offsetof(P1Field, houses), 72, "the houses' place");
+    var h: f64 = f.houses[11];
+    bits(h, 12.0, "the last house");
+    bits(f.tension, 0.125, "the field after an array");
+    bits(f.retrograde, 0.0625, "the field after the longest array");
+    var a = &f;
+    bits(total(a + offsetof(P1Field, houses), 12), 78.0, "an array field as a pointer and a count");
+    bits(total(a + offsetof(P1Field, element), 4), 1.0, "the first array");
+    eq(dominant(a + offsetof(P1Field, element), 4), 3, "of equal elements the last");
+    var g: P1Field = f;
+    g.houses[0] = 9.0;
+    var h0: f64 = f.houses[0];
+    bits(h0, 1.0, "a copy has its own arrays");
+    eq(g.dominant_modality, 2, "and the rest of the record");
+    var typed: *P1Field = &f;
+    var untyped = typed;
+    var next = typed + 1;
+    eq(next - untyped, 192, "a typed pointer steps by records");
+    var pairs: f64[6];
+    pairs[0] = 90.0; pairs[1] = 1.0; pairs[2] = 120.0; pairs[3] = 2.0; pairs[4] = 180.0; pairs[5] = 4.0;
+    bits(orbs(&pairs, 3), 7.0, "a list of pairs");
+    bits(orbs(&pairs, 0), 0.0, "an empty list");
+    eq(dominant(&pairs, 6), 4, "the largest of a list");
+    return 0;
+}
+
+# ── f64 through a function pointer, a context, and a flag for a closure ──
+
+# α' = −b₀ α²/(6π) as 1.0.1 writes it, with its captured b₀ in the context.
+fn beta(c: *P1Beta, t: f64, y: f64): f64 {
+    var pi: f64 = 3.141592653589793;
+    c.calls = c.calls + 1;
+    return -c.b0 * y * y / (6.0 * pi);
+}
+
+# A slope that is exact: y' = 2t.
+fn line(c, t: f64, y: f64): f64 { return 2.0 * t; }
+
+# The quadrature's weight, a flag in place of a closure: 1/E or 1/((1 + z) E).
+fn weight(which, z: f64, e: f64): f64 {
+    match which {
+        P1_MATTER => { return 1.0 / e; }
+        P1_TIME => {
+            var a: f64 = 1.0 + z;
+            return 1.0 / (a * e);
+        }
+        _ => { return 0.0; }
+    }
+    return 0.0;
+}
+
+# Rows 4 and 5: f64s through a function pointer, the context, and the flag.
+fn calls(): i64 {
+    var c: P1Beta;
+    c.b0 = 23.0;
+    c.calls = 0;
+    var held = &beta;
+    var direct: f64 = beta(&c, 0.0, 0.5);
+    var through: f64 = fncall3(held, &c, 0.0, 0.5);
+    bits(through, direct, "an f64 through a function pointer");
+    eq(c.calls, 2, "and the context it is given");
+    var code, y = num_rk4_steps(&line, 0, 0.0, 0.0, 3.0, 4);
+    eq(code, 0, "hisab takes the pointer");
+    eq(y, 0x4022000000000000, "and calls it with f64s: 9.0");
+    c.calls = 0;
+    var code2, y2 = num_rk4_steps(&beta, &c, 4.5, 0.1179, 0.5, 100);
+    eq(code2, 0, "a backward run");
+    eq(c.calls, 400, "four slopes a step");
+    var alpha: f64 = y2;
+    eq(alpha > 0.1179 && alpha < 1.0, 1, "and the coupling grows downwards");
+    var z: f64 = 1.0;
+    bits(weight(P1_MATTER, z, 4.0), 0.25, "a weight");
+    bits(weight(P1_TIME, z, 4.0), 0.125, "the other weight");
+    bits(weight(7, z, 4.0), 0.0, "a number that is no weight");
+    return 0;
+}
+
+# ── the complex record and the error record ──
+
+# i/(p² − m² + iε), as the propagators have it: a code, the result through a pointer, an error record that may be 0.
+fn propagator(p2: f64, m2: f64, eps: f64, out: *P1Complex, err: *P1Error): i64 {
+    var i: P1Complex;
+    var d: P1Complex;
+    var q: P1Complex;
+    i.re = 0.0;
+    i.im = 1.0;
+    d.re = p2 - m2;
+    d.im = eps;
+    cx_div_into(&q, &i, &d);
+    if (f64_is_finite(q.re) == 0 || f64_is_finite(q.im) == 0) {
+        if (err != 0) {
+            err.code = P1_ERR_NON_FINITE;
+            err.value = q.re;
+            err.message = "propagator";
+        }
+        return P1_ERR_NON_FINITE;
+    }
+    *out = q;
+    return P1_ERR_NONE;
+}
+
+# D10 and D12: the complex record in hisab's hands, and the error record.
+fn records(): i64 {
+    var z: P1Complex;
+    eq(sizeof(P1Complex), 16, "two words");
+    eq(propagator(1.0, 1.0, 0.5, &z, 0), P1_ERR_NONE, "on the mass shell");
+    bits(z.re, 2.0, "1/ε");
+    bits(z.im, 0.0, "and nothing beside it");
+    var a: P1Complex = z;
+    a.re = 3.0;
+    bits(z.re, 2.0, "a complex is copied, not shared");
+    cx_mul_into(&a, &a, &z);
+    bits(a.re, 6.0, "a product over its own operand");
+    cx_scale_into(&a, &a, -0.5);
+    bits(a.re, -3.0, "a scaling over its own operand");
+    var p = &z;
+    var im: f64 = load64(p + offsetof(P1Complex, im));
+    bits(im, z.im, "a field's address, from an untyped copy");
+    var err: P1Error;
+    err.code = 0;
+    eq(propagator(1.0, 1.0, 0.0, &z, &err), P1_ERR_NON_FINITE, "a refusal's code");
+    eq(err.code, P1_ERR_NON_FINITE, "in the record too");
+    eq(load8(err.message), 112, "with its text");
+    bits(z.re, 2.0, "and the result is left");
+    eq(propagator(1.0, 1.0, 0.0, &z, 0), P1_ERR_NON_FINITE, "an error record may be 0");
+    return 0;
+}
+
+# ── lists in lists, owned ──
+
+# Gives back what a vertex owns.
+fn vertex_drop(v: *P1Vertex): i64 {
+    if (v.particles != 0) { fl_free(v.particles); }
+    v.particles = 0;
+    v.count = 0;
+    return 0;
+}
+
+# A vertex with its own copy of n particles.
+fn vertex_init(v: *P1Vertex, g: f64, particles, n): i64 {
+    v.coupling = g;
+    v.particles = 0;
+    v.count = 0;
+    if (n == 0) { return P1_ERR_NONE; }
+    var p = fl_alloc(n * 8);
+    if (p == 0) { return P1_ERR_OUT_OF_MEMORY; }
+    memcpy(p, particles, n * 8);
+    v.particles = p;
+    v.count = n;
+    return P1_ERR_NONE;
+}
+
+# An empty diagram, which owns nothing.
+fn diagram_init(d: *P1Diagram): i64 {
+    d.vertices = 0;
+    d.count = 0;
+    d.capacity = 0;
+    return 0;
+}
+
+# Gives back every list, and leaves an empty diagram.
+fn diagram_drop(d: *P1Diagram): i64 {
+    for (var i = 0; i < d.count; i = i + 1) { vertex_drop(vertex_at(d.vertices + i * sizeof(P1Vertex))); }
+    if (d.vertices != 0) { fl_free(d.vertices); }
+    return diagram_init(d);
+}
+
+# Adds a vertex. On a failure the diagram is as it was, and nothing is kept.
+fn diagram_push(d: *P1Diagram, g: f64, particles, n): i64 {
+    if (d.count == d.capacity) {
+        var more = d.capacity * 2 + 1;
+        var p = fl_alloc(more * sizeof(P1Vertex));
+        if (p == 0) { return P1_ERR_OUT_OF_MEMORY; }
+        if (d.vertices != 0) {
+            memcpy(p, d.vertices, d.count * sizeof(P1Vertex));
+            fl_free(d.vertices);
+        }
+        d.vertices = p;
+        d.capacity = more;
+    }
+    var code = vertex_init(vertex_at(d.vertices + d.count * sizeof(P1Vertex)), g, particles, n);
+    if (code == P1_ERR_NONE) { d.count = d.count + 1; }
+    return code;
+}
+
+# A copy that owns its own lists; `out` is empty after a failure.
+fn diagram_clone(out: *P1Diagram, d: *P1Diagram): i64 {
+    diagram_init(out);
+    for (var i = 0; i < d.count; i = i + 1) {
+        var v: *P1Vertex = vertex_at(d.vertices + i * sizeof(P1Vertex));
+        var code = diagram_push(out, v.coupling, v.particles, v.count);
+        if (code != P1_ERR_NONE) {
+            diagram_drop(out);
+            return code;
+        }
+    }
+    return P1_ERR_NONE;
+}
+
+# D14: copies, failed allocations and drops of lists that own lists.
+fn lists(): i64 {
+    fl_poison_enable();         # fl_live_count counts nothing without it
+    var before = fl_live_count();
+    var heap = alloc_used();
+    var three: i64[3];
+    three[0] = P1_FERMION; three[1] = P1_FERMION; three[2] = P1_PHOTON;
+    var d: P1Diagram;
+    var e: P1Diagram;
+    diagram_init(&d);
+    for (var i = 0; i < 5; i = i + 1) { eq(diagram_push(&d, f64_from(i), &three, i % 4), 0, "a vertex joins"); }
+    eq(diagram_clone(&e, &d), 0, "a clone");
+    var v: *P1Vertex = vertex_at(e.vertices + 3 * sizeof(P1Vertex));
+    eq(v.count, 3, "of the inner list too");
+    eq(load64(v.particles + 16), P1_PHOTON, "and what it holds");
+    store64(v.particles + 16, P1_SCALAR);
+    var w: *P1Vertex = vertex_at(d.vertices + 3 * sizeof(P1Vertex));
+    eq(load64(w.particles + 16), P1_PHOTON, "which is its own");
+    bits(w.coupling, 3.0, "an f64 beside a list");
+    diagram_drop(&e);
+    var held = fl_live_count();
+    eq(held - before, 4, "the first diagram holds its list and three inner ones");
+    var refused = 0;
+    for (var n = 0; n < 6; n = n + 1) {
+        fl_fail_after(n);
+        refused = refused + (diagram_clone(&e, &d) == P1_ERR_OUT_OF_MEMORY);
+        fl_fail_after(0 - 1);
+        eq(fl_live_count() - held, 0, "a clone that fails keeps nothing");
+        eq(e.count + e.vertices, 0, "and leaves an empty diagram");
+    }
+    eq(refused, 6, "every failed allocation is a code");
+    eq(d.count, 5, "and the original is whole");
+    diagram_drop(&d);
+    eq(fl_live_count() - before, 0, "every block goes back");
+    eq(fl_poison_violations(), 0, "with nothing written past an end or after a free");
+    fl_poison_disable();
+    eq(alloc_used() - heap, 0, "and the global heap is untouched");
+    return 0;
+}
+
+# ── enums, ranges and Rust's float rules ──
+
+# A particle's letter, or '?' for a number that is no particle.
+fn letter(p): i64 {
+    match p {
+        P1_SCALAR => { return 83; }
+        P1_FERMION => { return 70; }
+        P1_PHOTON => { return 80; }
+        _ => { return 63; }
+    }
+    return 63;
+}
+
+# D15: u8's range, held in an i64.
+fn in_u8(n): i64 { return n >= 0 && n <= 255; }
+
+# A longitude's sign: ((x % 360) + 360) % 360 / 30, cut to an integer.
+fn sign_of(x: f64): i64 {
+    var a: f64 = f64_fmod(x, 360.0);
+    var b: f64 = f64_fmod(a + 360.0, 360.0);
+    return f64_to(b / 30.0) % 12;
+}
+
+# D15 and row 8: enums, ranges and Rust's float rules.
+fn rules(): i64 {
+    eq(letter(P1_PHOTON), 80, "an enum member");
+    eq(letter(9), 63, "a number that is no member");
+    eq(in_u8(0) + in_u8(255), 2, "u8's ends");
+    eq(in_u8(0 - 1) + in_u8(256), 0, "and past them");
+    var nan: f64 = 0x7FF8000000000000;
+    var inf: f64 = 0x7FF0000000000000;
+    bits(f64_max(nan, 0.01), 0.01, "max ignores a NaN on the left");
+    bits(f64_max(0.01, nan), 0.01, "and on the right");
+    bits(f64_min(nan, 0.01), 0.01, "min the same");
+    bits(f64_clamp(-0.0, 0.0, 1.0), -0.0, "clamp keeps −0");
+    bits(f64_clamp(nan, 0.0, 1.0), nan, "and a NaN");
+    bits(f64_clamp(inf, 0.0, 1.0), 1.0, "and cuts an infinity");
+    eq(f64_total_cmp(-0.0, 0.0), 0 - 1, "total_cmp puts −0 first");
+    eq(f64_total_cmp(nan, inf), 1, "and a NaN last");
+    eq(f64_is_finite(inf) + f64_is_finite(nan) + f64_is_finite(-1.5), 1, "is_finite");
+    bits(f64_fmod(7.5, 2.0), 1.5, "Rust's %");
+    bits(f64_fmod(-7.5, 2.0), -1.5, "has the sign of its left side");
+    bits(f64_rem_euclid(-90.0, 360.0), 270.0, "rem_euclid");
+    var tiny: f64 = -0.00000000000000000001;
+    bits(f64_rem_euclid(tiny, 360.0), 360.0, "rem_euclid can give 360 itself");
+    eq(sign_of(tiny), 0, "the written-out form cannot");
+    eq(sign_of(-0.5), 11, "a negative longitude");
+    eq(sign_of(360.0), 0, "a full turn");
+    eq(sign_of(30.0) * 100 + sign_of(29.999), 100, "a cusp");
+    eq(sign_of(359.99999999999994), 0, "x + 360 rounds: below a cusp, 1.0.1's sign is the next one");
+    var alone: f64 = f64_fmod(359.99999999999994, 360.0);
+    eq(f64_to(alone / 30.0), 11, "which the exact remainder alone does not do");
+    var zero: f64 = 0.0;
+    var minus: f64 = -zero;
+    eq(load64(&minus), 0x8000000000000000, "unary minus of 0");
+    var less: f64 = 0.0 - zero;
+    eq(load64(&less), 0, "which 0.0 − x is not");
+    var half: f64 = f64_from(7) + 0.5;
+    bits(half, 7.5, "a count as an f64");
+    return 0;
+}
+
+# Runs the groups and prints the verdict.
+fn main(): i64 {
+    alloc_init();
+    arrays();
+    calls();
+    records();
+    lists();
+    rules();
+    print("p1_lang: ", 9);
+    print_num(checks);
+    print(" checks, ", 9);
+    print_num(failed);
+    println(" failed");
+    return failed > 0;
+}
+
+var p1_status = main();
+sys_exit_group(p1_status);

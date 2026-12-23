@@ -1,6 +1,6 @@
 # 011 — hisab for complex arithmetic and RK4, behind a typed complex record
 
-**Status**: Accepted (D3, D4, D10). P2 repeats the checks below in the repository; its result is appended here.
+**Status**: Accepted (D3, D4, D10). P2 verified hisab's functions on 2026-12-22; its result is at the end.
 **Date**: 2026-12-22
 
 ## Context
@@ -43,3 +43,10 @@ its model over 28 runs, and its eight suites green on three targets.
 - **hisab's `HComplex` handle in the public API.** Rejected (D10): see above.
 - **Hand-written copies**, as falak and tara carry no hisab. Rejected (D4): they would have to go again when Kerr and spinors arrive.
 - **Start on hisab 3.5.0.** Rejected (D3): the port would have been verified twice.
+
+## P2's result (2026-12-22)
+
+`scripts/probes/p2_hisab.py` holds the four functions to their model (`scripts/oracle/model/hisab.py`): 95,132 complex results and 1,410 RK4 runs on
+each of three targets, 0 different, with nothing allocated. The extended-exponent path is modelled too, on exact rationals. The
+[record](../development/port-parity.md) has the measured accuracy, and what RK4 at two or three steps means for P4. The probe is the first check
+to run when a new hisab tag is taken.

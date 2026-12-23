@@ -1,0 +1,47 @@
+# scripts/oracle — hisab-mimamsa's reference
+
+The reference is **accuracy**, by two gates ([ADR 008](../../docs/adr/008-two-gates-truth-and-bits.md)). Rust 1.0.1 says what to port and is
+read as text; nothing here compiles or runs it. Python 3's standard library and MPFR through ctypes. The core is brahmanda's, and falak's
+before it, re-pointed.
+
+```sh
+python3 -I -B scripts/oracle/mpfr_ref.py                   # the MPFR binding's self-checks
+python3 -I -B scripts/oracle/golden.py                     # the row format's and the number texts' self-checks
+python3 -I -B scripts/oracle/spec_facts.py --check .       # the record equals rust-old/, and rust-old/ is unedited
+python3 -I -B scripts/oracle/gen.py --write .              # write tests/golden/ and the generated files
+python3 -I -B scripts/oracle/gen.py --check .              # every generated file is current
+python3 -I -B scripts/oracle/gen.py --digests .            # the corpus matches digests.txt
+python3 -I -B scripts/oracle/mpfr_ref.py --check .         # every single-primitive class-C row against MPFR
+python3 -I -B scripts/oracle/cr_verify.py --quick          # P2: the math functions on three targets (the full run: no --quick)
+python3 -I -B scripts/vendor_crmath.py --check ../falak    # src/crmath_ext.cyr is what falak 2.1.1 gives
+python3 -I -B scripts/literals.py --check .                # every float literal in src/ has the spec's value
+bash scripts/probes/run.sh                                 # the gated probes: P1, P2's hisab half, P7
+```
+
+| File | What it holds |
+|---|---|
+| `mpfr_ref.py` | the seven transcendentals 1.0.1 calls, `pow`, `powi` and decimal texts, each rounded once |
+| `golden.py` | the golden row format (its docstring is the specification), and Rust's `{}`, `{:.N}`, `{:.Ne}`, `{:e}` and serde_json's text by exact arithmetic |
+| `rustsrc.py` | the readers of `rust-old/`: a tokenizer and an item parser that raise on any form they do not know |
+| `spec_facts.py`, `spec_facts.txt` | the readers' recorded answers (D19). Every tool reads the record, so deleting `rust-old/` breaks nothing |
+| `gen.py`, `digests.txt` | the golden corpus and the generated Cyrius files; the corpus is never committed, its digests are |
+| `model/hisab.py` | hisab's complex arithmetic and RK4, bit for bit, from their documented rules; the unbounded forms are exact rationals |
+| `cr_verify.py` | probe P2's first half: ganita's functions over this library's arguments, and `sinh` over its whole domain, against MPFR |
+| `targets.py` | builds a program and runs it on ELF, aarch64 and PE, side by side |
+
+To come in M0 part 3: `truth/` (the truth gate's exact models), the rest of `model/`, and `gates.sh`.
+
+**To change a generated file**, change the generator: `--write`, read the diff, then `--record` and commit `digests.txt`.
+**To read something new from the spec**, add a `@fact` reader to `rustsrc.py`, then `spec_facts.py --freeze .`.
+**To take a new hisab tag**, change it in `cyrius.cyml`, run `scripts/probes/p2_hisab.py`, and compare the golden corpus.
+**To take a new cyrius pin**, which brings its own ganita, run `cr_verify.py` in full.
+
+## The golden corpus
+
+A row's class says how its value was made: **A** exactly, by integer or rational arithmetic; **C** by one correctly rounded operation of
+MPFR's. The formulas' classes join with their models.
+
+| Module | Rows | Class | What it is |
+|---|---:|---|---|
+| `math` | 2,074 | C | each primitive 1.0.1 calls, on specials, the ends of the kernels' branches and this library's ranges. M1's `mathx` replays it |
+| `text` | 11,737 | A | the eleven forms in which 1.0.1, its examples and serde_json print an f64. P7 prints the same values on every target |

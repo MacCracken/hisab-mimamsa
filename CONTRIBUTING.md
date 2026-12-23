@@ -64,6 +64,7 @@ cyrius test --bounds
 cyrius bench
 cyrius deps --locked
 cyrius audit                            # never pipe it: you would read the last command's exit status
+bash scripts/probes/run.sh              # the gated probes; scripts/oracle/README.md has the oracle's own checks
 ```
 
 The suites run on three targets, one at a time: x86_64 ELF, x86_64 PE (`cyrius test --win`, under wine) and aarch64
