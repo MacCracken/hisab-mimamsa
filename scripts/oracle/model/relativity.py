@@ -11,6 +11,7 @@ from .num import (MimamsaError, PI, abs_, computation, div, divergence, e3, ensu
 import golden as GD
 
 MAX_COMPONENT = 6.7e153
+INTERVAL_LARGE, INTERVAL_SMALL, INTERVAL_SCALE = 1e150, 1e-140, 2.0 ** 600         # interval_type's own (row A10)
 
 
 # ── lorentz.rs ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -110,10 +111,10 @@ def invariant_interval(p):
 def interval_type(p):
     """The class does not depend on the vector's units, so one whose squares leave binary64's range is scaled first (row A10)."""
     big = max(abs_(c) for c in p)
-    if big > 1e150:
-        p = FourVector(*(c * 2.0 ** -600 for c in p))
-    elif big < 1e-140:
-        p = FourVector(*(c * 2.0 ** 600 for c in p))
+    if big > INTERVAL_LARGE:
+        p = FourVector(*(c / INTERVAL_SCALE for c in p))
+    elif big < INTERVAL_SMALL:
+        p = FourVector(*(c * INTERVAL_SCALE for c in p))
     s2 = invariant_interval(p)
     tol = 1e-12 * (p.ct * p.ct + p.x * p.x + p.y * p.y + p.z * p.z)
     return "Timelike" if s2 < -tol else "Spacelike" if s2 > tol else "Lightlike"
@@ -156,7 +157,7 @@ def photon_sphere_radius(mass_kg):
 
 
 def schwarzschild_orbital_velocity(mass_kg, r):
-    """Held below c, which 1.0.1's documentation promises and its rounding passes beside the photon sphere ."""
+    """Below c, as 1.0.1's documentation promises: the truth gate holds every row to it."""
     require_all_finite((mass_kg, r), "schwarzschild_orbital_velocity")
     rs = schwarzschild_radius(mass_kg)
     r_ph = 1.5 * rs

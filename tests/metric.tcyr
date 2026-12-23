@@ -1,0 +1,105 @@
+# metric.tcyr — 1.0.1's nine tests of relativity/metric.rs, each held at least as tightly, and the edges of the regions
+# that the functions refuse. Every value is the golden module `metric`'s.
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/metric.cyr"
+include "tests/check.cyr"
+
+const M_SUN = 1989000000000000000000000000000.0;       # 1.0.1's 1.989e30 kg
+const M_EARTH = 5972000000000000000000000.0;
+
+# rust src/relativity/metric.rs: test_schwarzschild_radius_sun, test_schwarzschild_radius_earth, test_isco_schwarzschild
+# rust src/relativity/metric.rs: test_photon_sphere, test_negative_mass_rejected
+fn radii() {
+    test_group("the radii");
+    var x: f64 = 0.0;
+    var rs: f64 = got(mimamsa_schwarzschild_radius(&x, M_SUN, 0), &x);
+    assert(f64_abs(rs - 2954.1265) < 0.0001, "the sun's, 2.95 km");
+    var earth: f64 = got(mimamsa_schwarzschild_radius(&x, M_EARTH, 0), &x);
+    assert(off(earth, 0.0088698058) < 0.00000001, "the earth's, 9 mm");
+    assert(got(mimamsa_schwarzschild_isco(&x, M_SUN, 0), &x) == 3.0 * rs, "the innermost stable orbit, 3 r_s");
+    assert(got(mimamsa_photon_sphere_radius(&x, M_SUN, 0), &x) == 1.5 * rs, "the photon sphere, 1.5 r_s");
+    assert(got(mimamsa_schwarzschild_radius(&x, 0.0, 0), &x) == 0.0, "no mass has none");
+    x = 7.0;
+    assert_eq(mimamsa_schwarzschild_radius(&x, -1.0, 0), MIMAMSA_ERR_COMPUTATION, "a negative mass is refused");
+    assert_eq(mimamsa_gravitational_time_dilation(&x, -M_SUN, 1000000000.0, 0), MIMAMSA_ERR_COMPUTATION, "... too");
+    assert(x == 7.0, "... with nothing written");
+    return 0;
+}
+
+# rust src/relativity/metric.rs: test_time_dilation_earth_surface, test_singularity_inside_horizon
+fn clocks() {
+    test_group("a clock's rate");
+    var x: f64 = 0.0;
+    var rate: f64 = got(mimamsa_gravitational_time_dilation(&x, M_EARTH, 6371000.0, 0), &x);
+    var slow: f64 = 1.0 - rate;
+    assert(off(slow, 0.00000000069611) < 0.0001, "7 parts in 10¹⁰ slow at the earth's surface");
+    var shift: f64 = got(mimamsa_gravitational_redshift(&x, M_EARTH, 6371000.0, 0), &x);
+    assert(off(shift - 1.0, slow) < 0.000001, "... and light from there as much redder");
+    var rs: f64 = got(mimamsa_schwarzschild_radius(&x, M_SUN, 0), &x);
+    x = 7.0;
+    assert_eq(mimamsa_gravitational_time_dilation(&x, M_SUN, 1000.0, 0), MIMAMSA_ERR_SINGULARITY, "1 km is inside");
+    assert_eq(mimamsa_gravitational_time_dilation(&x, M_SUN, rs, 0), MIMAMSA_ERR_SINGULARITY, "... and r_s itself");
+    assert_eq(mimamsa_gravitational_redshift(&x, M_SUN, rs, 0), MIMAMSA_ERR_SINGULARITY, "... for light too");
+    assert(x == 7.0, "... with nothing written");
+    var far: f64 = got(mimamsa_gravitational_time_dilation(&x, M_SUN, 4.0 / 3.0 * rs, 0), &x);
+    assert(f64_abs(far - 0.5) < 0.000000000000001, "half as fast at 4/3 r_s");
+    assert(got(mimamsa_gravitational_time_dilation(&x, 0.0, 1.0, 0), &x) == 1.0, "no mass slows none");
+    return 0;
+}
+
+# rust src/relativity/metric.rs: test_orbital_velocity_subluminal_outside_photon_sphere
+# rust src/relativity/metric.rs: test_orbital_velocity_newtonian_limit
+fn orbits() {
+    test_group("a circular orbit's speed");
+    var x: f64 = 0.0;
+    var c: f64 = MIMAMSA_C;
+    var rs: f64 = got(mimamsa_schwarzschild_radius(&x, M_SUN, 0), &x);
+    var v: f64 = got(mimamsa_schwarzschild_orbital_velocity(&x, M_SUN, 3.0 * rs, 0), &x);
+    assert(off(v, 0.5 * c) < 0.000000000000001, "c/2 on the innermost stable orbit");
+    v = got(mimamsa_schwarzschild_orbital_velocity(&x, M_SUN, 1.5001 * rs, 0), &x);
+    assert(v < c && v > 0.9997 * c, "near c just outside the photon sphere");
+    x = 7.0;
+    assert_eq(mimamsa_schwarzschild_orbital_velocity(&x, M_SUN, 1.2 * rs, 0), MIMAMSA_ERR_SINGULARITY, "none inside");
+    assert_eq(mimamsa_schwarzschild_orbital_velocity(&x, M_SUN, 1.5 * rs, 0), MIMAMSA_ERR_SINGULARITY, "... or on it");
+    assert_eq(mimamsa_schwarzschild_orbital_velocity(&x, M_SUN, rs, 0), MIMAMSA_ERR_SINGULARITY, "... or at r_s");
+    assert(x == 7.0, "... with nothing written");
+    var au: f64 = 149600000000.0;
+    var newton: f64 = f64_sqrt(MIMAMSA_G * M_SUN / au);
+    v = got(mimamsa_schwarzschild_orbital_velocity(&x, M_SUN, au, 0), &x);
+    assert(off(v, newton) < 0.00000001 && v > newton, "√(GM/r) and a hundred millionth at 1 au");
+    return 0;
+}
+
+# What JSON makes of a number that is no variant.
+fn json() {
+    test_group("JSON");
+    var out: MimamsaBuf;
+    mimamsa_buf_init(&out, 0);
+    assert_eq(mimamsa_metric_signature_to_json(2, &out), MIMAMSA_ERR_COMPUTATION, "2 is no MetricSignature");
+    assert_eq(mimamsa_spacetime_metric_to_json(5, &out), MIMAMSA_ERR_COMPUTATION, "5 is no SpacetimeMetric");
+    assert_eq(out.len, 0, "... and nothing is written");
+    mimamsa_buf_drop(&out);
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    radii();
+    clocks();
+    orbits();
+    json();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

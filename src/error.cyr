@@ -289,6 +289,13 @@ fn mimamsa_require_finite(value: f64, context: cstring, err: *MimamsaError): i64
     return _mimamsa_fail_value(err, MIMAMSA_ERR_NON_FINITE, value, context);
 }
 
+# The same for `a` and then `b`.
+fn _mimamsa_require_both_finite(a: f64, b: f64, context: cstring, err: *MimamsaError): i64 {
+    var e = mimamsa_require_finite(a, context, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_require_finite(b, context, err);
+}
+
 # The same for the `n` f64s at `values`, for the first of them that is not finite. A negative `n` is
 # MIMAMSA_ERR_COMPUTATION, where Rust's slice cannot have one.
 fn mimamsa_require_all_finite(values, n, context: cstring, err: *MimamsaError): i64 {

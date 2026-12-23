@@ -16,7 +16,8 @@ One bundle, `dist/hisab-mimamsa.cyr`. The order is the dependency order in `cyri
 | `numtext` | M1, landed | Rust's text of an f64: `{}`, `{:.3e}` and `{:e}` |
 | `owned` | M1, landed | owned arrays and byte strings, and scratch memory given back at once |
 | `error`, `logging`, `json` | M1, landed | `MIMAMSA_ERR_*` and `MimamsaError`; the JSON parts ([ADR 010](../adr/010-json-byte-compatible-with-1x.md)); spans and events under `-D MIMAMSA_LOGGING` |
-| `lorentz`, `metric`, `black_hole`, `geodesic`, `lensing` | M2 | one per Rust module |
+| `lorentz`, `metric` | M2, landed | special relativity and four-vectors; Schwarzschild's radii, clocks and orbits |
+| `black_hole`, `geodesic`, `lensing` | M2 | one per Rust module |
 | `friedmann`, `expansion` | M3 | the parameters, H(z) and Simpson's rule in ln(1+z); distances and times |
 | `field`, `propagator`, `coupling`, `vacuum`, `feynman` | M4 | the momenta; then one per Rust module, on hisab's complex arithmetic and RK4 ([ADR 011](../adr/011-hisab-and-the-complex-record.md)) |
 | `holographic`, `fixed_point` | M5 | one per Rust module |

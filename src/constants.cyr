@@ -96,6 +96,19 @@ const MIMAMSA_DEFAULT_EPSILON = 0.0000000001;
 # whose decimal is 156 characters long, so its bits stand here.
 var _MIMAMSA_MAX_COMPONENT: f64 = 0x5FDFFB3ABD82527B;
 
+# The size of a four-vector's largest component above which mimamsa_four_vector_interval_type divides it by the scale:
+# its squares would overflow (ADR 007 row A10). The port's own. It is 1e+150, whose decimal is 153 characters long, so
+# its bits stand here.
+var _MIMAMSA_INTERVAL_LARGE: f64 = 0x5F138D352E5096AF;
+
+# The size below which it multiplies by the scale: the squares would lose digits, or be 0. The port's own. It is
+# 1e-140, whose decimal is 142 characters long, so its bits stand here.
+var _MIMAMSA_INTERVAL_SMALL: f64 = 0x22DE7C5F127BD87E;
+
+# The scale, 2^600: exact on any component but one too small to count. The port's own. It is 4.149515568880993e+180,
+# whose decimal is 183 characters long, so its bits stand here.
+var _MIMAMSA_INTERVAL_SCALE: f64 = 0x6570000000000000;
+
 # ── unified/scale_bridge.rs ──────────────────────────────────────────────────────────────────────────────────────────
 
 # How far from an exact angle an aspect still counts (degrees).

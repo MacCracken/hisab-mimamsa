@@ -1,0 +1,102 @@
+# adversarial.tcyr — 1.0.1's tests/adversarial.rs, ported: every function on every combination of ten hostile inputs
+# (tests/check.cyr). A success is finite numbers, and a refusal has one of 1.0.1's codes and has written nothing. On the
+# bundle, as a consumer takes it. What each call gives is in the golden modules, on the same inputs.
+
+include "dist/hisab-mimamsa.cyr"
+include "tests/check.cyr"
+
+# Judges `f(out, x, err)` on each input.
+fn each_one(f, what: cstring): i64 {
+    var i = 0;
+    while (i < HOSTILE) {
+        var x: f64 = hostile(i);
+        sound(fncall3(f, fresh(), load64(&x), 0), 1);
+        i = i + 1;
+    }
+    return verdict(HOSTILE, what);
+}
+
+# Judges `f(out, x, y, err)` on each pair.
+fn each_pair(f, what: cstring): i64 {
+    var i = 0;
+    while (i < HOSTILE * HOSTILE) {
+        var x: f64 = hostile(i / HOSTILE);
+        var y: f64 = hostile(i % HOSTILE);
+        sound(fncall4(f, fresh(), load64(&x), load64(&y), 0), 1);
+        i = i + 1;
+    }
+    return verdict(HOSTILE * HOSTILE, what);
+}
+
+# rust tests/adversarial.rs: fuzz_lorentz_factor, fuzz_time_dilation, fuzz_length_contraction, fuzz_kinetic_energy
+# rust tests/adversarial.rs: fuzz_total_energy, fuzz_relativistic_momentum, fuzz_velocity_addition, fuzz_doppler_factor
+# rust tests/adversarial.rs: fuzz_beta, fuzz_rest_energy
+fn lorentz() {
+    test_group("special relativity");
+    each_one(&mimamsa_lorentz_factor, "mimamsa_lorentz_factor");
+    each_pair(&mimamsa_time_dilation, "mimamsa_time_dilation");
+    each_pair(&mimamsa_length_contraction, "mimamsa_length_contraction");
+    each_pair(&mimamsa_kinetic_energy, "mimamsa_kinetic_energy");
+    each_pair(&mimamsa_total_energy, "mimamsa_total_energy");
+    each_pair(&mimamsa_relativistic_momentum, "mimamsa_relativistic_momentum");
+    each_pair(&mimamsa_velocity_addition, "mimamsa_velocity_addition");
+    each_one(&mimamsa_doppler_factor, "mimamsa_doppler_factor");
+    each_one(&mimamsa_beta, "mimamsa_beta");
+    each_one(&mimamsa_rest_energy, "mimamsa_rest_energy");
+    return 0;
+}
+
+# rust tests/adversarial.rs: fuzz_four_vector_boost
+fn four_vectors() {
+    test_group("four-vectors");
+    var p: MimamsaFourVector;
+    assert_eq(mimamsa_four_vector_new(&p, 1.0, 1.0, 0.0, 0.0, 0), MIMAMSA_ERR_NONE, "(1, 1, 0, 0)");
+    var endless = 0;
+    var i = 0;
+    while (i < HOSTILE) {
+        var e = mimamsa_four_vector_boost_x(fresh(), &p, hostile(i), 0);
+        if (sound(e, 4) == 1 && e == MIMAMSA_ERR_NONE) {
+            if (_mimamsa_is_finite(mimamsa_four_vector_invariant_interval(&_cells)) == 0) { endless = endless + 1; }
+        }
+        i = i + 1;
+    }
+    verdict(HOSTILE, "mimamsa_four_vector_boost_x");
+    i = 0;
+    while (i < HOSTILE) {
+        var x: f64 = hostile(i);
+        var e = mimamsa_four_vector_new(fresh(), x, x, x, x, 0);
+        if (sound(e, 4) == 1 && e == MIMAMSA_ERR_NONE) {
+            if (_mimamsa_is_finite(mimamsa_four_vector_invariant_interval(&_cells)) == 0) { endless = endless + 1; }
+        }
+        i = i + 1;
+    }
+    verdict(HOSTILE, "mimamsa_four_vector_new");
+    assert_eq(endless, 0, "each has a finite interval");
+    return 0;
+}
+
+# rust tests/adversarial.rs: fuzz_schwarzschild_radius, fuzz_gravitational_time_dilation, fuzz_gravitational_redshift
+# rust tests/adversarial.rs: fuzz_schwarzschild_orbital_velocity
+fn metric() {
+    test_group("Schwarzschild's metric");
+    each_one(&mimamsa_schwarzschild_radius, "mimamsa_schwarzschild_radius");
+    each_one(&mimamsa_schwarzschild_isco, "mimamsa_schwarzschild_isco");
+    each_one(&mimamsa_photon_sphere_radius, "mimamsa_photon_sphere_radius");
+    each_pair(&mimamsa_gravitational_time_dilation, "mimamsa_gravitational_time_dilation");
+    each_pair(&mimamsa_gravitational_redshift, "mimamsa_gravitational_redshift");
+    each_pair(&mimamsa_schwarzschild_orbital_velocity, "mimamsa_schwarzschild_orbital_velocity");
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    lorentz();
+    four_vectors();
+    metric();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

@@ -1,0 +1,209 @@
+# relativity.fcyr — the functions of lorentz.cyr and metric.cyr on random numbers, under `cyrius fuzz --poison=ab
+# --bounds`: any bits at all, sizes over the whole range, and speeds and radii beside the edges.
+#
+# A success is finite, and a refusal has one of 1.0.1's codes, a text, and has written nothing. The answer is the same
+# without a record for the error. Where the exact function is odd, even or bounded, so is what it gives. Values are the
+# golden modules'.
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/lorentz.cyr"
+include "src/metric.cyr"
+
+const ROUNDS = 40000;
+const FUNCTIONS = 16;
+const CELLS = 4;
+
+var state = 0x2545F4914F6CDD1D;
+var bad = 0;
+var values = 0;
+var refusals = 0;
+
+# The next 64 pseudo-random bits (xorshift64*).
+fn random(): i64 {
+    state = state ^ (state >> 12);
+    state = state ^ (state << 25);
+    state = state ^ (state >> 27);
+    return state * 0x2545F4914F6CDD1D;
+}
+
+# A pseudo-random integer in 0 to n - 1.
+fn below(n): i64 { return (random() >> 1) % n; }
+
+# Counts a broken promise, and says which the first few times.
+fn expect(held, what: cstring): i64 {
+    if (held == 1) { return 0; }
+    bad = bad + 1;
+    if (bad <= 10) { println(what); }
+    return 0;
+}
+
+# A number from 1 to 2 times 2^k, with either sign.
+fn sized(k): f64 {
+    var bits = (random() & 0x800FFFFFFFFFFFFF) | ((k + 1023) << 52);
+    return load64(&bits);
+}
+
+# `x` moved up to eight ulps.
+fn beside(x: f64): f64 {
+    var bits = load64(&x) + below(17) - 8;
+    return load64(&bits);
+}
+
+# An argument: any bits, any size, an ordinary size, or a speed near c.
+fn argument(): f64 {
+    var bits = random();
+    match below(8) {
+        0 => { return load64(&bits); }
+        1 => { return sized(below(2046) - 1022); }
+        2 => { return beside(MIMAMSA_C); }
+        3 => { return -beside(MIMAMSA_C); }
+        4 => { return sized(below(28)); }
+        5 => { return 0.0; }
+        _ => { return sized(below(120) - 60); }
+    }
+    return 0.0;
+}
+
+# Function `which` on (a, b, c, d, v), writing to `out`: its code, and how many cells it fills.
+fn call(which, out, a: f64, b: f64, c: f64, d: f64, v: f64, err: *MimamsaError): (i64, i64) {
+    match which {
+        0 => { return (mimamsa_lorentz_factor(out, a, err), 1); }
+        1 => { return (mimamsa_beta(out, a, err), 1); }
+        2 => { return (mimamsa_time_dilation(out, a, b, err), 1); }
+        3 => { return (mimamsa_length_contraction(out, a, b, err), 1); }
+        4 => { return (mimamsa_kinetic_energy(out, a, b, err), 1); }
+        5 => { return (mimamsa_total_energy(out, a, b, err), 1); }
+        6 => { return (mimamsa_rest_energy(out, a, err), 1); }
+        7 => { return (mimamsa_relativistic_momentum(out, a, b, err), 1); }
+        8 => { return (mimamsa_velocity_addition(out, a, b, err), 1); }
+        9 => { return (mimamsa_doppler_factor(out, a, err), 1); }
+        10 => {
+            var p: MimamsaFourVector;
+            var e = mimamsa_four_vector_new(&p, a, b, c, d, err);
+            if (e != MIMAMSA_ERR_NONE) { return (e, 4); }
+            return (mimamsa_four_vector_boost_x(out, &p, v, err), 4);
+        }
+        11 => { return (mimamsa_schwarzschild_radius(out, a, err), 1); }
+        12 => { return (mimamsa_gravitational_time_dilation(out, a, b, err), 1); }
+        13 => { return (mimamsa_gravitational_redshift(out, a, b, err), 1); }
+        14 => { return (mimamsa_schwarzschild_isco(out, a, err), 1); }
+        _ => { return (mimamsa_schwarzschild_orbital_velocity(out, a, b, err), 1); }
+    }
+    return (MIMAMSA_ERR_NONE, 0);
+}
+
+# What a value has to be, whatever the arguments: the bounds that the exact functions have.
+fn bounded(which, x: f64): i64 {
+    match which {
+        0 => { return x >= 1.0; }
+        8 => { return f64_abs(x) <= MIMAMSA_C; }
+        9 => { return x > 0.0; }
+        11 => { return x >= 0.0; }
+        12 => { return x > 0.0 && x <= 1.0; }
+        13 => { return x >= 1.0; }
+        14 => { return x >= 0.0; }
+        15 => { return x >= 0.0 && x < MIMAMSA_C; }
+        _ => { return 1; }
+    }
+    return 1;
+}
+
+# One round: a function on random arguments, with a record for its error and without.
+fn round(which, err: *MimamsaError): i64 {
+    var a: f64 = argument();
+    var b: f64 = argument();
+    if (which >= 11) {
+        if (below(16) != 0) { a = f64_abs(a); }
+        if (below(2) == 0) {                          # a radius on or beside one of the edges
+            var rs: f64 = 2.0 * MIMAMSA_G * a / MIMAMSA_C2;
+            b = beside(rs * (1.0 + 0.5 * f64_from(below(4))));
+        }
+    }
+    var c: f64 = argument();
+    var d: f64 = argument();
+    var v: f64 = argument();
+    var own: f64[CELLS];
+    var again: f64[CELLS];
+    for (var i = 0; i < CELLS; i = i + 1) {
+        own[i] = 7.0;
+        again[i] = 7.0;
+    }
+    mimamsa_error_drop(err);
+    mimamsa_error_init(err, 0);
+    var e, n = call(which, &own, a, b, c, d, v, err);
+    var silent, m = call(which, &again, a, b, c, d, v, 0);
+    expect(silent == e && memeq(&own, &again, 8 * CELLS) == 1, "the same without a record for the error");
+    expect(err.code == e, "the record has the code");
+    if (e == MIMAMSA_ERR_NONE) {
+        values = values + 1;
+        for (var i = 0; i < n; i = i + 1) { expect(_mimamsa_is_finite(own[i]), "a success is finite"); }
+        expect(bounded(which, own[0]), "a value stays in its range");
+        return n;
+    }
+    refusals = refusals + 1;
+    expect(e == MIMAMSA_ERR_SINGULARITY || e == MIMAMSA_ERR_SUPERLUMINAL || e >= MIMAMSA_ERR_COMPUTATION, "a code");
+    expect(e <= MIMAMSA_ERR_NON_FINITE, "... of 1.0.1's");
+    for (var i = 0; i < CELLS; i = i + 1) { expect(own[i] == 7.0, "a refusal writes nothing"); }
+    var text: MimamsaBuf;
+    mimamsa_buf_init(&text, 0);
+    expect(mimamsa_error_display(err, &text) == MIMAMSA_ERR_NONE && text.len > 0, "a refusal says why");
+    mimamsa_buf_drop(&text);
+    return 0;
+}
+
+# A vector's class: the same with every sign turned and with its space axes in another order, and one of the three even
+# for components that no four-vector should have.
+fn round_class(): i64 {
+    var p: MimamsaFourVector;
+    var q: MimamsaFourVector;
+    var ct: f64 = argument();
+    var x: f64 = argument();
+    if (below(2) == 0) { x = beside(ct); }
+    var y: f64 = argument();
+    var z: f64 = 0.0;
+    if (below(2) == 0) { y = 0.0; }
+    mimamsa_four_vector_new_unchecked(&p, ct, x, y, z);
+    mimamsa_four_vector_new_unchecked(&q, -ct, z, -x, -y);
+    var class = mimamsa_four_vector_interval_type(&p);
+    expect(class >= MIMAMSA_INTERVAL_TYPE_TIMELIKE && class <= MIMAMSA_INTERVAL_TYPE_SPACELIKE, "a class");
+    if (y == 0.0) { expect(mimamsa_four_vector_interval_type(&q) == class, "the same class turned round"); }
+    return 0;
+}
+
+# Runs the rounds; a promise that was broken fails the harness.
+fn main(): i64 {
+    alloc_init();
+    fl_poison_enable();
+    var live = fl_live_count();
+    var err: MimamsaError;
+    mimamsa_error_init(&err, 0);
+    for (var k = 0; k < ROUNDS; k = k + 1) {
+        round(k % FUNCTIONS, &err);
+        round_class();
+    }
+    mimamsa_error_drop(&err);
+    expect(values > ROUNDS / 4 && refusals > ROUNDS / 10, "values and refusals both");
+    expect(fl_live_count() == live, "no block is left behind");
+    expect(fl_poison_violations() == 0, "nothing was written outside a block or after its free");
+    print("fuzz: ", 6);
+    print_num(ROUNDS);
+    print(" calls, ", 8);
+    print_num(values);
+    print(" values, ", 9);
+    print_num(refusals);
+    print(" refusals, ", 11);
+    print_num(bad);
+    println(" broken promises");
+    if (bad > 0) { return 1; }
+    return 0;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

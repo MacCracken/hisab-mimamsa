@@ -1,7 +1,7 @@
 # Getting started with hisab-mimamsa
 
-Hisab-Mimamsa is mid-port from Rust to Cyrius. The bundle, `dist/hisab-mimamsa.cyr`, holds the constants, the errors and the log
-level, and no physics yet: this guide covers building the tree and adding a module to it.
+Hisab-Mimamsa is mid-port from Rust to Cyrius. The bundle, `dist/hisab-mimamsa.cyr`, holds the constants, the errors, special
+relativity and Schwarzschild's metric so far. This guide covers building the tree and adding a module to it.
 
 ## Build
 
@@ -28,5 +28,6 @@ bash scripts/gates.sh                            # every check, on three targets
 2. Run the truth gate on the model. A conflict changes the model's formula and gets a row in
    [ADR 007](../adr/007-port-divergences.md).
 3. Write `src/<module>.cyr` from the model and append it to `[lib]`.
-4. Port its Rust tests and benches, and add its golden rows, JSON round trips and range edges.
+4. Port its Rust tests and benches. Add its functions to the table in `scripts/oracle/emit/physics.py`, with the edges of their
+   branches, which gives the golden rows; and put its types' own codecs into `tests/json_types.cyr`.
 5. Run the cleanliness check in [CONTRIBUTING.md](../../CONTRIBUTING.md), then update `state.md` and the CHANGELOG.

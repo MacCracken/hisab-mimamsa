@@ -44,6 +44,8 @@ modules = [
     "src/error.cyr",
     "src/logging.cyr",
     "src/json.cyr",
+    "src/lorentz.cyr",
+    "src/metric.cyr",
 ]
 
 # [features]: none. The Rust crate's `cosmology`, `qft`, `unified`, `std` and `full` gate no dependency, so one bundle holds

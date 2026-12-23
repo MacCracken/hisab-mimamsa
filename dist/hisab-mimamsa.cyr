@@ -108,6 +108,19 @@ const MIMAMSA_DEFAULT_EPSILON = 0.0000000001;
 # whose decimal is 156 characters long, so its bits stand here.
 var _MIMAMSA_MAX_COMPONENT: f64 = 0x5FDFFB3ABD82527B;
 
+# The size of a four-vector's largest component above which mimamsa_four_vector_interval_type divides it by the scale:
+# its squares would overflow (ADR 007 row A10). The port's own. It is 1e+150, whose decimal is 153 characters long, so
+# its bits stand here.
+var _MIMAMSA_INTERVAL_LARGE: f64 = 0x5F138D352E5096AF;
+
+# The size below which it multiplies by the scale: the squares would lose digits, or be 0. The port's own. It is
+# 1e-140, whose decimal is 142 characters long, so its bits stand here.
+var _MIMAMSA_INTERVAL_SMALL: f64 = 0x22DE7C5F127BD87E;
+
+# The scale, 2^600: exact on any component but one too small to count. The port's own. It is 4.149515568880993e+180,
+# whose decimal is 183 characters long, so its bits stand here.
+var _MIMAMSA_INTERVAL_SCALE: f64 = 0x6570000000000000;
+
 # ── unified/scale_bridge.rs ──────────────────────────────────────────────────────────────────────────────────────────
 
 # How far from an exact angle an aspect still counts (degrees).
@@ -958,6 +971,13 @@ fn mimamsa_require_finite(value: f64, context: cstring, err: *MimamsaError): i64
     return _mimamsa_fail_value(err, MIMAMSA_ERR_NON_FINITE, value, context);
 }
 
+# The same for `a` and then `b`.
+fn _mimamsa_require_both_finite(a: f64, b: f64, context: cstring, err: *MimamsaError): i64 {
+    var e = mimamsa_require_finite(a, context, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_require_finite(b, context, err);
+}
+
 # The same for the `n` f64s at `values`, for the first of them that is not finite. A negative `n` is
 # MIMAMSA_ERR_COMPUTATION, where Rust's slice cannot have one.
 fn mimamsa_require_all_finite(values, n, context: cstring, err: *MimamsaError): i64 {
@@ -1563,4 +1583,500 @@ fn _mimamsa_json_read_record(rec, shape, p, n, err: *MimamsaError): i64 {
     var e = _mimamsa_json_close(&r);
     if (e == MIMAMSA_ERR_NONE) { memcpy(rec, &read, 8 * cells); }
     return e;
+}
+
+# --- lorentz.cyr ---
+
+# lorentz.cyr — special relativity: the Lorentz factor and what follows from it, and four-vectors
+# (relativity/lorentz.rs).
+# spec: relativity/lorentz.rs
+#
+# SI units: speeds in m/s, masses in kg, energies in J. A four-vector's components are in one unit of the caller's, and
+# its signature is (−+++). A speed of c or more is refused as MIMAMSA_ERR_SUPERLUMINAL, but for mimamsa_beta, which only
+# divides, and mimamsa_velocity_addition, which takes c itself.
+
+# γ = 1/√(1 − v²/c²) at `out`. (1 − β)(1 + β) keeps its digits as β goes to 1, where 1 − β² cancels.
+fn mimamsa_lorentz_factor(out, v: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lorentz::lorentz_factor");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_finite(v, "lorentz_factor", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var beta: f64 = f64_abs(v / MIMAMSA_C);
+    if (beta >= 1.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::relativity::lorentz", "superluminal velocity rejected",
+          "v={:?} beta={:?}", v, beta);
+        #endif
+        return _mimamsa_fail_value(err, MIMAMSA_ERR_SUPERLUMINAL, v);
+    }
+    var root: f64 = f64_sqrt((1.0 - beta) * (1.0 + beta));
+    return mimamsa_ensure_finite(out, 1.0 / root, "lorentz_factor", err);
+}
+
+# β = v/c at `out`, of any finite v.
+fn mimamsa_beta(out, v: f64, err: *MimamsaError): i64 {
+    var e = mimamsa_require_finite(v, "beta", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_ensure_finite(out, v / MIMAMSA_C, "beta", err);
+}
+
+# The time γΔt at `out` that passes for the one who sees a clock of proper time `proper_time` move at v.
+fn mimamsa_time_dilation(out, proper_time: f64, v: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lorentz::time_dilation");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var gamma: f64 = 0.0;     # lit: the out-pointer's start
+    var e = _mimamsa_require_both_finite(proper_time, v, "time_dilation", err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_lorentz_factor(&gamma, v, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_ensure_finite(out, proper_time * gamma, "time_dilation", err);
+}
+
+# The length L/γ at `out` of a body of proper length `proper_length` that moves along it at v.
+fn mimamsa_length_contraction(out, proper_length: f64, v: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lorentz::length_contraction");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var gamma: f64 = 0.0;     # lit: the out-pointer's start
+    var e = _mimamsa_require_both_finite(proper_length, v, "length_contraction", err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_lorentz_factor(&gamma, v, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_ensure_finite(out, proper_length / gamma, "length_contraction", err);
+}
+
+# The kinetic energy (γ − 1)mc² at `out`, as m(γv)²/(γ + 1): the same, without the cancellation at low speeds, where it
+# goes to ½mv², and in an order that does not overflow or underflow on the way (ADR 007 row A7).
+fn mimamsa_kinetic_energy(out, mass_kg: f64, v: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lorentz::kinetic_energy");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var gamma: f64 = 0.0;     # lit: the out-pointer's start
+    var e = _mimamsa_require_both_finite(mass_kg, v, "kinetic_energy", err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_lorentz_factor(&gamma, v, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var w: f64 = gamma * v;
+    return mimamsa_ensure_finite(out, mass_kg * (w / (gamma + 1.0)) * w, "kinetic_energy", err);
+}
+
+# The total energy γmc² at `out`.
+fn mimamsa_total_energy(out, mass_kg: f64, v: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lorentz::total_energy");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var gamma: f64 = 0.0;     # lit: the out-pointer's start
+    var e = _mimamsa_require_both_finite(mass_kg, v, "total_energy", err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_lorentz_factor(&gamma, v, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_ensure_finite(out, gamma * mass_kg * MIMAMSA_C2, "total_energy", err);
+}
+
+# The rest energy mc² at `out`.
+fn mimamsa_rest_energy(out, mass_kg: f64, err: *MimamsaError): i64 {
+    var e = mimamsa_require_finite(mass_kg, "rest_energy", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_ensure_finite(out, mass_kg * MIMAMSA_C2, "rest_energy", err);
+}
+
+# The momentum γmv (kg m/s) at `out`.
+fn mimamsa_relativistic_momentum(out, mass_kg: f64, v: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lorentz::relativistic_momentum");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var gamma: f64 = 0.0;     # lit: the out-pointer's start
+    var e = _mimamsa_require_both_finite(mass_kg, v, "relativistic_momentum", err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_lorentz_factor(&gamma, v, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_ensure_finite(out, gamma * mass_kg * v, "relativistic_momentum", err);
+}
+
+# (u + v)/(1 + uv/c²) at `out`, the speeds u and v along one line added. Both are at most c. c and any other speed give
+# c exactly, no sum passes c (ADR 007 row A8), and c and −c have none.
+fn mimamsa_velocity_addition(out, u: f64, v: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lorentz::velocity_addition");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = _mimamsa_require_both_finite(u, v, "velocity_addition", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (f64_abs(u) > MIMAMSA_C || f64_abs(v) > MIMAMSA_C) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::relativity::lorentz", "superluminal input to velocity addition",
+          "u={:?} v={:?}", u, v);
+        #endif
+        if (f64_abs(u) > MIMAMSA_C) { return _mimamsa_fail_value(err, MIMAMSA_ERR_SUPERLUMINAL, u); }
+        return _mimamsa_fail_value(err, MIMAMSA_ERR_SUPERLUMINAL, v);
+    }
+    var back: f64 = -v;
+    if (u != back) {
+        if (f64_abs(u) == MIMAMSA_C) { return mimamsa_ensure_finite(out, u, "velocity_addition", err); }
+        if (f64_abs(v) == MIMAMSA_C) { return mimamsa_ensure_finite(out, v, "velocity_addition", err); }
+    }
+    var sum: f64 = 0.0;     # lit: the out-pointer's start
+    e = mimamsa_ensure_finite(&sum, (u + v) / (1.0 + u * v / MIMAMSA_C2), "velocity_addition", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var least: f64 = -MIMAMSA_C;
+    return mimamsa_ensure_finite(out, _mimamsa_clamp(sum, least, MIMAMSA_C), "velocity_addition", err);
+}
+
+# The Doppler factor √((1 − β)/(1 + β)) at `out`, the observed frequency over the source's: below 1 for a source that
+# recedes, v > 0, and above 1 for one that comes nearer.
+fn mimamsa_doppler_factor(out, v: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lorentz::doppler_factor");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_finite(v, "doppler_factor", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var beta: f64 = v / MIMAMSA_C;
+    if (f64_abs(beta) >= 1.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::relativity::lorentz", "superluminal velocity in Doppler calculation",
+          "v={:?} beta={:?}", v, beta);
+        #endif
+        return _mimamsa_fail_value(err, MIMAMSA_ERR_SUPERLUMINAL, v);
+    }
+    return mimamsa_ensure_finite(out, f64_sqrt((1.0 - beta) / (1.0 + beta)), "doppler_factor", err);
+}
+
+# ── four-vectors ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# A four-vector (ct, x, y, z) of Minkowski space.
+struct MimamsaFourVector { ct: f64; x: f64; y: f64; z: f64; }
+
+# Makes `out` the four-vector of these components, each finite and none above √(f64::MAX)/2 in size, so that three
+# squares of them cannot overflow.
+fn mimamsa_four_vector_new(out: *MimamsaFourVector, ct: f64, x: f64, y: f64, z: f64, err: *MimamsaError): i64 {
+    var made: MimamsaFourVector;
+    mimamsa_four_vector_new_unchecked(&made, ct, x, y, z);
+    var e = mimamsa_require_all_finite(&made, 4, "FourVector::new", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (_mimamsa_four_vector_size(&made) > _MIMAMSA_MAX_COMPONENT) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::relativity::lorentz", "FourVector component magnitude too large",
+          "ct={:?} x={:?} y={:?} z={:?}", ct, x, y, z);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "FourVector component magnitude too large");
+    }
+    return mimamsa_four_vector_new_unchecked(out, ct, x, y, z);
+}
+
+# Makes `out` the four-vector of these components, whatever they are. Returns MIMAMSA_ERR_NONE.
+fn mimamsa_four_vector_new_unchecked(out: *MimamsaFourVector, ct: f64, x: f64, y: f64, z: f64): i64 {
+    out.ct = ct;
+    out.x = x;
+    out.y = y;
+    out.z = z;
+    return MIMAMSA_ERR_NONE;
+}
+
+# 1 when the components of `a` and `b` are equal as Rust's `==` compares them: a NaN equals nothing, and 0.0 is −0.0.
+#must_use
+fn mimamsa_four_vector_eq(a: *MimamsaFourVector, b: *MimamsaFourVector): i64 {
+    return a.ct == b.ct && a.x == b.x && a.y == b.y && a.z == b.z;
+}
+
+# The largest component's size.
+#must_use
+fn _mimamsa_four_vector_size(p: *MimamsaFourVector): f64 {
+    var ends: f64 = _mimamsa_max(f64_abs(p.ct), f64_abs(p.x));
+    return _mimamsa_max(ends, _mimamsa_max(f64_abs(p.y), f64_abs(p.z)));
+}
+
+# s² = −(ct)² + x² + y² + z². It is finite for what mimamsa_four_vector_new makes; components that it refuses can give
+# an infinity or a NaN, as in 1.0.1.
+#must_use
+fn mimamsa_four_vector_invariant_interval(p: *MimamsaFourVector): f64 {
+    var back: f64 = -p.ct;
+    return back * p.ct + p.x * p.x + p.y * p.y + p.z * p.z;
+}
+
+# How two events stand to each other: 1.0.1's IntervalType. Append-only, compared as integers.
+enum MimamsaIntervalType {
+    # Inside the light cone: one can cause the other.
+    MIMAMSA_INTERVAL_TYPE_TIMELIKE = 0;
+    # On it.
+    MIMAMSA_INTERVAL_TYPE_LIGHTLIKE = 1;
+    # Outside it.
+    MIMAMSA_INTERVAL_TYPE_SPACELIKE = 2;
+}
+
+# The MIMAMSA_INTERVAL_TYPE_* of `p`: timelike where s² < 0, spacelike where s² > 0, and lightlike where |s²| is at most
+# 10⁻¹² of the sum of the four squares. The class does not depend on the unit of the components, so a vector whose
+# squares would leave the range of an f64 is scaled by 2^±600 first (ADR 007 row A10).
+#must_use
+fn mimamsa_four_vector_interval_type(p: *MimamsaFourVector): i64 {
+    var q: MimamsaFourVector;
+    q.ct = p.ct;
+    q.x = p.x;
+    q.y = p.y;
+    q.z = p.z;
+    var size: f64 = _mimamsa_four_vector_size(p);
+    if (size > _MIMAMSA_INTERVAL_LARGE) {
+        q.ct = q.ct / _MIMAMSA_INTERVAL_SCALE;
+        q.x = q.x / _MIMAMSA_INTERVAL_SCALE;
+        q.y = q.y / _MIMAMSA_INTERVAL_SCALE;
+        q.z = q.z / _MIMAMSA_INTERVAL_SCALE;
+    } elif (size < _MIMAMSA_INTERVAL_SMALL) {
+        q.ct = q.ct * _MIMAMSA_INTERVAL_SCALE;
+        q.x = q.x * _MIMAMSA_INTERVAL_SCALE;
+        q.y = q.y * _MIMAMSA_INTERVAL_SCALE;
+        q.z = q.z * _MIMAMSA_INTERVAL_SCALE;
+    }
+    var s2: f64 = mimamsa_four_vector_invariant_interval(&q);
+    var band: f64 = 0.000000000001 * (q.ct * q.ct + q.x * q.x + q.y * q.y + q.z * q.z);
+    var below: f64 = -band;
+    if (s2 < below) { return MIMAMSA_INTERVAL_TYPE_TIMELIKE; }
+    if (s2 > band) { return MIMAMSA_INTERVAL_TYPE_SPACELIKE; }
+    return MIMAMSA_INTERVAL_TYPE_LIGHTLIKE;
+}
+
+# Makes `out`, which may be `p`, the four-vector `p` as one sees it who moves along x at v. A component that would pass
+# the bound of mimamsa_four_vector_new is refused as it is there.
+fn mimamsa_four_vector_boost_x(out: *MimamsaFourVector, p: *MimamsaFourVector, v: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lorentz::boost_x");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var gamma: f64 = 0.0;     # lit: the out-pointer's start
+    var e = mimamsa_require_finite(v, "boost_x", err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_lorentz_factor(&gamma, v, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var beta: f64 = v / MIMAMSA_C;
+    return mimamsa_four_vector_new(out, gamma * (p.ct - beta * p.x), gamma * (p.x - beta * p.ct), p.y, p.z, err);
+}
+
+# ── JSON ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# FourVector's four fields, in order (src/json.cyr's records of numbers).
+const _MIMAMSA_FOUR_VECTOR_SHAPE = "1ct\01x\01y\01z\0";
+
+# Appends `p` as serde_json writes 1.0.1's FourVector. Returns MIMAMSA_ERR_NONE or MIMAMSA_ERR_OUT_OF_MEMORY, with `out`
+# as it was.
+fn mimamsa_four_vector_to_json(p: *MimamsaFourVector, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_put_record(out, p, _MIMAMSA_FOUR_VECTOR_SHAPE);
+}
+
+# Reads the `n` bytes at `p` as 1.0.1 reads a FourVector, by name or by position. Its components are not checked beyond
+# being finite, as in 1.0.1. Anything else is MIMAMSA_ERR_DESERIALIZE with the reason, and `out` is then as it was.
+fn mimamsa_four_vector_from_json(out: *MimamsaFourVector, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_record(out, _MIMAMSA_FOUR_VECTOR_SHAPE, p, n, err);
+}
+
+# The name serde gives an IntervalType, or "" for a number that is none.
+#must_use
+#pure
+fn _mimamsa_interval_type_name(k): cstring {
+    match k {
+        MIMAMSA_INTERVAL_TYPE_TIMELIKE => { return "Timelike"; }
+        MIMAMSA_INTERVAL_TYPE_LIGHTLIKE => { return "Lightlike"; }
+        MIMAMSA_INTERVAL_TYPE_SPACELIKE => { return "Spacelike"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# Appends the IntervalType `k` as serde_json writes it, its variant's name in quotes. A number that is none is
+# MIMAMSA_ERR_COMPUTATION, with nothing written.
+fn mimamsa_interval_type_to_json(k, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_write_variant(k, &_mimamsa_interval_type_name, 3, out);
+}
+
+# Reads the `n` bytes at `p` as an IntervalType into the word at `out`, as serde_json reads one: `"Timelike"` or
+# `{"Timelike":null}`. Anything else is MIMAMSA_ERR_DESERIALIZE, with the word as it was.
+fn mimamsa_interval_type_from_json(out, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_variant(out, p, n, err, &_mimamsa_interval_type_name, 3);
+}
+
+# --- metric.cyr ---
+
+# metric.cyr — Schwarzschild's metric: its radii, a clock's rate and a circular orbit's speed, and the names of the
+# known metrics (relativity/metric.rs).
+# spec: relativity/metric.rs
+#
+# SI units: masses in kg, radii in m. A negative mass is refused; a mass of 0 is flat spacetime, with r_s = 0.
+
+# r_s = 2GM/c² at `out`.
+fn mimamsa_schwarzschild_radius(out, mass_kg: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::metric::schwarzschild_radius");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = _mimamsa_require_non_negative(mass_kg, "mass_kg", "schwarzschild_radius", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var rs: f64 = 2.0 * MIMAMSA_G * mass_kg / (MIMAMSA_C * MIMAMSA_C);
+    return mimamsa_ensure_finite(out, rs, "schwarzschild_radius", err);
+}
+
+# √(1 − r_s/r) at `out`: how fast a clock at rest at the radius r runs, against one far away. At or inside the event
+# horizon it is MIMAMSA_ERR_SINGULARITY.
+fn mimamsa_gravitational_time_dilation(out, mass_kg: f64, r: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::metric::gravitational_time_dilation");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var rs: f64 = 0.0;     # lit: the out-pointer's start
+    var e = _mimamsa_require_both_finite(mass_kg, r, "gravitational_time_dilation", err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_schwarzschild_radius(&rs, mass_kg, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (r <= rs) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::relativity::metric", "time dilation requested inside event horizon",
+          "r={:?} rs={:?}", r, rs);
+        #endif
+        var text = "r={:.3e}: inside event horizon (r_s={:.3e})";
+        return _mimamsa_fail(err, MIMAMSA_ERR_SINGULARITY, text, r, rs);
+    }
+    return mimamsa_ensure_finite(out, f64_sqrt(1.0 - rs / r), "gravitational_time_dilation", err);
+}
+
+# λ_obs/λ_emit = 1/√(1 − r_s/r) at `out`, for light sent from the radius `r_emit` and seen far away.
+fn mimamsa_gravitational_redshift(out, mass_kg: f64, r_emit: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::metric::gravitational_redshift");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var rate: f64 = 0.0;     # lit: the out-pointer's start
+    var e = _mimamsa_require_both_finite(mass_kg, r_emit, "gravitational_redshift", err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_gravitational_time_dilation(&rate, mass_kg, r_emit, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_ensure_finite(out, 1.0 / rate, "gravitational_redshift", err);
+}
+
+# 3r_s at `out`, the radius of the innermost stable circular orbit.
+fn mimamsa_schwarzschild_isco(out, mass_kg: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::metric::schwarzschild_isco");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var rs: f64 = 0.0;     # lit: the out-pointer's start
+    var e = mimamsa_require_finite(mass_kg, "schwarzschild_isco", err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_schwarzschild_radius(&rs, mass_kg, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_ensure_finite(out, 3.0 * rs, "schwarzschild_isco", err);
+}
+
+# 1.5r_s at `out`, the radius of the circular orbits of light.
+fn mimamsa_photon_sphere_radius(out, mass_kg: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::metric::photon_sphere_radius");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var rs: f64 = 0.0;     # lit: the out-pointer's start
+    var e = mimamsa_require_finite(mass_kg, "photon_sphere_radius", err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_schwarzschild_radius(&rs, mass_kg, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_ensure_finite(out, 1.5 * rs, "photon_sphere_radius", err);
+}
+
+# √(GM/r)/√(1 − r_s/r) at `out`: the speed of a circular orbit at the radius r, as one at rest there measures it. There
+# is such an orbit only outside the photon sphere, r > 1.5r_s, where the speed goes to c; at or inside it is
+# MIMAMSA_ERR_SINGULARITY. It is stable from r = 3r_s on.
+fn mimamsa_schwarzschild_orbital_velocity(out, mass_kg: f64, r: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::metric::schwarzschild_orbital_velocity");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var rs: f64 = 0.0;     # lit: the out-pointer's start
+    var e = _mimamsa_require_both_finite(mass_kg, r, "schwarzschild_orbital_velocity", err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_schwarzschild_radius(&rs, mass_kg, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var r_ph: f64 = 1.5 * rs;
+    if (r <= rs) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::relativity::metric", "orbital velocity requested inside event horizon",
+          "r={:?} rs={:?}", r, rs);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_SINGULARITY, "r={:.3e}: inside event horizon", r);
+    }
+    if (r <= r_ph) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::relativity::metric",
+          "no circular orbit at or inside the photon sphere", "r={:?} r_ph={:?}", r, r_ph);
+        #endif
+        var text = "r={:.3e}: no timelike circular orbit at or inside the photon sphere (r_ph={:.3e})";
+        return _mimamsa_fail(err, MIMAMSA_ERR_SINGULARITY, text, r, r_ph);
+    }
+    var newton: f64 = f64_sqrt(MIMAMSA_G * mass_kg / r);
+    var rate: f64 = f64_sqrt(1.0 - rs / r);
+    return mimamsa_ensure_finite(out, newton / rate, "schwarzschild_orbital_velocity", err);
+}
+
+# ── names ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# A metric's signature: 1.0.1's MetricSignature. Append-only, compared as integers.
+enum MimamsaMetricSignature {
+    # (−+++), this library's own.
+    MIMAMSA_METRIC_SIGNATURE_MOSTLY_PLUS = 0;
+    # (+−−−), particle physics'.
+    MIMAMSA_METRIC_SIGNATURE_MOSTLY_MINUS = 1;
+}
+
+# The known spacetimes: 1.0.1's SpacetimeMetric. Append-only, compared as integers.
+enum MimamsaSpacetimeMetric {
+    # Flat.
+    MIMAMSA_SPACETIME_METRIC_MINKOWSKI = 0;
+    # A black hole without spin or charge.
+    MIMAMSA_SPACETIME_METRIC_SCHWARZSCHILD = 1;
+    # One with spin.
+    MIMAMSA_SPACETIME_METRIC_KERR = 2;
+    # The expanding universe of Friedmann, Lemaître, Robertson and Walker.
+    MIMAMSA_SPACETIME_METRIC_FLRW = 3;
+    # A black hole with charge and no spin.
+    MIMAMSA_SPACETIME_METRIC_REISSNER_NORDSTROM = 4;
+}
+
+# The name serde gives a MetricSignature, or "" for a number that is none.
+#must_use
+#pure
+fn _mimamsa_metric_signature_name(k): cstring {
+    match k {
+        MIMAMSA_METRIC_SIGNATURE_MOSTLY_PLUS => { return "MostlyPlus"; }
+        MIMAMSA_METRIC_SIGNATURE_MOSTLY_MINUS => { return "MostlyMinus"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# The name serde gives a SpacetimeMetric, or "" for a number that is none.
+#must_use
+#pure
+fn _mimamsa_spacetime_metric_name(k): cstring {
+    match k {
+        MIMAMSA_SPACETIME_METRIC_MINKOWSKI => { return "Minkowski"; }
+        MIMAMSA_SPACETIME_METRIC_SCHWARZSCHILD => { return "Schwarzschild"; }
+        MIMAMSA_SPACETIME_METRIC_KERR => { return "Kerr"; }
+        MIMAMSA_SPACETIME_METRIC_FLRW => { return "FLRW"; }
+        MIMAMSA_SPACETIME_METRIC_REISSNER_NORDSTROM => { return "ReissnerNordstrom"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# Appends the MetricSignature `k` as serde_json writes it. A number that is none is MIMAMSA_ERR_COMPUTATION, with
+# nothing written.
+fn mimamsa_metric_signature_to_json(k, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_write_variant(k, &_mimamsa_metric_signature_name, 2, out);
+}
+
+# Reads the `n` bytes at `p` as a MetricSignature into the word at `out`, as mimamsa_interval_type_from_json does.
+fn mimamsa_metric_signature_from_json(out, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_variant(out, p, n, err, &_mimamsa_metric_signature_name, 2);
+}
+
+# Appends the SpacetimeMetric `k` as serde_json writes it. A number that is none is MIMAMSA_ERR_COMPUTATION, with
+# nothing written.
+fn mimamsa_spacetime_metric_to_json(k, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_write_variant(k, &_mimamsa_spacetime_metric_name, 5, out);
+}
+
+# Reads the `n` bytes at `p` as a SpacetimeMetric into the word at `out`, as mimamsa_interval_type_from_json does.
+fn mimamsa_spacetime_metric_from_json(out, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_variant(out, p, n, err, &_mimamsa_spacetime_metric_name, 5);
 }

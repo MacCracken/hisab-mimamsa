@@ -16,11 +16,13 @@ include "src/owned.cyr"
 include "src/error.cyr"
 include "src/logging.cyr"
 include "src/json.cyr"
+include "src/lorentz.cyr"
+include "src/metric.cyr"
 include "tests/json_types.cyr"
 
 const ROUNDS = 60000;
 const ROOM = 1200;
-const FORMS = 9;
+const FORMS = 11;
 
 var state = 0x2545F4914F6CDD1D;
 var bad = 0;
@@ -56,6 +58,8 @@ fn type_name(form): cstring {
         5 => { return "FixedPointState"; }
         6 => { return "ExternalLine"; }
         7 => { return "TreeDiagram"; }
+        9 => { return "FourVector"; }
+        10 => { return "SpacetimeMetric"; }
         _ => { return "CosmicPhase"; }
     }
     return "CosmicPhase";
@@ -105,7 +109,11 @@ fn seed(k): cstring {
         15 => { return "[[[1,[\"Scalar\",\"Scalar\"]],[2,[\"Photon\"]]],[],[]]"; }
         16 => { return "\"RadiationDominated\""; }
         17 => { return " {\"MatterDominated\" : null} "; }
-        18 => { return "debug,hisab_mimamsa=warn,,05"; }
+        18 => { return "{\"ct\":3.0,\"x\":2e5,\"y\":-1.5,\"z\":0.0}"; }
+        19 => { return "[1e200,2.5,-0.0,7]"; }
+        20 => { return "\"ReissnerNordstrom\""; }
+        21 => { return "{\"FLRW\":null}"; }
+        22 => { return "debug,hisab_mimamsa=warn,,05"; }
         _ => { return ",hisab_mimamsa,Off,hisab_mimamsa=+3,hisab_mimamsa="; }
     }
     return "";

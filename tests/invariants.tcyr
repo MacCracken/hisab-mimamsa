@@ -1,0 +1,147 @@
+# invariants.tcyr — 1.0.1's tests/invariants.rs and tests/integration.rs, ported: what must hold between functions,
+# whatever each gives. On the bundle, as a consumer takes it.
+
+include "dist/hisab-mimamsa.cyr"
+include "tests/check.cyr"
+
+const M_SUN = 1989000000000000000000000000000.0;       # 1.0.1's 1.989e30 kg
+
+# A speed as a part of c: 1.0.1's lists in one, for k = 0 to 9.
+#must_use
+fn part(k): f64 {
+    match k {
+        0 => { return 0.00000001; }
+        1 => { return 0.0001; }
+        2 => { return 0.1; }
+        3 => { return 0.3; }
+        4 => { return 0.5; }
+        5 => { return 0.7; }
+        6 => { return 0.9; }
+        7 => { return 0.99; }
+        8 => { return 0.999; }
+        _ => { return 0.999999; }
+    }
+    return 0.0;
+}
+const PARTS = 10;
+
+# rust tests/invariants.rs: boost_then_inverse_preserves_four_vector, boost_preserves_interval_at_multiple_velocities
+fn boosts() {
+    test_group("boosts");
+    var p: MimamsaFourVector;
+    var q: MimamsaFourVector;
+    var v: f64 = 0.6 * MIMAMSA_C;
+    var e = mimamsa_four_vector_new(&p, 5.0, 3.0, 1.0, 0.0, 0);
+    e = e | mimamsa_four_vector_boost_x(&q, &p, v, 0) | mimamsa_four_vector_boost_x(&q, &q, -v, 0);
+    assert_eq(e, MIMAMSA_ERR_NONE, "there and back");
+    assert(off(q.ct, p.ct) < 0.000000000000001 && off(q.x, p.x) < 0.000000000000001, "... is where it was");
+    assert(q.y == p.y && q.z == p.z, "... and y and z never moved");
+    e = mimamsa_four_vector_new(&p, 10.0, 4.0, 3.0, 0.0, 0);
+    var kept = 0;
+    var k = 0;
+    while (k < PARTS) {
+        e = e | mimamsa_four_vector_boost_x(&q, &p, part(k) * MIMAMSA_C, 0);
+        if (off(mimamsa_four_vector_invariant_interval(&q), -75.0) < 0.00000000005) { kept = kept + 1; }
+        k = k + 1;
+    }
+    assert_eq(e == MIMAMSA_ERR_NONE && kept == PARTS, 1, "every boost keeps the interval");
+    return 0;
+}
+
+# rust tests/invariants.rs: velocity_addition_never_exceeds_c, velocity_addition_with_c_returns_c
+fn speeds() {
+    test_group("speeds");
+    var c: f64 = MIMAMSA_C;
+    var x: f64 = 0.0;
+    var below = 0;
+    var i = 0;
+    while (i < PARTS * PARTS) {
+        var u: f64 = part(i / PARTS) * c;
+        var v: f64 = part(i % PARTS) * c;
+        var sum: f64 = got(mimamsa_velocity_addition(&x, u, v, 0), &x);
+        if (sum < c && sum > u && sum > v) { below = below + 1; }
+        i = i + 1;
+    }
+    assert_eq(below, PARTS * PARTS, "two speeds below c add to more than either and less than c");
+    assert(got(mimamsa_velocity_addition(&x, c, 0.5 * c, 0), &x) == c, "c and c/2 give c");
+    return 0;
+}
+
+# rust tests/invariants.rs: kinetic_plus_rest_energy_equals_total
+fn energies() {
+    test_group("energies");
+    var m: f64 = 0.0000000000000000000000000000009109;
+    var x: f64 = 0.0;
+    var rest: f64 = got(mimamsa_rest_energy(&x, m, 0), &x);
+    var held = 0;
+    var k = 0;
+    while (k < PARTS) {
+        var v: f64 = part(k) * MIMAMSA_C;
+        var kinetic: f64 = got(mimamsa_kinetic_energy(&x, m, v, 0), &x);
+        var total: f64 = got(mimamsa_total_energy(&x, m, v, 0), &x);
+        var p: f64 = got(mimamsa_relativistic_momentum(&x, m, v, 0), &x);
+        var root: f64 = f64_sqrt(rest * rest + p * MIMAMSA_C * (p * MIMAMSA_C));
+        if (kinetic > 0.0 && off(kinetic + rest, total) < 0.000000000000001 && off(root, total) < 0.000000000000001) {
+            held = held + 1;
+        }
+        k = k + 1;
+    }
+    assert_eq(held, PARTS, "E_k + mc² = E, and E² = (mc²)² + (pc)²");
+    return 0;
+}
+
+# rust tests/invariants.rs: schwarzschild_hierarchy, schwarzschild_radius_scales_linearly
+# rust tests/invariants.rs: time_dilation_approaches_unity_at_infinity
+# rust tests/integration.rs: test_sr_and_gr_consistency, test_schwarzschild_properties_consistent
+fn schwarzschild() {
+    test_group("Schwarzschild's metric");
+    var x: f64 = 0.0;
+    var ordered = 0;
+    var linear = 0;
+    var one: f64 = got(mimamsa_schwarzschild_radius(&x, M_SUN, 0), &x);
+    var k: f64 = 0.1;
+    var i = 0;
+    while (i < 8) {
+        var m: f64 = k * M_SUN;
+        var rs: f64 = got(mimamsa_schwarzschild_radius(&x, m, 0), &x);
+        var light: f64 = got(mimamsa_photon_sphere_radius(&x, m, 0), &x);
+        var stable: f64 = got(mimamsa_schwarzschild_isco(&x, m, 0), &x);
+        if (rs < light && light < stable) { ordered = ordered + 1; }
+        if (off(rs, k * one) < 0.000000000000001) { linear = linear + 1; }
+        k = k * 10.0;
+        i = i + 1;
+    }
+    assert_eq(ordered, 8, "horizon, photon sphere, innermost stable orbit, in that order");
+    assert_eq(linear, 8, "the radius goes with the mass");
+    var far: f64 = got(mimamsa_gravitational_time_dilation(&x, M_SUN, 1000000000000000.0, 0), &x);
+    assert(1.0 - far > 0.0 && 1.0 - far < 0.00000000001, "a clock 10¹⁵ m from the sun is a trace slow");
+    far = got(mimamsa_gravitational_time_dilation(&x, M_SUN, 100000000000000000000.0, 0), &x);
+    assert(far == 1.0, "... and at 10²⁰ m, not by an ulp");
+    # A clock in a circular orbit runs √(1 − 1.5r_s/r) as fast as one far away: its height and its speed together.
+    var agree = 0;
+    i = 0;
+    while (i < 60) {
+        var r: f64 = one * (1.6 + 0.25 * f64_from(i));
+        var height: f64 = got(mimamsa_gravitational_time_dilation(&x, M_SUN, r, 0), &x);
+        var v: f64 = got(mimamsa_schwarzschild_orbital_velocity(&x, M_SUN, r, 0), &x);
+        var gamma: f64 = got(mimamsa_lorentz_factor(&x, v, 0), &x);
+        if (off(height / gamma, f64_sqrt(1.0 - 1.5 * one / r)) < 0.00000000000001) { agree = agree + 1; }
+        i = i + 1;
+    }
+    assert_eq(agree, 60, "an orbiting clock's rate is √(1 − 1.5 r_s/r)");
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    boosts();
+    speeds();
+    energies();
+    schwarzschild();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

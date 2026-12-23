@@ -102,6 +102,18 @@ fn _par_const(p, n): (i64, i64) {
         x = _MIMAMSA_MAX_COMPONENT;
         return (1, load64(&x));
     }
+    if (_par_eq(p, n, "relativity/lorentz.rs::INTERVAL_LARGE") == 1) {
+        x = _MIMAMSA_INTERVAL_LARGE;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "relativity/lorentz.rs::INTERVAL_SMALL") == 1) {
+        x = _MIMAMSA_INTERVAL_SMALL;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "relativity/lorentz.rs::INTERVAL_SCALE") == 1) {
+        x = _MIMAMSA_INTERVAL_SCALE;
+        return (1, load64(&x));
+    }
     if (_par_eq(p, n, "unified/scale_bridge.rs::ASPECT_ORB") == 1) {
         x = _MIMAMSA_ASPECT_ORB;
         return (1, load64(&x));

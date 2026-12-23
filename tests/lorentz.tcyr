@@ -1,0 +1,207 @@
+# lorentz.tcyr — 1.0.1's nineteen tests of relativity/lorentz.rs, each held at least as tightly, and what the golden
+# rows do not say: the exact answers that the formulas promise. The rows themselves are the golden module `lorentz`'s.
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/lorentz.cyr"
+include "tests/check.cyr"
+
+# The four-vector of these components, which are ones that mimamsa_four_vector_new takes.
+fn vector(out: *MimamsaFourVector, ct: f64, x: f64, y: f64, z: f64): i64 {
+    assert_eq(mimamsa_four_vector_new(out, ct, x, y, z, 0), MIMAMSA_ERR_NONE, "a four-vector");
+    return 0;
+}
+
+# rust src/relativity/lorentz.rs: test_lorentz_factor_zero, test_lorentz_factor_high_v, test_superluminal_rejected
+# rust src/relativity/lorentz.rs: test_lorentz_factor_symmetric_and_bounded
+fn factor() {
+    test_group("the Lorentz factor");
+    var x: f64 = 7.0;
+    assert(got(mimamsa_lorentz_factor(&x, 0.0, 0), &x) == 1.0, "1 at rest");
+    assert(f64_abs(got(mimamsa_lorentz_factor(&x, 0.866 * MIMAMSA_C, 0), &x) - 2.0) < 0.0003, "2 at 0.866 c");
+    var there: f64 = got(mimamsa_lorentz_factor(&x, 0.6 * MIMAMSA_C, 0), &x);
+    assert(f64_abs(there - 1.25) < 0.000000000000001, "1.25 at 0.6 c");
+    assert(got(mimamsa_lorentz_factor(&x, -0.6 * MIMAMSA_C, 0), &x) == there, "... and the same the other way");
+    x = 7.0;
+    var back: f64 = -MIMAMSA_C;
+    assert_eq(mimamsa_lorentz_factor(&x, MIMAMSA_C, 0), MIMAMSA_ERR_SUPERLUMINAL, "c is refused");
+    assert_eq(mimamsa_lorentz_factor(&x, back, 0), MIMAMSA_ERR_SUPERLUMINAL, "... and −c");
+    assert_eq(mimamsa_lorentz_factor(&x, 1.01 * MIMAMSA_C, 0), MIMAMSA_ERR_SUPERLUMINAL, "... and more than c");
+    assert(x == 7.0, "... with nothing written");
+    return 0;
+}
+
+# rust src/relativity/lorentz.rs: test_rest_energy_electron, test_time_dilation_muon
+# rust src/relativity/lorentz.rs: test_kinetic_energy_low_speed_matches_newtonian, test_kinetic_energy_relativistic
+fn energies() {
+    test_group("times and energies");
+    var x: f64 = 0.0;
+    var mev: f64 = got(mimamsa_rest_energy(&x, 0.0000000000000000000000000000009109, 0), &x) / 0.0000000000001602;
+    assert(f64_abs(mev - 0.511) < 0.0001, "an electron's rest energy, 0.511 MeV");
+    var seen: f64 = got(mimamsa_time_dilation(&x, 0.0000022, 0.994 * MIMAMSA_C, 0), &x);
+    assert(f64_abs(seen / 0.0000022 - 9.1424) < 0.0001, "a muon at 0.994 c lives nine times as long");
+    var slow: f64 = got(mimamsa_kinetic_energy(&x, 1.0, 1.0, 0), &x);
+    assert(f64_abs(slow - 0.5) < 0.000000000000001, "1 kg at 1 m/s has half a joule, where γ − 1 rounds to 0");
+    var beta: f64 = 30.0 / MIMAMSA_C;
+    var newton: f64 = 450.0 * (1.0 + 0.75 * (beta * beta));
+    assert(off(got(mimamsa_kinetic_energy(&x, 1.0, 30.0, 0), &x), newton) < 0.000000000000001, "1 kg at 30 m/s");
+    var v: f64 = f64_sqrt(3.0) / 2.0 * MIMAMSA_C;
+    assert(off(got(mimamsa_kinetic_energy(&x, 1.0, v, 0), &x), MIMAMSA_C2) < 0.00000000000001, "mc² where γ is 2");
+    return 0;
+}
+
+# rust src/relativity/lorentz.rs: test_velocity_addition_subluminal, test_velocity_addition_rejects_superluminal_inputs
+fn velocities() {
+    test_group("velocity addition");
+    var x: f64 = 0.0;
+    var c: f64 = MIMAMSA_C;
+    var u: f64 = got(mimamsa_velocity_addition(&x, 0.9 * c, 0.9 * c, 0), &x);
+    assert(u < c && off(u, 1.8 / 1.81 * c) < 0.000000000000001, "0.9 c and 0.9 c give 1.8/1.81 c");
+    x = 7.0;
+    assert_eq(mimamsa_velocity_addition(&x, 2.0 * c, 0.0, 0), MIMAMSA_ERR_SUPERLUMINAL, "2 c is refused");
+    assert_eq(mimamsa_velocity_addition(&x, 0.0, -1.5 * c, 0), MIMAMSA_ERR_SUPERLUMINAL, "... and −1.5 c");
+    assert_eq(mimamsa_velocity_addition(&x, c, -c, 0), MIMAMSA_ERR_COMPUTATION, "c and −c have no sum");
+    assert(x == 7.0, "... and nothing is written");
+    assert(got(mimamsa_velocity_addition(&x, c, -0.5 * c, 0), &x) == c, "c and any other speed give c");
+    assert(got(mimamsa_velocity_addition(&x, 0.5 * c, -c, 0), &x) == -c, "... and −c gives −c");
+    # Beside c, where the plain formula passes it for one pair in thirteen (ADR 007 row A8).
+    var past = 0;
+    var unlike = 0;
+    var i = 1;
+    while (i < 200) {
+        var j = 1;
+        while (j < 200) {
+            var a: f64 = c * (1.0 - 0.000000005 * f64_from(i));
+            var b: f64 = c * (1.0 - 0.000000005 * f64_from(j));
+            var ab: f64 = got(mimamsa_velocity_addition(&x, a, b, 0), &x);
+            var ba: f64 = got(mimamsa_velocity_addition(&x, -b, -a, 0), &x);
+            if (ab <= c && ab >= 0.99 * c) { past = past + 1; }
+            if (ab == -ba) { unlike = unlike + 1; }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    assert_eq(past, 199 * 199, "no sum of two speeds beside c passes it");
+    assert_eq(unlike, 199 * 199, "... and the other way round it is the same");
+    return 0;
+}
+
+# rust src/relativity/lorentz.rs: test_doppler_blueshift, test_doppler_redshift
+fn doppler() {
+    test_group("the Doppler factor");
+    var x: f64 = 0.0;
+    var near: f64 = got(mimamsa_doppler_factor(&x, -0.5 * MIMAMSA_C, 0), &x);
+    var far: f64 = got(mimamsa_doppler_factor(&x, 0.5 * MIMAMSA_C, 0), &x);
+    assert(off(near, f64_sqrt(3.0)) < 0.000000000000001, "√3 for a source that comes at c/2");
+    assert(off(far, 1.0 / f64_sqrt(3.0)) < 0.000000000000001, "1/√3 for one that recedes");
+    return 0;
+}
+
+# rust src/relativity/lorentz.rs: test_four_vector_lightlike, test_four_vector_timelike
+# rust src/relativity/lorentz.rs: test_interval_type_is_scale_invariant
+fn intervals() {
+    test_group("a four-vector's interval");
+    var p: MimamsaFourVector;
+    var c: f64 = MIMAMSA_C;
+    vector(&p, c, c, 0.0, 0.0);
+    assert_eq(mimamsa_four_vector_interval_type(&p), MIMAMSA_INTERVAL_TYPE_LIGHTLIKE, "a photon");
+    vector(&p, c, 0.0, 0.0, 0.0);
+    assert_eq(mimamsa_four_vector_interval_type(&p), MIMAMSA_INTERVAL_TYPE_TIMELIKE, "a body at rest");
+    var k: f64 = c / 7.0;
+    vector(&p, 5.0 * k, 3.0 * k, 4.0 * k, 0.0);
+    assert_eq(mimamsa_four_vector_interval_type(&p), MIMAMSA_INTERVAL_TYPE_LIGHTLIKE, "3, 4, 5 in sevenths of c");
+    vector(&p, 0.0000001, 0.0, 0.0, 0.0);
+    assert_eq(mimamsa_four_vector_interval_type(&p), MIMAMSA_INTERVAL_TYPE_TIMELIKE, "a small one in time");
+    vector(&p, 0.0, 0.000000001, 0.0, 0.0);
+    assert_eq(mimamsa_four_vector_interval_type(&p), MIMAMSA_INTERVAL_TYPE_SPACELIKE, "a small one in space");
+    # The class is the same in every unit that is a power of two (ADR 007 row A10).
+    var wrong = 0;
+    var unit: f64 = 1.0;
+    var i = 0;
+    while (i < 1000) {
+        mimamsa_four_vector_new_unchecked(&p, 5.0 * unit, 3.0 * unit, 4.0 * unit, 0.0);
+        if (mimamsa_four_vector_interval_type(&p) != MIMAMSA_INTERVAL_TYPE_LIGHTLIKE) { wrong = wrong + 1; }
+        p.ct = 5.5 * unit;
+        if (mimamsa_four_vector_interval_type(&p) != MIMAMSA_INTERVAL_TYPE_TIMELIKE) { wrong = wrong + 1; }
+        p.ct = 4.5 * unit;
+        if (mimamsa_four_vector_interval_type(&p) != MIMAMSA_INTERVAL_TYPE_SPACELIKE) { wrong = wrong + 1; }
+        unit = unit / 2.0;
+        if (i == 499) { unit = 1.0; }
+        if (i >= 499) { unit = unit * 4.0; }
+        i = i + 1;
+    }
+    assert_eq(wrong, 0, "one class from 2^-499 to 2^1000");
+    return 0;
+}
+
+# rust src/relativity/lorentz.rs: test_four_vector_overflow_rejected, test_four_vector_max_component_interval_finite
+# rust src/relativity/lorentz.rs: test_boost_preserves_interval, test_boost_overflow_is_error
+fn vectors() {
+    test_group("a four-vector's bound, and boosts");
+    var p: MimamsaFourVector;
+    var q: MimamsaFourVector;
+    var most: f64 = _MIMAMSA_MAX_COMPONENT;
+    vector(&p, 0.0, most, most, most);
+    assert_eq(_mimamsa_is_finite(mimamsa_four_vector_invariant_interval(&p)), 1, "the largest has an interval");
+    mimamsa_four_vector_new_unchecked(&q, 7.0, 7.0, 7.0, 7.0);
+    var over: f64 = most * 1.5;
+    var under: f64 = -over;
+    assert_eq(mimamsa_four_vector_new(&q, over, 0.0, 0.0, 0.0, 0), MIMAMSA_ERR_COMPUTATION, "past it is refused");
+    assert_eq(mimamsa_four_vector_new(&q, 0.0, 0.0, 0.0, under, 0), MIMAMSA_ERR_COMPUTATION, "... on either side");
+    vector(&p, most, -most, 0.0, 0.0);
+    var fast: f64 = (1.0 - 0.000000000001) * MIMAMSA_C;
+    assert_eq(mimamsa_four_vector_boost_x(&q, &p, fast, 0), MIMAMSA_ERR_COMPUTATION, "... and by a boost past it");
+    assert(q.ct == 7.0 && q.x == 7.0 && q.y == 7.0 && q.z == 7.0, "... with nothing written");
+    vector(&p, 3.0, 2.0, 0.0, 0.0);
+    assert_eq(mimamsa_four_vector_boost_x(&q, &p, 0.5 * MIMAMSA_C, 0), MIMAMSA_ERR_NONE, "a boost");
+    assert(off(mimamsa_four_vector_invariant_interval(&q), -5.0) < 0.000000000000001, "... keeps the interval");
+    assert(off(q.ct, 2.0 * 2.0 / f64_sqrt(3.0)) < 0.000000000000001, "... and moves the time to γ(ct − βx)");
+    assert(off(q.x, 0.5 * 2.0 / f64_sqrt(3.0)) < 0.000000000000001, "... and the place to γ(x − βct)");
+    assert_eq(mimamsa_four_vector_eq(&q, &p), 0, "it is another vector");
+    p.ct = q.ct;
+    p.x = q.x;
+    p.y = -p.y;
+    assert_eq(mimamsa_four_vector_eq(&q, &p), 1, "... and equal by its numbers, −0 to 0 too");
+    return 0;
+}
+
+# What JSON makes of a number that is no variant, and of a vector whose components no check has seen.
+fn json() {
+    test_group("JSON");
+    var out: MimamsaBuf;
+    mimamsa_buf_init(&out, 0);
+    assert_eq(mimamsa_interval_type_to_json(3, &out), MIMAMSA_ERR_COMPUTATION, "3 is no IntervalType");
+    assert_eq(mimamsa_interval_type_to_json(-1, &out), MIMAMSA_ERR_COMPUTATION, "... nor is −1");
+    assert_eq(out.len, 0, "... and nothing is written");
+    var p: MimamsaFourVector;
+    var text = "[1e200,0,0,0]";
+    assert_eq(mimamsa_four_vector_from_json(&p, text, strlen(text), 0), MIMAMSA_ERR_NONE, "a component past the bound");
+    assert_eq(mimamsa_four_vector_to_json(&p, &out), MIMAMSA_ERR_NONE, "... is read and written, as in 1.0.1");
+    var want = "{\"ct\":1e+200,\"x\":0.0,\"y\":0.0,\"z\":0.0}";
+    assert_eq(out.len == strlen(want) && memeq(out.ptr, want, out.len) == 1, 1, want);
+    mimamsa_buf_drop(&out);
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    factor();
+    energies();
+    velocities();
+    doppler();
+    intervals();
+    vectors();
+    json();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

@@ -8,8 +8,8 @@
 
 ## Status
 
-**Hisab-Mimamsa is being ported from Rust to Cyrius. The port has its foundation so far (constants, errors, JSON parts and
-logging), and no physics functions yet.** It ships as 2.0.0.
+**Hisab-Mimamsa is being ported from Rust to Cyrius. So far the port has its foundation (constants, errors, JSON and logging),
+special relativity and Schwarzschild's metric.** It ships as 2.0.0.
 Progress is in [`state.md`](docs/development/state.md), and the [port plan](docs/development/hisab-mimamsa-port-plan.md) says what comes when.
 
 Until then, use the Rust crate. 1.0.1 is the final Rust release; it stays on crates.io and receives no new features. Its documentation is

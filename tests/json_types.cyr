@@ -1,11 +1,11 @@
-# json_types.cyr — the JSON codecs of 1.0.1's 23 serde types, written out from the parts of src/json.cyr in every form a
-# codec takes, for the golden module `json` and the fuzz harness. When a type's module lands, its own codec takes the
-# place of the one here.
+# json_types.cyr — the JSON codecs of 1.0.1's 23 serde types, for the golden module `json` and the fuzz harness: the
+# library's own where the type's module has landed (_jt_landed), and until then one written out here from the parts of
+# src/json.cyr, in every form a codec takes.
 #
-# Every codec here is `(out, r, node, buf)`: it reads the node of an open document into the words at `out`, or with an
-# `r` of 0 appends the JSON of what is there to `buf`. (After brahmanda 2.1.0's tests/parity_json.cyr.)
+# Every codec written out here is `(out, r, node, buf)`: it reads the node of an open document into the words at `out`,
+# or with an `r` of 0 appends the JSON of what is there to `buf`. (After brahmanda 2.1.0's tests/parity_json.cyr.)
 
-# The variant names of the eight unit enums, as serde writes them, by the enum's place in 1.0.1's files.
+# The variant names of the unit enums still to land, as serde writes them.
 #must_use
 #pure
 fn _jt_name(which, k): cstring {
@@ -20,18 +20,8 @@ fn _jt_name(which, k): cstring {
         30 => { return "Timelike"; }
         31 => { return "Null"; }
         32 => { return "Spacelike"; }
-        40 => { return "Timelike"; }
-        41 => { return "Lightlike"; }
-        42 => { return "Spacelike"; }
-        50 => { return "MostlyPlus"; }
-        51 => { return "MostlyMinus"; }
-        60 => { return "Minkowski"; }
-        61 => { return "Schwarzschild"; }
-        62 => { return "Kerr"; }
-        63 => { return "FLRW"; }
-        64 => { return "ReissnerNordstrom"; }
-        70 => { return "RadiationDominated"; }
-        71 => { return "MatterDominated"; }
+        40 => { return "RadiationDominated"; }
+        41 => { return "MatterDominated"; }
         _ => { return "DarkEnergyDominated"; }
     }
     return "DarkEnergyDominated";
@@ -41,10 +31,7 @@ fn _jt_particle(k): cstring { return _jt_name(0, k); }                          
 fn _jt_field(k): cstring { return _jt_name(1, k); }                                   # FieldType's
 fn _jt_gauge(k): cstring { return _jt_name(2, k); }                                   # GaugeChoice's
 fn _jt_geodesic(k): cstring { return _jt_name(3, k); }                                # GeodesicType's
-fn _jt_interval(k): cstring { return _jt_name(4, k); }                                # IntervalType's
-fn _jt_signature(k): cstring { return _jt_name(5, k); }                               # MetricSignature's
-fn _jt_metric(k): cstring { return _jt_name(6, k); }                                  # SpacetimeMetric's
-fn _jt_phase(k): cstring { return _jt_name(7, k); }                                   # CosmicPhase's
+fn _jt_phase(k): cstring { return _jt_name(4, k); }                                   # CosmicPhase's
 
 # The names function of the unit enum that the `n` bytes at `p` name, and its count of variants; (0, 0) for none.
 fn _jt_enum(p, n): (i64, i64) {
@@ -52,9 +39,6 @@ fn _jt_enum(p, n): (i64, i64) {
     if (_jt_is(p, n, "FieldType") == 1) { return (&_jt_field, 3); }
     if (_jt_is(p, n, "GaugeChoice") == 1) { return (&_jt_gauge, 1); }
     if (_jt_is(p, n, "GeodesicType") == 1) { return (&_jt_geodesic, 3); }
-    if (_jt_is(p, n, "IntervalType") == 1) { return (&_jt_interval, 3); }
-    if (_jt_is(p, n, "MetricSignature") == 1) { return (&_jt_signature, 2); }
-    if (_jt_is(p, n, "SpacetimeMetric") == 1) { return (&_jt_metric, 5); }
     if (_jt_is(p, n, "CosmicPhase") == 1) { return (&_jt_phase, 3); }
     return (0, 0);
 }
@@ -79,7 +63,6 @@ fn _jt_shape(p, n): i64 {
         return "1mass_kg\01radius_m\01temperature_k\01entropy_j_per_k\01evaporation_time_s\01surface_gravity_m_s2\0";
     }
     if (_jt_is(p, n, "GeodesicPoint") == 1) { return "1t\01r\01theta\01phi\0"; }
-    if (_jt_is(p, n, "FourVector") == 1) { return "1ct\01x\01y\01z\0"; }
     if (_jt_is(p, n, "BridgeOutput") == 1) { return "1intensity\01phase\01unity_param\01convergence_rate\0"; }
     if (_jt_is(p, n, "PlanetaryField") == 1) {
         return "4element_balance\03modality_balance\01aspect_tension\01aspect_harmony\0chouse_emphasis\0"
@@ -239,10 +222,39 @@ fn _jt_drop_vertices(b: *MimamsaBuf): i64 {
 
 # ── one document of any type ────────────────────────────────────────────────────────────────────────────────────────
 
+# json_type_through of a type whose module has landed, through the library's own codec.
+fn _jt_landed(ty, n, p, len, err: *MimamsaError, out: *MimamsaBuf): (i64, i64) {
+    var e = MIMAMSA_ERR_NONE;
+    var k = 0;
+    if (_jt_is(ty, n, "FourVector") == 1) {
+        var v: MimamsaFourVector;
+        e = mimamsa_four_vector_from_json(&v, p, len, err);
+        if (e == MIMAMSA_ERR_NONE) { e = mimamsa_four_vector_to_json(&v, out); }
+        return (1, e);
+    }
+    if (_jt_is(ty, n, "IntervalType") == 1) {
+        e = mimamsa_interval_type_from_json(&k, p, len, err);
+        if (e == MIMAMSA_ERR_NONE) { e = mimamsa_interval_type_to_json(k, out); }
+        return (1, e);
+    }
+    if (_jt_is(ty, n, "MetricSignature") == 1) {
+        e = mimamsa_metric_signature_from_json(&k, p, len, err);
+        if (e == MIMAMSA_ERR_NONE) { e = mimamsa_metric_signature_to_json(k, out); }
+        return (1, e);
+    }
+    if (_jt_is(ty, n, "SpacetimeMetric") == 1) {
+        e = mimamsa_spacetime_metric_from_json(&k, p, len, err);
+        if (e == MIMAMSA_ERR_NONE) { e = mimamsa_spacetime_metric_to_json(k, out); }
+        return (1, e);
+    }
+    return (0, e);
+}
+
 # Reads the `len` bytes at `p` as the type that the `n` bytes at `ty` name, and appends its JSON to `out`: (1, the
 # read's code, or else the write's), or (0, 0) for a type that is none of the 23.
 fn json_type_through(ty, n, p, len, err: *MimamsaError, out: *MimamsaBuf): (i64, i64) {
-    var e = MIMAMSA_ERR_NONE;
+    var landed, e = _jt_landed(ty, n, p, len, err, out);
+    if (landed == 1) { return (1, e); }
     var shape = _jt_shape(ty, n);
     if (shape != 0) {
         var cells: i64[_MIMAMSA_JSON_CELLS];

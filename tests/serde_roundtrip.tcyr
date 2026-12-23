@@ -1,0 +1,65 @@
+# serde_roundtrip.tcyr — 1.0.1's tests/serde_roundtrip.rs, ported: a value written as JSON and read back is the same
+# value, and its text is serde_json's. On the bundle, as a consumer takes it. (Every other document is the golden module
+# `json`'s.)
+
+include "dist/hisab-mimamsa.cyr"
+
+# Asserts that each of the `count` variants of an enum is written as its name in quotes, which `names` has one after
+# another, each ended by a 0, and read back.
+fn each_variant(write, read, names, count): i64 {
+    var k = 0;
+    while (k < count) {
+        var out: MimamsaBuf;
+        mimamsa_buf_init(&out, 0);
+        var back = -1;
+        var n = strlen(names);
+        var e = fncall2(write, k, &out);
+        var same = out.len == n + 2 && load8(out.ptr) == 34 && memeq(out.ptr + 1, names, n) == 1;
+        e = e | fncall4(read, &back, out.ptr, out.len, 0);
+        assert_eq(e == MIMAMSA_ERR_NONE && same == 1 && back == k, 1, names);
+        mimamsa_buf_drop(&out);
+        names = names + n + 1;
+        k = k + 1;
+    }
+    return 0;
+}
+
+# rust tests/serde_roundtrip.rs: roundtrip_four_vector
+fn four_vector() {
+    test_group("FourVector");
+    var p: MimamsaFourVector;
+    var back: MimamsaFourVector;
+    var out: MimamsaBuf;
+    mimamsa_buf_init(&out, 0);
+    var e = mimamsa_four_vector_new(&p, 3.0, 2.0, 1.0, 0.5, 0) | mimamsa_four_vector_to_json(&p, &out);
+    var want = "{\"ct\":3.0,\"x\":2.0,\"y\":1.0,\"z\":0.5}";
+    assert_eq(e == MIMAMSA_ERR_NONE && out.len == strlen(want) && memeq(out.ptr, want, out.len) == 1, 1, want);
+    e = mimamsa_four_vector_from_json(&back, out.ptr, out.len, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && mimamsa_four_vector_eq(&p, &back) == 1, 1, "... reads back equal");
+    mimamsa_buf_drop(&out);
+    return 0;
+}
+
+# rust tests/serde_roundtrip.rs: roundtrip_interval_type, roundtrip_metric_signature, roundtrip_spacetime_metric
+fn enums() {
+    test_group("the enums of relativity");
+    var interval = "Timelike\0Lightlike\0Spacelike\0";
+    each_variant(&mimamsa_interval_type_to_json, &mimamsa_interval_type_from_json, interval, 3);
+    var signature = "MostlyPlus\0MostlyMinus\0";
+    each_variant(&mimamsa_metric_signature_to_json, &mimamsa_metric_signature_from_json, signature, 2);
+    var known = "Minkowski\0Schwarzschild\0Kerr\0FLRW\0ReissnerNordstrom\0";
+    each_variant(&mimamsa_spacetime_metric_to_json, &mimamsa_spacetime_metric_from_json, known, 5);
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    four_vector();
+    enums();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

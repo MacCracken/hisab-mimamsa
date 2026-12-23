@@ -1,0 +1,83 @@
+# check.cyr — what the suites of the numeric functions share: the value a call gave, how near it is to another, and the
+# hostile inputs of 1.0.1's tests/adversarial.rs. After the library.
+
+# The f64 that a call wrote at `out`, or a NaN when its code is not MIMAMSA_ERR_NONE, so that every check on it fails.
+#must_use
+fn got(code, out): f64 {
+    var x: f64 = load64(out);
+    if (code != MIMAMSA_ERR_NONE) { x = 0.0 / 0.0; }
+    return x;
+}
+
+# |a/b − 1|, how far a is from b as a part of it.
+#must_use
+fn off(a: f64, b: f64): f64 { return f64_abs(a / b - 1.0); }
+
+const HOSTILE = 10;
+
+# 1.0.1's HOSTILE: NaN, ±∞, ±0, the ends of the range, the epsilon, −1 and 10⁻³⁰⁰, for k = 0 to 9.
+#must_use
+fn hostile(k): f64 {
+    var zero: f64 = 0.0;
+    var bits = 0x7FEFFFFFFFFFFFFF;
+    match k {
+        0 => { return zero / zero; }
+        1 => { return 1.0 / zero; }
+        2 => { return -1.0 / zero; }
+        3 => { return zero; }
+        4 => { return -zero; }
+        5 => { return -load64(&bits); }
+        6 => { return load64(&bits); }
+        7 => { return 0.0000000000000002220446049250313; }
+        8 => { return -1.0; }
+        _ => { bits = 0x01A56E1FC2F8F359; }
+    }
+    return load64(&bits);
+}
+
+const SOUND_CELLS = 4;
+var _cells: f64[SOUND_CELLS];       # where a call under test writes
+var _calls = 0;
+var _values = 0;
+var _broken = 0;
+
+# Where the next call writes: up to four cells, each 7.
+fn fresh(): i64 {
+    var k = 0;
+    while (k < SOUND_CELLS) {
+        _cells[k] = 7.0;
+        k = k + 1;
+    }
+    return &_cells;
+}
+
+# Judges the call that wrote to fresh()'s cells, by its code: a value is `n` finite numbers, and a refusal has one of
+# 1.0.1's codes and wrote nothing.
+fn sound(code, n): i64 {
+    var good = code >= MIMAMSA_ERR_NONE && code <= MIMAMSA_ERR_NON_FINITE;
+    var k = 0;
+    while (k < SOUND_CELLS) {
+        var x: f64 = _cells[k];
+        if (code == MIMAMSA_ERR_NONE && k < n) {
+            if (_mimamsa_is_finite(x) == 0) { good = 0; }
+        } elif (x != 7.0) {
+            good = 0;
+        }
+        k = k + 1;
+    }
+    _calls = _calls + 1;
+    if (code == MIMAMSA_ERR_NONE) { _values = _values + 1; }
+    if (good == 0) { _broken = _broken + 1; }
+    return good;
+}
+
+# Asserts that every call since the last verdict was sound, that there were `calls`, and that some gave a value and some
+# were refused.
+fn verdict(calls, what: cstring): i64 {
+    if (_calls != calls || _values == 0 || _values == calls) { _broken = _broken + 1000; }
+    assert_eq(_broken, 0, what);
+    _calls = 0;
+    _values = 0;
+    _broken = 0;
+    return 0;
+}

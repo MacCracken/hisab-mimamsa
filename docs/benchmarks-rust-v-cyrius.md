@@ -8,16 +8,20 @@ CHANGELOG.
 **Method for the twins**: the minimum of three runs on one pinned core, with nothing else running, read against a floor (the same loop with no
 call).
 
+**The four of M2 part 1** (`tests/relativity.bcyr`, 2026-12-23, cyrius 6.7.24) did not have the machine to themselves: other work kept the
+load near 74 on 16 cores. Each figure is the least of 45 windows of 65,536 calls, over three runs pinned to one core, and has the loop's floor of
+9 ns in it. They are to be taken again on a quiet machine.
+
 Figures are ns per call. "—" is a twin not yet landed. The names are criterion's; `n100` is 100 steps, and `n4096` 4,096 points.
 
 | Bench | Rust 1.0.1 | Cyrius |
 |---|---:|---:|
-| `lorentz_factor` | 9.5 | — |
-| `schwarzschild_radius` | 2.3 | — |
+| `lorentz_factor` | 9.5 | 44 |
+| `schwarzschild_radius` | 2.3 | 35 |
 | `hawking_temperature` | 2.4 | — |
 | `light_deflection_weak_field` | 3.7 | — |
-| `kinetic_energy` | 14.7 | — |
-| `four_vector_boost_x` | 18.0 | — |
+| `kinetic_energy` | 14.7 | 88 |
+| `four_vector_boost_x` | 18.0 | 144 |
 | `age_of_universe_z1100_n100` | 363 | — |
 | `comoving_distance_z1_n100` | 369 | — |
 | `luminosity_distance_curved_z1_n100` | 391 | — |

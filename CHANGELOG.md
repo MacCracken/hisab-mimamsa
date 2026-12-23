@@ -29,6 +29,11 @@ The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/hisab-mim
 - **logging** — under `-D MIMAMSA_LOGGING`: `mimamsa_log_init` and `mimamsa_log_init_with_level`, which read `HISAB_MIMAMSA_LOG`, and the events of 1.0.1's `error.rs`. Each later module brings its own spans and events. The variable now takes one level for the whole library, not one for each module ([ADR 007](docs/adr/007-port-divergences.md), rows 10, 20 and 21).
 - **json** — private: the parts of which every type's JSON functions will be made, byte-compatible with 1.x in both directions ([ADR 010](docs/adr/010-json-byte-compatible-with-1x.md), and ADR 007's rows 16, 18 and 19).
 - 7,743 golden rows for the errors, the JSON and the log levels, and a fuzz harness that damages JSON documents and lists of levels.
+- **M2 part 1, the first physics.** Every function returns a `MIMAMSA_ERR_*` code and writes its result through a pointer.
+- **lorentz** — the Lorentz factor, time dilation, length contraction, energies, momentum, velocity addition and the Doppler factor; `MimamsaFourVector` with its interval and boosts, and `MIMAMSA_INTERVAL_TYPE_*`. Three functions are more accurate than 1.0.1's ([ADR 007](docs/adr/007-port-divergences.md), rows A7, A8 and A10): a kinetic energy no longer underflows to 0 on the way, no sum of two speeds passes c, and a four-vector's class does not depend on its units.
+- **metric** — Schwarzschild's radius, the innermost stable orbit and the photon sphere, a clock's rate, the redshift and a circular orbit's speed; `MIMAMSA_METRIC_SIGNATURE_*` and `MIMAMSA_SPACETIME_METRIC_*`.
+- JSON functions for `FourVector`, `IntervalType`, `MetricSignature` and `SpacetimeMetric`, and 1.0.1's spans and events for both modules under `-D MIMAMSA_LOGGING`.
+- 9,182 golden rows for these functions, 57 of 1.0.1's tests, a fuzz harness, and the twins of four of its benchmarks.
 - `CLAUDE.md`, and `docs/benchmarks-rust-v-cyrius.md`, holding 1.0.1's recorded 20 benchmarks as the Rust column.
 
 ### Changed

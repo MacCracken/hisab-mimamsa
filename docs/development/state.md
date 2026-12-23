@@ -20,8 +20,9 @@ The plan of record is [`hisab-mimamsa-port-plan.md`](hisab-mimamsa-port-plan.md)
 | M0 part 2: the oracle's core and the spec's facts; `sinh`; P1, P2, P7 | done 2026-12-22 (279642b) |
 | M0 part 3: P3, every constant against its published source; the truth and the model, and the conflict sweep P4, which fixes K; P5, P6; `gates.sh` and the ledgers | done 2026-12-22 (05cd3ed) |
 | M1 part 1: the constants, the math wrappers, a number's text, the bundle, the golden replay | done 2026-12-22 (b4e9378) |
-| M1 part 2: owned memory, errors, JSON parts, logging. It closes M1 | done 2026-12-23, awaiting the maintainer's commit |
-| M2 Relativity | next |
+| M1 part 2: owned memory, errors, JSON parts, logging. It closes M1 | done 2026-12-23 (ff0b4e1) |
+| M2 part 1: `lorentz` and `metric`, the first physics | done 2026-12-23, awaiting the maintainer's commit |
+| M2 part 2: `black_hole`, `geodesic`, `lensing`. It closes M2 | next |
 | M3–M7 | — |
 
 **The constants are settled**: the maintainer accepted R10 to R13 on 2026-12-22 (plan §14). `src/constants.cyr` is generated from them.
@@ -120,6 +121,24 @@ to A14.
   coverage (14 of 14 public functions run by the suites) are among them for the first time. It skips by name the examples (M7) and the guides'
   code blocks.
 
+### M2 part 1, 2026-12-23
+
+- **`src/lorentz.cyr`**: 1.0.1's ten functions of special relativity, `MimamsaFourVector` with its interval, class and boosts, and
+  `MIMAMSA_INTERVAL_TYPE_*`. **`src/metric.cyr`**: Schwarzschild's radii, a clock's rate, the redshift, a circular orbit's speed, and the two
+  enums of names. Each has 1.0.1's spans and events, and each type its JSON functions.
+- **The formulas are the model's**, which the truth gate has held to the exact values since M0 part 3. Nothing new differs from 1.0.1:
+  [ADR 007](../adr/007-port-divergences.md) already had these in rows A7, A8 and A10.
+- **`scripts/oracle/emit/physics.py`** makes the golden rows of a numeric function from one line of a table, and the Cyrius code that replays them.
+  The later modules join it. 9,182 rows, bit for bit on the three targets. A refusal's code and text are part of its row. Each call is made again
+  without a record for its error, and a boost again over its own argument.
+- **57 of M2's 103 tests** are ported, and 4 of its 6 benches ([figures](../benchmarks-rust-v-cyrius.md)).
+- **The fuzz harness** makes 40,000 calls on random bits, sizes, and speeds and radii beside the edges. Every success is finite and in the range of
+  the exact function, and every refusal gives its reason and writes nothing.
+- **66 faults planted in copies are all reported.** One was not at first: a span at `debug` in place of `trace`. The logging suite now looks for that.
+- **Checks**, at 6.7.24: `gates.sh` is green, 55 steps in 441 seconds on a busy host. The suites run all 44 public functions. It skips by name the
+  examples (M7) and the guides' code blocks. The CI job's commands pass on a fresh copy of the files git would commit; the workflow itself has
+  not run, which needs a push.
+
 ## Toolchain
 
 - **Cyrius pin**: 6.7.24 (`cyrius.cyml` `[package].cyrius`), hisab 3.6.0's own
@@ -129,13 +148,16 @@ to A14.
 
 - **Rust spec**: 5,660 lines in `src/`, of which 2,177 are library code (plan §1), and 2,120 in `tests/`, `examples/` and `benches/`. Frozen
   at `rust-old/`.
-- **Cyrius port**: `constants`, `crmath_ext`, `mathx`, `numtext`, `owned`, `error`, `logging` and `json`, 1,566 lines as a bundle, and the scaffold's binary, `src/main.cyr`.
+- **Cyrius port**: `constants`, `crmath_ext`, `mathx`, `numtext`, `owned`, `error`, `logging`, `json`, `lorentz` and
+  `metric`, 2,082 lines as a bundle, and the scaffold's binary, `src/main.cyr`.
 
 ## Tests
 
-678 assertions in 8 suites: `mathx` 393, `logging` 97, `crmath` 61, `foundation` 60, `buffers` 34, `constants` 14, `hisab` 10 and `parity` 9,
-which replays the corpus (24,377 rows; `logging` replays its own 560). The [Rust test ledger](rust-test-ledger.md) stands at 11 of 360 (222
-unit, 74 adversarial, 34 invariant, 17 serde, 4 integration, 9 doc), and the public surface at 37 of 366 items: M1's 33 are all there.
+889 assertions in 13 suites: `mathx` 393, `logging` 181, `crmath` 61, `foundation` 60, `lorentz` 55, `buffers` 34, `metric` 26, `adversarial` 20,
+`constants` 14, `invariants` 12, `serde_roundtrip` 12, `hisab` 10 and `parity` 11, which replays the corpus (33,562 rows; `logging` replays its
+own 560). `adversarial`, `invariants` and `serde_roundtrip` run on the bundle, as a consumer takes it. The [Rust test ledger](rust-test-ledger.md)
+stands at 68 of 360 (222 unit, 74 adversarial, 34 invariant, 17 serde, 4 integration, 9 doc), and the public surface at 103 of 366 items: M1's 33
+are all there, and 66 of M2's 104.
 
 ## Dependencies
 
@@ -153,7 +175,6 @@ No project beside this one on the maintainer's machine names hisab-mimamsa in it
 
 ## Next
 
-M2, relativity (plan §7): `lorentz`, `metric`, `black_hole`, `geodesic` and `lensing`, whose truth and models stand since M0 part 3. M3 and M4
-need only M1 too.
+M2 part 2 (plan §7): `black_hole`, `geodesic` and `lensing`, whose truth and models stand since M0 part 3. It closes M2. M3 and M4 need only M1.
 
 `rust-old/` is still needed: `spec_facts.py --check` compares the record with it.
