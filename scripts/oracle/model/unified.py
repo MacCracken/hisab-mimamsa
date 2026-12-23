@@ -1,0 +1,130 @@
+"""The binary64 model of `unified`: holographic.rs and fixed_point.rs.
+
+1.0.1's formulas in 1.0.1's operation order, with its guards in its order and its messages. Where the truth gate found one
+wanting, the port's formula is here, marked with its row of ADR 007, and 1.0.1's is in v101.py.
+"""
+from typing import NamedTuple
+
+from . import cosmology as CO
+from . import relativity as RE
+from .consts import C, G, HBAR, K_B
+from .num import PI, abs_, clamp, computation, cosmology, div, ensure_finite, ln, powi, require_finite
+
+
+# ── holographic.rs ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+def bekenstein_bound(radius_m, energy_j):
+    require_finite(radius_m, "bekenstein_bound")
+    require_finite(energy_j, "bekenstein_bound")
+    if radius_m <= 0.0:
+        raise computation("bekenstein_bound: radius must be positive")
+    if energy_j <= 0.0:
+        raise computation("bekenstein_bound: energy must be positive")
+    return ensure_finite(2.0 * PI * K_B / (HBAR * C) * radius_m * energy_j, "bekenstein_bound")                # row A7
+
+
+def holographic_bound(area_m2):
+    require_finite(area_m2, "holographic_bound")
+    if area_m2 <= 0.0:
+        raise computation("holographic_bound: area must be positive")
+    lp2 = HBAR * G / powi(C, 3)
+    return ensure_finite(K_B / (4.0 * lp2) * area_m2, "holographic_bound")                                     # row A7
+
+
+def information_content_bits(entropy_j_per_k):
+    require_finite(entropy_j_per_k, "information_content_bits")
+    if entropy_j_per_k < 0.0:
+        raise computation("information_content_bits: entropy must be non-negative")
+    return ensure_finite(entropy_j_per_k / (K_B * ln(2.0)), "information_content_bits")
+
+
+def black_hole_information_bits(mass_kg):
+    """π r_s²/(l_P² ln 2): the entropy itself, on the way to it, can be below the smallest double (row A7)."""
+    require_finite(mass_kg, "black_hole_information_bits")
+    if mass_kg <= 0.0:
+        raise computation("black_hole_information_bits: mass must be positive")
+    rs = RE.schwarzschild_radius(mass_kg)
+    lp2 = HBAR * G / powi(C, 3)
+    return ensure_finite(PI / (lp2 * ln(2.0)) * rs * rs, "information_content_bits")
+
+
+def cosmological_horizon_entropy(hubble_param_si):
+    require_finite(hubble_param_si, "cosmological_horizon_entropy")
+    if hubble_param_si <= 0.0:
+        raise computation("cosmological_horizon_entropy: H must be positive")
+    k = PI * K_B * powi(C, 5) / (G * HBAR)
+    return ensure_finite(k / hubble_param_si / hubble_param_si, "cosmological_horizon_entropy")                # row A7
+
+
+# ── fixed_point.rs ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+class FixedPointState(NamedTuple):
+    intensity: float
+    unity_param: float
+    phase: str
+    entropy_ratio: float
+
+
+def cosmic_phase(p, z):
+    require_finite(z, "cosmic_phase")
+    CO.validate(p, "cosmic_phase")
+    if z < -1.0:
+        raise cosmology("z < -1 is unphysical")
+    z1 = 1.0 + z
+    rho_r, rho_m = p.omega_r * powi(z1, 4), p.omega_m * powi(z1, 3)
+    if rho_r >= rho_m and rho_r >= p.omega_lambda:
+        return "RadiationDominated"
+    return "MatterDominated" if rho_m >= p.omega_lambda else "DarkEnergyDominated"
+
+
+def _expansion(p, z):
+    """(E² − Ω_Λ, E²), checked: the matter, radiation and curvature part apart from Λ's."""
+    require_finite(z, "entropy_ratio")
+    CO.validate(p, "entropy_ratio")
+    if z < -1.0:
+        raise cosmology("entropy_ratio: z < -1 is unphysical")
+    z1 = 1.0 + z
+    rest = ((p.omega_r * z1 + p.omega_m) * z1 + p.omega_k) * (z1 * z1)
+    e2 = rest + p.omega_lambda
+    if e2 <= 0.0:
+        raise computation("entropy_ratio: density sum non-positive")
+    return rest, e2
+
+
+def entropy_ratio(p, z):
+    """E² as cosmology's e2 has it: 1.0.1's own sum is 0 · ∞ past z of about 1e77 without radiation (row A3)."""
+    _, e2 = _expansion(p, z)
+    return ensure_finite(clamp(p.omega_lambda / e2, 0.0, 1.0), "entropy_ratio")
+
+
+def manifestation_intensity(p, z):
+    """1 − Ω_Λ/E² is (E² − Ω_Λ)/E², which has no two nearly equal numbers in it as z → −1 (row A1)."""
+    rest, e2 = _expansion(p, z)
+    ratio = p.omega_lambda / e2
+    if ratio <= 0.5:
+        return ensure_finite(1.0 - clamp(ratio, 0.0, 1.0), "manifestation_intensity")
+    return ensure_finite(clamp(rest / e2, 0.0, 1.0), "manifestation_intensity")
+
+
+def manifestation_intensity_slope(p, z):
+    """|dI/dz| = (Ω_Λ/E²)(dE²/dz)/E², zero only where the exact ratio is clamped (row A3)."""
+    rest, e2 = _expansion(p, z)
+    ratio = p.omega_lambda / e2
+    if ratio <= 0.0 or rest <= 0.0:
+        return 0.0
+    z1 = 1.0 + z
+    de2_dz = ((4.0 * p.omega_r * z1 + 3.0 * p.omega_m) * z1 + 2.0 * p.omega_k) * z1
+    return ensure_finite(abs_(ratio * (de2_dz / e2)), "manifestation_intensity_slope")
+
+
+def unity_parameter(intensity):
+    require_finite(intensity, "unity_parameter")
+    if not 0.0 <= intensity <= 1.0:
+        raise computation("unity_parameter: intensity must be in [0, 1]")
+    return ensure_finite(1.0 - intensity, "unity_parameter")
+
+
+def fixed_point_at_redshift(p, z):
+    """The unity parameter is the entropy ratio itself, not 1 − (1 − it) (row A2)."""
+    phase, ratio = cosmic_phase(p, z), entropy_ratio(p, z)
+    return FixedPointState(manifestation_intensity(p, z), ratio, phase, ratio)

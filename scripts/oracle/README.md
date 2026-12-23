@@ -12,10 +12,17 @@ python3 -I -B scripts/oracle/gen.py --write .              # write tests/golden/
 python3 -I -B scripts/oracle/gen.py --check .              # every generated file is current
 python3 -I -B scripts/oracle/gen.py --digests .            # the corpus matches digests.txt
 python3 -I -B scripts/oracle/mpfr_ref.py --check .         # every single-primitive class-C row against MPFR
+python3 -I -B scripts/oracle/published.py --check .        # the sources' numbers; --fetch gets the files again
+python3 -I -B scripts/oracle/constants.py --check .        # P3: every constant and literal (--list, --self-test)
+python3 -I -B scripts/oracle/truth_check.py                # the truth gate, on the model (--rows N, --only TEXT, --list)
+python3 -I -B scripts/oracle/truth_check.py --old          # 1.0.1's own formulas: each has to fail somewhere
+python3 -I -B scripts/oracle/truth_check.py --published    # published numbers, and 1.0.1's documented claims
 python3 -I -B scripts/oracle/cr_verify.py --quick          # P2: the math functions on three targets (the full run: no --quick)
 python3 -I -B scripts/vendor_crmath.py --check ../falak    # src/crmath_ext.cyr is what falak 2.1.1 gives
 python3 -I -B scripts/literals.py --check .                # every float literal in src/ has the spec's value
 bash scripts/probes/run.sh                                 # the gated probes: P1, P2's hisab half, P7
+python3 -I -B scripts/probes/p5_json.py                    # P5: 1.x's JSON on three targets
+bash scripts/gates.sh                                      # all of it, and the suites
 ```
 
 | File | What it holds |
@@ -26,11 +33,16 @@ bash scripts/probes/run.sh                                 # the gated probes: P
 | `spec_facts.py`, `spec_facts.txt` | the readers' recorded answers (D19). Every tool reads the record, so deleting `rust-old/` breaks nothing |
 | `gen.py`, `digests.txt` | the golden corpus and the generated Cyrius files; the corpus is never committed, its digests are |
 | `model/hisab.py` | hisab's complex arithmetic and RK4, bit for bit, from their documented rules; the unbounded forms are exact rationals |
+| `published.py`, `published.txt` | the published sources at pinned hashes, and the numbers read out of them. `downloads/` is not committed |
+| `constants.py` | P3: each constant rounded once from its definition, against 1.0.1's |
+| `truth/` | the exact mathematics: `real.py` (256-bit arithmetic), `gravity.py`, `fields.py`, `rules.py` (the stepped rules), `signs.py` (Scales 3 to 5, in rationals), and `cases.py`, which samples each function's domain |
+| `model/` (the rest) | the port's binary64 formulas, by module. `v101.py` has 1.0.1's own where they differ, `jsontext.py` its JSON text |
+| `truth_check.py` | the truth gate: the model against the truth, within K = 16 |
+| `milestones.py` | which milestone brings which module; the ledgers read it |
 | `cr_verify.py` | probe P2's first half: ganita's functions over this library's arguments, and `sinh` over its whole domain, against MPFR |
 | `targets.py` | builds a program and runs it on ELF, aarch64 and PE, side by side |
 
-To come in M0 part 3: `truth/` (the truth gate's exact models), the rest of `model/`, and `gates.sh`.
-
+**To change a formula**, change `truth/` only from a definition or a cited source, never to agree with `model/`. Then run `truth_check.py --rows 2400`.
 **To change a generated file**, change the generator: `--write`, read the diff, then `--record` and commit `digests.txt`.
 **To read something new from the spec**, add a `@fact` reader to `rustsrc.py`, then `spec_facts.py --freeze .`.
 **To take a new hisab tag**, change it in `cyrius.cyml`, run `scripts/probes/p2_hisab.py`, and compare the golden corpus.

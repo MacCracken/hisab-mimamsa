@@ -14,7 +14,7 @@ cyrius test
 ```
 
 You need the Cyrius toolchain at the version pinned in `cyrius.cyml`. The reference tooling also needs Python 3 (standard
-library only), MPFR (`libmpfr.so.6`) and gcc; the three-target runs need `qemu-aarch64` and `wine`. No Rust.
+library only) and MPFR (`libmpfr.so.6`); the three-target runs need `qemu-aarch64` and `wine`. No Rust.
 
 ## Development Process
 
@@ -51,7 +51,8 @@ Run before any new features to establish a solid baseline.
 
 ### Cleanliness Check
 
-Every cycle requires a clean pass through all of these:
+`bash scripts/gates.sh` runs all of these, the oracle's checks and the ledgers, on three targets in one to three minutes. It repairs nothing, and names
+what it skips. Every part ends with it whole. The single steps, for use while working:
 
 ```bash
 cyrius fmt --check <files>

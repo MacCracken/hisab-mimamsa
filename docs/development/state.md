@@ -17,11 +17,12 @@ The plan of record is [`hisab-mimamsa-port-plan.md`](hisab-mimamsa-port-plan.md)
 |---|---|
 | M0 step 0: the start gate, hisab 3.6.0 | passed 2026-12-22 (plan §5) |
 | M0 part 1: the scaffold, the manifest, the documents, ADRs 006–011 | done 2026-12-22 (2b8a889) |
-| M0 part 2: the oracle's core and the spec's facts; `sinh`; P1, P2, P7 | done 2026-12-22, awaiting the maintainer's commit |
-| M0 part 3: P3, every constant against its published source; the truth and the model, and the conflict sweep P4, which fixes K; P5, P6; `gates.sh` and the ledgers | next |
-| M1–M7 | — |
+| M0 part 2: the oracle's core and the spec's facts; `sinh`; P1, P2, P7 | done 2026-12-22 (279642b) |
+| M0 part 3: P3, every constant against its published source; the truth and the model, and the conflict sweep P4, which fixes K; P5, P6; `gates.sh` and the ledgers | done 2026-12-22, awaiting the maintainer's commit |
+| M1 part 1 | next |
+| M2–M7 | — |
 
-**P3 and P4 report to the maintainer before any module is written** (plan §6).
+**The constants are settled**: the maintainer accepted R10 to R13 on 2026-12-22 (plan §14). M1 generates `src/constants.cyr` from them.
 
 ### M0 part 1, 2026-12-22
 
@@ -57,10 +58,30 @@ The probes' records are in [`port-parity.md`](port-parity.md).
   (wine); `bench`, `fuzz --poison`, `vet` and `audit`; `fmt --check`, `lint` and `doc --check` on every Cyrius file. The corpus, its digests,
   the facts, the literals and the copy of `sinh` are current, and every relative link resolves.
 
+### M0 part 3, 2026-12-22
+
+The probes' records are in [`port-parity.md`](port-parity.md), and what the port repairs is in [ADR 007](../adr/007-port-divergences.md), rows A1
+to A14.
+
+- **P3**: 18 constants and 4 preset values against 14 pinned sources. 15 stand, 6 change and one constant is new, all accepted by the
+  maintainer.
+- **The truth and the model**: every numeric function of 1.0.1 twice, as an exact definition in MPFR and as the port's binary64 formula.
+- **P4**: 206,507 rows, 0 outside K = 16, the worst at 7.93 units. 1.0.1's own formula fails in each of the 51 cases where the port's differs.
+- **P5**: 1.x's JSON of all 23 types comes back byte for byte on three targets.
+- **P6**: 13 of the 20 benches call no transcendental. The position-space propagator will take about seven times Rust's time.
+- **`scripts/gates.sh`** runs everything, and **three ledgers** are generated or checked by it: 1.0.1's tests, its public surface, and the
+  requests to upstream libraries.
+- **No library file changed.** `src/` still holds `crmath_ext` and the scaffold.
+- **Checks**, at 6.7.24: `gates.sh` is green, 41 steps in 70 to 140 seconds, by how busy the host is. It skips by name what M1 and M7 bring: the bundle, the
+  examples, the guides' code blocks and the coverage. **13 faults planted in three copies of the repo are all reported**, each by the steps it
+  breaks: a formula off by 10⁻⁷, a published number, a stale ledger, a broken link, an edited spec, a digest, an unformatted file, a wrong JSON
+  text, a wrong expectation in a suite, an edited copy of `sinh` that gives the same results, RK4's sum in another order, a note naming no
+  ledger row, and a changed `lib/`.
+
 ## Toolchain
 
 - **Cyrius pin**: 6.7.24 (`cyrius.cyml` `[package].cyrius`), hisab 3.6.0's own
-- **Reference tooling**: Python 3.14 and MPFR 4.2.2 through ctypes; gcc from M0 part 3, if a model needs it. No Rust.
+- **Reference tooling**: Python 3.14 and MPFR 4.2.2 through ctypes. No model needs gcc. No Rust.
 
 ## Source
 
@@ -70,8 +91,8 @@ The probes' records are in [`port-parity.md`](port-parity.md).
 
 ## Tests
 
-71 assertions in 2 suites: 61 on `sinh`, 10 in the scaffold's. The Rust test ledger stands at 0 of 360 (222 unit, 74 adversarial, 34 invariant, 17 serde, 4
-integration, 9 doc).
+71 assertions in 2 suites: 61 on `sinh`, 10 in the scaffold's. The [Rust test ledger](rust-test-ledger.md) stands at 0 of 360 (222 unit, 74 adversarial, 34 invariant, 17 serde, 4
+integration, 9 doc), and the public surface at 0 of 366 items.
 
 ## Dependencies
 
@@ -88,7 +109,7 @@ No project beside this one on the maintainer's machine names hisab-mimamsa in it
 
 ## Next
 
-M0 part 3: P3 (every constant against its published source, ending in a list for the maintainer), the truth and the model, the conflict sweep
-P4, which fixes K, P5 (1.x's JSON), P6 (the cost), and `gates.sh` with the ledgers. P3 and P4 report before any module is written.
+M1, the foundation, in two parts: the wrappers over the math functions, owned memory, errors with Rust's text, JSON parts, logging and the
+constants (plan §7).
 
 `rust-old/` is still needed: `spec_facts.py --check` compares the record with it.

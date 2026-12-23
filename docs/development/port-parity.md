@@ -1,7 +1,6 @@
 # Port parity: the probes' records
 
-What was measured, how, and what it decided. The plan's probe list is [§6 step 5](hisab-mimamsa-port-plan.md). The worst truth rows join as
-modules land.
+What was measured, how, and what it decided. The plan's probe list is [§6 step 5](hisab-mimamsa-port-plan.md).
 
 ## P1 — the language forms (2026-12-22, cyrius 6.7.24, hisab 3.6.0)
 
@@ -80,3 +79,123 @@ serde_json's by both libraries, `{:e}`, `{:.N}` at N = 0, 2, 4 and 10, and `{:.N
 - **`lib/float_text.cyr` has no shortest `{:e}`.** `src/numtext.cyr` builds it from `fmt_float_digits_buf`, with ties up (`tie_even` 0), as the
   probe does. Ties to even, which is serde_json's rule, is wrong on 21 of these values, and the self-test (`--tamper`) reports them.
 - So M1 takes numbers' text from `float_text` alone, and bayan stays for the JSON tree.
+
+## P3 — the constants against their sources (2026-12-22)
+
+`scripts/oracle/published.py` fetches 14 files, each at a pinned hash, and reads the numbers out of their text: CODATA 2018 and 2022, the PDG's
+2020 and 2026 tables and its 2020 review of α and of the running, IAU 2012 B2 and 2015 B2, Planck 2018 VI, Fixsen, Hogg, Will, Page and
+Bordag. The files are not committed; the numbers are, in `published.txt`. `scripts/oracle/constants.py` rounds each definition once from
+those numbers and compares it with 1.0.1's. It also accounts for all 286 float literals in 1.0.1's library code.
+
+| 1.0.1 | has | the source's | change | why | source |
+|---|---:|---:|---:|---|---|
+| `HBAR` | 1.054571817e-34 | 1.0545718176461565e-34 | +6.1e-10 | cut after ten digits; h is exact, so ħ = h/2π is | h/2π, CODATA 2018 (and 2022), exact |
+| `HBAR_C_SQ_GEV2_FM2` | 0.038937937217 | 0.038937937217185935 | +4.8e-12 | cut after eleven digits; h, c and e are exact, so (ħc)² is | (ħc/e)² in GeV² fm², CODATA 2018 (and 2022), exact |
+| `HBAR_C_SQ_GEV2_MB` | 0.38937937217 | 0.38937937217185936 | +4.8e-12 | the same | (ħc/e)² in GeV² mb, 1 fm² = 10 mb, CODATA 2018 (and 2022), exact |
+| `MPC_IN_KM` | 3.085677581e+19 | 3.085677581491367e+19 | +1.6e-10 | cut after ten digits | 10⁶ × 648000/π au, in km, IAU 2015 B2; IAU 2012 B2, exact |
+| `H0` | 2.1842852414333306e-18 | 2.184285241085502e-18 | -1.6e-10 | derived from `MPC_IN_KM`, which moves | H₀ over the megaparsec, Planck 2018 VI; IAU 2015 B2 |
+| `ALPHA_MZ` | — | 0.007815430786544954 | — | new: `scale_coupling_qed` starts at M_Z with α(0) (R12) | 1/127.952, α̂⁽⁵⁾(M_Z), PDG 2020, chapter 10: MS-bar, five quark flavours |
+| `planck2018` omega_r | 9.15e-05 | 9.209605450980756e-05 | +6.5e-03 | no source given; Ω_r h² = 4.18e-5 over 9.15e-5 is h = 0.676, not the 0.674 beside it | photons and 3.046 massless ν at 2.7255 K, Planck 2018 VI, the abstract's values (TT,TE,EE+lowE+lensing); T₀ and N_eff as the paper takes them |
+
+The maintainer accepted all seven on 2026-12-22, and that `ALPHA_S_MZ` and `M_Z_GEV` stay PDG 2020's (port plan §14). The model had them already.
+
+| Unchanged | value | source |
+|---|---:|---|
+| `C` | 299792458.0 | c, CODATA 2018 (and 2022), exact |
+| `C2` | 8.987551787368176e+16 | c², CODATA 2018 (and 2022), exact |
+| `G` | 6.6743e-11 | G, CODATA 2018; 2022 has the same value |
+| `K_B` | 1.380649e-23 | k, CODATA 2018 (and 2022), exact |
+| `ALPHA` | 0.0072973525643 | α, CODATA 2022 |
+| `ALPHA_S_MZ` | 0.1179 | α_s(M_Z), PDG 2020 |
+| `M_Z_GEV` | 91.1876 | M_Z, PDG 2020 |
+| `M_ELECTRON_GEV` | 0.00051099895069 | mₑc² in MeV / 1000, CODATA 2022 |
+| `M_MUON_GEV` | 0.1056583755 | m_μc² in MeV / 1000, CODATA 2018; 2022 has the same value |
+| `E_CHARGE` | 1.602176634e-19 | e, CODATA 2018 (and 2022), exact |
+| `GEV_TO_JOULES` | 1.602176634e-10 | 10⁹ e, CODATA 2018 (and 2022), exact |
+| `H0_KM_S_MPC` | 67.4 | H₀, Planck 2018 VI, the abstract |
+| `planck2018` omega_m | 0.315 | Ω_m, Planck 2018 VI, the abstract's values (TT,TE,EE+lowE+lensing); T₀ and N_eff as the paper takes them |
+| `planck2018` h0 | 67.4 | H₀, Planck 2018 VI, the abstract's values (TT,TE,EE+lowE+lensing); T₀ and N_eff as the paper takes them |
+| `planck2018` omega_k | 0.0 | flat, Planck 2018 VI, the abstract's values (TT,TE,EE+lowE+lensing); T₀ and N_eff as the paper takes them |
+
+- **Ω_r**: with 1.0.1's 9.15·10⁻⁵, 1 + z at equality is 3,443. The port's value gives 3,420, and Planck's own table 3,403 ± 26.
+- **PDG 2026** has α_s(M_Z) = 0.1180 and M_Z = 91.1879: each within a seventh of its uncertainty from 2020's.
+- **Planted faults**: 120 changed numbers, all reported.
+
+## P4 — the conflict sweep (2026-12-22, MPFR 4.2.2)
+
+`scripts/oracle/truth_check.py`: every numeric function of 1.0.1 as an exact definition (`truth/`) and as the port's binary64 formula (`model/`).
+The sweep is of the model: no Cyrius module exists yet.
+
+| Run | Cases | Rows | Result |
+|---|---:|---:|---|
+| the port's formulas, the record (`--rows 2400`) | 95 | 206,507 | 0 problems; the worst row is 7.93 units, and K = 16 |
+| 1.0.1's formulas, where the port's differ (`--old`) | 51 | 17,204 | each of the 51 fails somewhere |
+| planted faults (`--self-test`) | — | 322 | 0 not reported |
+| published numbers (`--published`) | — | 10 | 0 problems |
+
+**K = 16 stands.** 80 of the 95 cases stay within 2 units, 92 within 4. The twelve worst:
+
+| Function | Rows | Worst, units |
+|---|---:|---:|
+| `scale_bridge.bridge_scale_4` | 2,400 | 7.93 |
+| `expansion.angular_diameter_distance` | 301 | 6.06 |
+| `expansion.luminosity_distance` | 301 | 4.24 |
+| `friedmann.age_of_universe` | 302 | 3.82 |
+| `expansion.lookback_time` | 301 | 3.69 |
+| `expansion.transverse_comoving_distance` | 301 | 3.49 |
+| `coupling.running_coupling_qcd` | 483 | 3.26 |
+| `scale_bridge.scale_coupling_qcd` | 2,400 | 2.91 |
+| `coupling.running_coupling_qcd_analytic` | 2,401 | 2.7 |
+| `holographic.black_hole_information_bits` | 2,400 | 2.61 |
+| `fixed_point.manifestation_intensity_slope` | 2,403 | 2.5 |
+| `scale_bridge.at_redshift` | 2,402 | 2.43 |
+
+`bridge_scale_4`'s is the thermal temperament, a difference of two logarithms near 2,400 K. The distances' is the quadrature's node, repeated
+from one rounded ratio for 16 steps.
+
+What 1.0.1 has wrong, with values, is [ADR 007](../adr/007-port-divergences.md)'s rows A1 to A14. Seen on the way:
+
+- **Repeating the node 64 times is too many.** The plan's repair for R5 cost 19.7 units; 32 times 10.6, 16 times 5.4, 8 times 2.9. The port takes 16.
+- **RK4 at few steps** (P2's warning) is sampled where the method itself is well conditioned.
+- **The first record run found 13 rows outside K**, at 400 rows a case none. All were in the subnormal range: a radius below 10⁻³⁰⁰ m beside its
+  horizon, whose quotient has no digits left, and an entropy ratio of 0 where the exact one is below the smallest normal number. A separate search
+  found the same in a boost at a speed below 10⁻²⁹⁰ m/s. The samples stop at those radii and speeds now, ADR 007 lists both, and the gate counts
+  a 0 as right only where the exact result is no normal number.
+
+**Against published numbers:**
+
+| What | This library | Published |
+|---|---:|---:|
+| the deflection at the Sun's limb | 1.75119″ | 1.7505″ (Will 2014) |
+| the radar echo's delay, Earth to Mars | 247.19 µs | 248.37 µs, from his formula |
+| the speed at the last stable orbit | 0.5 c | 0.5 c |
+| the Casimir pressure at 1 µm | −1.30013 mPa | −1.3001 mPa |
+| the age now | 13.7907 Gyr | 13.797 ± 0.023 Gyr (Planck 2018) |
+| Ω_Λ | 0.68491 | 0.685 ± 0.0073 |
+| 1/α̂(M_Z) | 127.952 | 127.952 ± 0.009 (PDG 2020) |
+
+**The stepped rules, from the exact integral**, which ADR 008 holds only to 1.0.1's claims:
+
+| Rule | Distance | 1.0.1 claims |
+|---|---:|---:|
+| `age_of_universe`, z = 1100, n = 100 | 1.7·10⁻⁹ | 3·10⁻⁸ |
+| `comoving_distance`, z = 1100, n = 100 | 6.6·10⁻⁹ | 10⁻⁷ |
+| `lookback_time`, z = 3, n = 100 | 1.0·10⁻¹¹ | — |
+| `running_coupling_qcd`, M_Z to 1 TeV, n = 100 | 8.6·10⁻¹³ | — |
+| the position-space propagator from e^(−im\|t\|)/2m, t = 1, Λ = 50 and 500, n = 4,096 | 7.6·10⁻⁵, 1.2·10⁻⁶ | converges |
+
+## P5 — 1.x's JSON (2026-12-22, bayan in cyrius 6.7.24)
+
+`scripts/probes/p5_json.py`: **925 documents of the 23 types, 40,026 floats, 0 differ on any of the three targets**, and all 160 damaged ones
+are refused. The model's float text is serde_json's on 15,046 recorded values. [ADR 010](../adr/010-json-byte-compatible-with-1x.md) has the rest.
+
+## P6 — the cost of correct rounding (2026-12-22, x86_64 ELF)
+
+`scripts/probes/p6_cost.py` times ganita's functions and counts how often each of the 20 benches calls them. That is a floor for the Cyrius
+twin, not a forecast. **The host was busy** (load 10 to 14), so these are orders of magnitude, to be taken again on a quiet one in M7.
+
+- **A call**: `exp` 26 ns, `ln` 43, `ln_1p` 63, `log10` 53, `sin` and `cos` 67, `sinh` 104.
+- **13 of the 20 benches call none.**
+- **The position-space propagator is the one that will be slower**: at n = 4,096 its 8,192 sines cost about 0.57 ms, where Rust's whole call took
+  0.081. That is seven times.
+- The two analytic couplings call one `ln`, about four times Rust's 10 to 12 ns. The quadratures' 8 `exp` are 0.7 of Rust's whole call.

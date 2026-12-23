@@ -1,6 +1,6 @@
 # 010 — JSON byte-compatible with 1.x
 
-**Status**: Accepted (D11). P5 verifies the forms before M1; its result is appended here.
+**Status**: Accepted (D11). P5 verified the forms (2026-12-22).
 **Date**: 2026-12-22
 
 ## Context
@@ -32,6 +32,13 @@ Hand-written codecs on bayan's value tree, byte-compatible with 1.x's serde_json
 | zmij (serde_json's float formatter) | 1.0.23 | `29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b` |
 
 serde_json is a dev-dependency of 1.0.1, so a consumer's own version wrote its documents. These are the ones 1.0.1 was tested with.
+
+**P5's result** (`scripts/probes/p5_json.py`, 2026-12-22): 925 documents of the 23 types and 40,026 floats, parsed by bayan and written back leaf
+by leaf as their declared types, are the same bytes on x86_64 ELF, aarch64 and PE. The nested and empty lists, the fixed arrays, the booleans
+and the whole `u8` range are among them. The model's float text equals serde_json's on 15,046 recorded values. 160 damaged documents were all
+refused: cut short, a leaf of another type, a leaf missing. None of the 23 types recomputes anything on reading, so a 1.x document that the
+port reads and writes keeps its bytes. What P5 leaves to the codecs themselves is a missing or repeated key, a name that is no variant, an
+array of another length and a `u8` of 256 (M2 to M6).
 
 ## Consequences
 

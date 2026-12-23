@@ -154,15 +154,28 @@ over every function at M0**, so the list can grow.
 | R8 | `velocity_addition` | `(u + v)/(1 + uv/c²)` | **a speed above c, by one ulp**, for 8,252 of 400,000 pairs that are both close to c. Given back to `velocity_addition`, it is refused as superluminal | held at ±c |
 | R9 | the sign of a longitude, in `element_balance`, `modality_balance` and `house_emphasis` (M6) | `((x % 360) + 360) % 360`, which rounds | the neighbouring sign, up to 6·10⁻¹⁴ degrees from a boundary; a tiny negative longitude is in Aries, not Pisces | the index from the exact remainder: 0 wrong of 28,927 |
 | R10 | Constants | • `HBAR` is CODATA's printed 10 digits, 1.054571817e-34, where the file calls ℏ exact: h/2π is 1.0545718176461565e-34<br>• `MPC_IN_KM` is cut at 10 digits<br>• `HBAR_C_SQ_*`, `M_ELECTRON_GEV`: good to the digits printed | −6.1·10⁻¹⁰ and −1.6·10⁻¹⁰ relative; the last two 5·10⁻¹² and 3·10⁻¹² | the exact expression, rounded once. Each gets a register row |
-| R11 | **To settle**: `omega_r` of `planck2018()`, 9.15·10⁻⁵ | no source is given | photons at 2.7255 K and 3.046 massless neutrinos give 9.21·10⁻⁵ at h = 0.674: **0.65 %** more | P3 opens Planck 2018's tables. The maintainer decides: it moves every early-universe number |
-| R12 | **To settle**: `scale_coupling_qed` (M6) | runs α from its value **at zero energy**, 1/137.036, as if it were the value at M_Z | measurements put α(M_Z) near 1/128, so every result is about **7 % low** | P3 opens the PDG's value. The maintainer decides: the function's documentation states what it does, so it may count as a documented simplification |
-| R13 | **To settle**: `ALPHA_S_MZ`, `M_Z_GEV` | PDG 2020, as documented | newer editions differ in the last digits | stay, unless the maintainer wants the current edition |
+| R11 | **Settled** (§14): `omega_r` of `planck2018()`, 9.15·10⁻⁵ | no source is given | photons at 2.7255 K and 3.046 massless neutrinos give 9.21·10⁻⁵ at h = 0.674: **0.65 %** more | P3 opens Planck 2018's tables. The maintainer decides: it moves every early-universe number |
+| R12 | **Settled** (§14): `scale_coupling_qed` (M6) | runs α from its value **at zero energy**, 1/137.036, as if it were the value at M_Z | measurements put α(M_Z) near 1/128, so every result is about **7 % low** | P3 opens the PDG's value. The maintainer decides: the function's documentation states what it does, so it may count as a documented simplification |
+| R13 | **Settled** (§14): `ALPHA_S_MZ`, `M_Z_GEV` | PDG 2020, as documented | newer editions differ in the last digits | stay, unless the maintainer wants the current edition |
 | R14 | `running_coupling_qed`, `running_coupling_qcd`: RK4's sum (found 2026-12-20, while hisab's update was scoped) | hisab 1.4.0's `rk4` folds its correction into the state and keeps it, so the same correction is added again at every step | **more steps make it worse**. From M_Z to 1 TeV at n_f = 5, against the closed form: 9·10⁻¹³ at n = 100, 8·10⁻¹² at 10⁴, 1·10⁻⁹ at 10⁵. Against RK4 without rounding: 12, 5·10⁴ and 6·10⁶ ulps. A plain sum is off by 107 ulps at 10⁵ | hisab 3.6.0's `num_rk4_steps` (H5): the correction kept apart and added once, at the end, and the rounding of h/6 carried too. **Measured on it 2026-12-22**, against RK4 without rounding: 28 runs, QCD from M_Z to 1 TeV, 2 GeV and 0.5 GeV and QED to 10¹⁶ GeV, n from 1 to 10⁵. 26 are within 0.53 ulp. The other two, 2.8 and 1.3, are 1 and 10 steps to 0.5 GeV, three quarters of the way to the Landau pole. Nothing grows with n. The method and its steps stay |
+
+**P3 and P4 have settled the list** (2026-12-22; [records](port-parity.md)). R1 to R9 and R14 are confirmed, each a row of ADR 007 (A1 to A9, A14).
+What P4 changed or added:
+
+- **R5 takes its node afresh every 16 steps, not 64.** Repeating one rounded ratio 64 times costs up to 19.7 units, past K; 16 times costs 5.4.
+  The position-space propagator's sum is compensated too: it was at 14.5 units at n = 4,096, and growing with n.
+- **R7 is 26 functions, not 11.** They share one row with a table, since each is 1.0.1's formula with its factors in another order.
+- **New, row A10**: `interval_type` calls any very small or very large vector lightlike, and the two conservation checks pass anything once their
+  tolerance is ∞.
+- **New, in R3's and R9's rows**: `entropy_ratio` refuses past z of 10⁷⁷, and an aspect's angle was rounded before it was compared with its orb.
+- **Dropped**: a bound on the orbital speed, which never passed c, and `M_ELECTRON_GEV`, which is CODATA 2022's value as printed.
+- **R10 to R13 are settled** by the maintainer on P3's evidence: §14.
 
 **Measured and found good:** the other 48 closed forms, all with a figure under 8 (47 of them under 3, the thermal temperament at 7.9),
 and RK4's method, whose truncation error is 9·10⁻¹³ at n = 100 (its sum is R14). Every accuracy that 1.0.1 documents for its
 quadratures holds: the age to 1.7·10⁻⁹ and the comoving distance to 6.6·10⁻⁹ at n = 100 and z = 1100, where it claims 3·10⁻⁸ and 10⁻⁷.
-The Lorentz factor, the kinetic energy and the boosts, which 1.0.1's audit repaired, need nothing more.
+The Lorentz factor, the kinetic energy and the boosts, which 1.0.1's audit repaired, need nothing more. *(P4: but for the kinetic energy at
+the far end of the range, R7.)*
 
 ### 3.4 Published values
 
@@ -250,7 +263,7 @@ the same on all three.
 ## 6. M0: prep
 
 **Part 1 is steps 0 to 3, done 2026-12-22. Part 2 is the oracle's core with P1, P2 and P7, done the same day. Part 3 is P3, the truth and the model, P4 to P6, and
-`gates.sh`.**
+`gates.sh`, done the same day.**
 
 0. **The gate is checked** (§5, 2026-12-22). The scratch program is not kept: P2 repeats it in the repository.
 1. **Scaffold.** `cargo clean` first: `target/` is 3.0 GB, and `cyrius port` would move it. Then `cyrius port .`. The dry run on
@@ -269,10 +282,10 @@ the same on all three.
    |---|---|
    | P1 | Do the forms marked † compile and give the same bits on three targets? *Yes: 91 checks, and the spec's 59 literals (2026-12-22)* |
    | P2 | Is every primitive correctly rounded over this library's arguments, `sinh` included? Do hisab's `cx_*_into` and `num_rk4_steps` equal their models, the extended path included? (§5 says yes for RK4 and for ordinary operands) *Yes: 0 of 2,728,179 arguments, 95,132 complex results and 1,410 RK4 runs differ on any target (2026-12-22)* |
-   | P3 | Every constant against its published source. Settles R10 to R13, and ends with a list for the maintainer |
-   | P4 | The conflict sweep over every function. Confirms or drops R1 to R9 and R14, and finds the rest |
-   | P5 | Do 1.x's JSON documents read back and write the same bytes, for all 23 types? |
-   | P6 | What will it cost? `scalar_propagator_position_space` is the one to watch: 8,192 sines a call |
+   | P3 | Every constant against its published source. Settles R10 to R13, and ends with a list for the maintainer *14 pinned sources; the list is in §14, accepted (2026-12-22)* |
+   | P4 | The conflict sweep over every function. Confirms or drops R1 to R9 and R14, and finds the rest *Every one confirmed, and K = 16 (2026-12-22)* |
+   | P5 | Do 1.x's JSON documents read back and write the same bytes, for all 23 types? *Yes: 925 documents and 40,026 floats, 0 differ on any target (2026-12-22)* |
+   | P6 | What will it cost? `scalar_propagator_position_space` is the one to watch: 8,192 sines a call *About 0.57 ms for the sines alone, 7 times Rust's whole call (2026-12-22)* |
    | P7 | Do `{}`, `{:.3e}` and `{:e}` match Rust's text? *Yes, and the examples' forms too: 0 of 23,909 values differ. `{:e}` is built from `float_text`'s digits (2026-12-22)* |
 
 6. **Verify the scaffold** on three targets. `gates.sh` is green, and fails on planted faults.
@@ -290,7 +303,7 @@ coverage, the fuzzers under `--poison`, planted faults, benches, the CHANGELOG a
 | Milestone | Key work | Parts |
 |---|---|---|
 | **Gate** | hisab 3.6.0 (§5): **met** 2026-12-22 | — |
-| **M0** | §6. Parts 1 and 2 done 2026-12-22 | 3 |
+| **M0** | §6. **Done** 2026-12-22 | 3 |
 | **M1 Foundation** | the wrappers, owned memory, errors with Rust's text, JSON parts, logging, the constants | 2 |
 | **M2 Relativity** | four-vectors and boosts, Schwarzschild quantities, black holes, geodesics, lensing. R7, R8 | 2 |
 | **M3 Cosmology** | the parameters and H(z), the quadrature, distances and ages. R5 | 1 |
@@ -325,7 +338,9 @@ lines and falak's 22 for more than twice.
 
 The siblings landed at about 2 to 24 times Rust's time. Most of this library's benches are 2 to 45 ns in Rust, so a call and its checks
 will dominate. The three long ones: `scalar_propagator_position_space` (81 µs at n = 4096), `running_coupling_qcd_rk4` (4.5 µs at
-n = 100) and the quadratures (0.37 µs at n = 100). R5's fix adds one `exp` in 64 steps. hisab records 6.4 µs for 100 steps of
+n = 100) and the quadratures (0.37 µs at n = 100). R5's fix adds one `exp` in 16 steps *(P4)*. **P6's floors** (2026-12-22) are
+in [`port-parity.md`](port-parity.md): 13 of the 20 benches call no transcendental, and the position-space propagator's 8,192 sines alone cost
+about seven times Rust's whole call. hisab records 6.4 µs for 100 steps of
 `num_rk4_steps`, more than 1.0.1's whole function takes: that is the price of R14's repair. Its `cx_div_into` is 14 ns and its
 `cx_mul_into` 10. Speed is never gated.
 
@@ -387,3 +402,10 @@ n = 100) and the quadratures (0.37 µs at n = 100). R5's fix adds one `exp` in 6
 - **2026-12-22**: the maintainer started M0 ("Start M0"). Part 1 is done: the scaffold, the manifest with hisab 3.6.0, and ADRs 006–011.
 - **2026-12-22**: M0 part 2 is done ("Start part 2"): the oracle's core, 1.0.1's facts, `sinh`, and P1, P2 and P7, which all answer yes
   ([records](port-parity.md)). No decision changed. P2 leaves P4 a warning: RK4's rows need enough steps.
+- **2026-12-22**: M0 part 3 is done ("Start part 3"): P3, the truth and the model, P4 with K = 16, P5, P6, `gates.sh` and the ledgers.
+  It ended with this list for the maintainer (the tables are in [port-parity](port-parity.md)):
+  - **R10**, row A11: `HBAR`, `MPC_IN_KM`, `H0` and the two `HBAR_C_SQ_*` as their exact definitions, rounded once.
+  - **R11**, row A13: `planck2018()`'s Ω_r as photons at 2.7255 K and 3.046 massless neutrinos, 9.2096·10⁻⁵ in place of 9.15·10⁻⁵.
+  - **R12**, row A12: `scale_coupling_qed` from the PDG's 1/127.952 at M_Z, by a new constant `MIMAMSA_ALPHA_MZ`.
+  - **R13**: `ALPHA_S_MZ` and `M_Z_GEV` stay PDG 2020's, as 1.0.1 documents.
+- **2026-12-22**: the maintainer accepted R10 to R13 as proposed ("Accept all four"). M1 generates `src/constants.cyr` from them.
