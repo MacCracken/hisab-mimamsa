@@ -1,0 +1,544 @@
+# feynman.cyr — Feynman diagrams at tree level: their amplitude, the invariants of Mandelstam, and cross sections of two
+# particles into two (quantum_field/feynman.rs).
+# spec: quantum_field/feynman.rs
+#
+# Natural units (GeV). A vertex and a diagram own lists, in the memory of the Allocator that their `_init` names: call
+# it on a new record before anything else, and its `_drop` when done with it. The functions that add to a list copy what
+# they are given.
+
+# The kinds of particle in a diagram: 1.0.1's ParticleType. Append-only, compared as integers.
+enum MimamsaParticleType {
+    # Spin 0.
+    MIMAMSA_PARTICLE_TYPE_SCALAR = 0;
+    # Spin 1/2.
+    MIMAMSA_PARTICLE_TYPE_FERMION = 1;
+    # Spin 1 and no mass.
+    MIMAMSA_PARTICLE_TYPE_PHOTON = 2;
+}
+
+# A vertex: its coupling constant, and the MIMAMSA_PARTICLE_TYPE_* that meet there, a word each.
+struct MimamsaVertex { coupling: f64; particles: MimamsaBuf; }
+
+# A line between two vertices: its particle, the momentum along it, and its mass (GeV), which a photon's propagator does
+# not look at.
+struct MimamsaInternalLine { particle_type; momentum: MimamsaFourMomentum; mass_gev: f64; }
+
+# A particle that comes in, with `incoming` 1, or goes out, with 0.
+struct MimamsaExternalLine { particle_type; momentum: MimamsaFourMomentum; incoming; }
+
+# A diagram without a loop: its MimamsaVertex, MimamsaInternalLine and MimamsaExternalLine records.
+struct MimamsaTreeDiagram { vertices: MimamsaBuf; internal_lines: MimamsaBuf; external_lines: MimamsaBuf; }
+
+# 1 when `k` is one of MIMAMSA_PARTICLE_TYPE_*.
+#must_use
+#pure
+fn _mimamsa_is_particle_type(k): i64 {
+    return k >= MIMAMSA_PARTICLE_TYPE_SCALAR && k <= MIMAMSA_PARTICLE_TYPE_PHOTON;
+}
+
+# ── vertices ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The list of the particles of the vertex at `v`.
+#must_use
+fn _mimamsa_vertex_particles(v): *MimamsaBuf { return v + offsetof(MimamsaVertex, particles); }
+
+# Makes `v` a new vertex with no particle and a coupling of 0, whose memory comes from the Allocator `owner` (0: the
+# freelist). It frees nothing.
+fn mimamsa_vertex_init(v: *MimamsaVertex, owner): i64 {
+    v.coupling = 0.0;                                                                           # lit: none yet
+    return mimamsa_buf_init(_mimamsa_vertex_particles(v), owner);
+}
+
+# Frees what `v` holds and leaves it as mimamsa_vertex_init does, with the same owner.
+fn mimamsa_vertex_drop(v: *MimamsaVertex): i64 {
+    v.coupling = 0.0;                                                                           # lit: as a new one
+    return mimamsa_buf_drop(_mimamsa_vertex_particles(v));
+}
+
+# Makes `dst`, a new vertex, a copy of `src` with memory of its own from the Allocator `owner`.
+fn _mimamsa_vertex_copy(dst: *MimamsaVertex, src: *MimamsaVertex, owner): i64 {
+    mimamsa_vertex_init(dst, owner);
+    var e = _mimamsa_buf_append(_mimamsa_vertex_particles(dst), src.particles.ptr, src.particles.len, 8);
+    if (e == MIMAMSA_ERR_NONE) { dst.coupling = src.coupling; }
+    return e;
+}
+
+# Makes `dst`, a new vertex, a copy of `src` with memory of its own from the same owner. MIMAMSA_ERR_OUT_OF_MEMORY
+# leaves it as mimamsa_vertex_init does.
+fn mimamsa_vertex_clone(dst: *MimamsaVertex, src: *MimamsaVertex): i64 {
+    return _mimamsa_vertex_copy(dst, src, src.particles.owner);
+}
+
+# Adds a particle to `v`. A number that is no MIMAMSA_PARTICLE_TYPE_* is MIMAMSA_ERR_COMPUTATION; that and
+# MIMAMSA_ERR_OUT_OF_MEMORY leave the vertex as it was.
+fn mimamsa_vertex_add_particle(v: *MimamsaVertex, particle_type): i64 {
+    if (_mimamsa_is_particle_type(particle_type) == 0) { return MIMAMSA_ERR_COMPUTATION; }
+    var kind = particle_type;
+    return _mimamsa_buf_append(_mimamsa_vertex_particles(v), &kind, 1, 8);
+}
+
+# ── diagrams ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The list of the vertices of the diagram at `d`.
+#must_use
+fn _mimamsa_diagram_vertices(d): *MimamsaBuf { return d + offsetof(MimamsaTreeDiagram, vertices); }
+
+# That of its internal lines.
+#must_use
+fn _mimamsa_diagram_internal(d): *MimamsaBuf { return d + offsetof(MimamsaTreeDiagram, internal_lines); }
+
+# That of its external lines.
+#must_use
+fn _mimamsa_diagram_external(d): *MimamsaBuf { return d + offsetof(MimamsaTreeDiagram, external_lines); }
+
+# Makes `d` a new diagram with nothing in it, whose memory comes from the Allocator `owner` (0: the freelist). It frees
+# nothing.
+fn mimamsa_tree_diagram_init(d: *MimamsaTreeDiagram, owner): i64 {
+    mimamsa_buf_init(_mimamsa_diagram_vertices(d), owner);
+    mimamsa_buf_init(_mimamsa_diagram_internal(d), owner);
+    return mimamsa_buf_init(_mimamsa_diagram_external(d), owner);
+}
+
+# Frees what `d` holds, its vertices' lists too, and leaves it with nothing in it, with the same owner.
+fn mimamsa_tree_diagram_drop(d: *MimamsaTreeDiagram): i64 {
+    for (var k = 0; k < d.vertices.len; k = k + 1) { mimamsa_vertex_drop(mimamsa_tree_diagram_vertex_at(d, k)); }
+    mimamsa_buf_drop(_mimamsa_diagram_vertices(d));
+    mimamsa_buf_drop(_mimamsa_diagram_internal(d));
+    return mimamsa_buf_drop(_mimamsa_diagram_external(d));
+}
+
+# Makes `dst`, a new diagram, a copy of `src` with memory of its own from the same owner. MIMAMSA_ERR_OUT_OF_MEMORY
+# leaves it with nothing in it.
+fn mimamsa_tree_diagram_clone(dst: *MimamsaTreeDiagram, src: *MimamsaTreeDiagram): i64 {
+    mimamsa_tree_diagram_init(dst, src.vertices.owner);
+    var e = _mimamsa_buf_append(_mimamsa_diagram_internal(dst), src.internal_lines.ptr, src.internal_lines.len,
+      sizeof(MimamsaInternalLine));
+    e = e | _mimamsa_buf_append(_mimamsa_diagram_external(dst), src.external_lines.ptr, src.external_lines.len,
+      sizeof(MimamsaExternalLine));
+    for (var k = 0; k < src.vertices.len && e == MIMAMSA_ERR_NONE; k = k + 1) {
+        e = mimamsa_tree_diagram_add_vertex(dst, mimamsa_tree_diagram_vertex_at(src, k));
+    }
+    if (e != MIMAMSA_ERR_NONE) { mimamsa_tree_diagram_drop(dst); }
+    return e;
+}
+
+# Adds a copy of `v` to the vertices of `d`, which may have it already. `v` stays the caller's.
+# MIMAMSA_ERR_OUT_OF_MEMORY leaves the diagram as it was.
+fn mimamsa_tree_diagram_add_vertex(d: *MimamsaTreeDiagram, v: *MimamsaVertex): i64 {
+    var copy: MimamsaVertex;
+    var e = _mimamsa_vertex_copy(&copy, v, d.vertices.owner);
+    if (e == MIMAMSA_ERR_NONE) {
+        e = _mimamsa_buf_append(_mimamsa_diagram_vertices(d), &copy, 1, sizeof(MimamsaVertex));
+    }
+    if (e != MIMAMSA_ERR_NONE) { mimamsa_vertex_drop(&copy); }
+    return e;
+}
+
+# Adds a copy of `line` to the internal lines of `d`, which may have it already. One whose particle is no
+# MIMAMSA_PARTICLE_TYPE_* is MIMAMSA_ERR_COMPUTATION; that and MIMAMSA_ERR_OUT_OF_MEMORY leave the diagram as it was.
+fn mimamsa_tree_diagram_add_internal_line(d: *MimamsaTreeDiagram, line: *MimamsaInternalLine): i64 {
+    if (_mimamsa_is_particle_type(line.particle_type) == 0) { return MIMAMSA_ERR_COMPUTATION; }
+    var copy: MimamsaInternalLine;                                     # the list's growth frees what `line` may lie in
+    memcpy(&copy, line, sizeof(MimamsaInternalLine));
+    return _mimamsa_buf_append(_mimamsa_diagram_internal(d), &copy, 1, sizeof(MimamsaInternalLine));
+}
+
+# The same for the external lines.
+fn mimamsa_tree_diagram_add_external_line(d: *MimamsaTreeDiagram, line: *MimamsaExternalLine): i64 {
+    if (_mimamsa_is_particle_type(line.particle_type) == 0) { return MIMAMSA_ERR_COMPUTATION; }
+    var copy: MimamsaExternalLine;
+    memcpy(&copy, line, sizeof(MimamsaExternalLine));
+    return _mimamsa_buf_append(_mimamsa_diagram_external(d), &copy, 1, sizeof(MimamsaExternalLine));
+}
+
+# Vertex `k` of `d`, from 0, or 0 when it has none there. It is the diagram's own, and stays at its place until a vertex
+# is added.
+#must_use
+fn mimamsa_tree_diagram_vertex_at(d: *MimamsaTreeDiagram, k): *MimamsaVertex {
+    if (k < 0 || k >= d.vertices.len) { return 0; }
+    return d.vertices.ptr + k * sizeof(MimamsaVertex);
+}
+
+# The same for the internal lines.
+#must_use
+fn mimamsa_tree_diagram_internal_line_at(d: *MimamsaTreeDiagram, k): *MimamsaInternalLine {
+    if (k < 0 || k >= d.internal_lines.len) { return 0; }
+    return d.internal_lines.ptr + k * sizeof(MimamsaInternalLine);
+}
+
+# The same for the external lines.
+#must_use
+fn mimamsa_tree_diagram_external_line_at(d: *MimamsaTreeDiagram, k): *MimamsaExternalLine {
+    if (k < 0 || k >= d.external_lines.len) { return 0; }
+    return d.external_lines.ptr + k * sizeof(MimamsaExternalLine);
+}
+
+# The momentum of the line at `line`, internal or external: both have it in the same place.
+#must_use
+fn _mimamsa_line_momentum(line): *MimamsaFourMomentum { return line + offsetof(MimamsaInternalLine, momentum); }
+
+# At `out`, 1 when the external lines of `d` conserve four-momentum, Σ p_in = Σ p_out, or 0. Each component has to
+# balance to within 10⁻⁹ of the sum of the sizes of all components of all lines, whatever the energies. A component that
+# is not finite is MIMAMSA_ERR_NON_FINITE, and a sum of sizes past the largest f64 MIMAMSA_ERR_COMPUTATION (ADR 007 row
+# A10).
+fn mimamsa_tree_diagram_check_momentum_conservation(out, d: *MimamsaTreeDiagram, err: *MimamsaError): i64 {
+    var sum: f64[4];
+    for (var i = 0; i < 4; i = i + 1) { sum[i] = 0.0; }
+    var scale: f64 = 0.0;
+    for (var k = 0; k < d.external_lines.len; k = k + 1) {
+        var line: *MimamsaExternalLine = mimamsa_tree_diagram_external_line_at(d, k);
+        var sign: f64 = -1.0;
+        if (line.incoming != 0) { sign = 1.0; }
+        var p = _mimamsa_line_momentum(line);
+        var e = mimamsa_require_all_finite(p, 4, "check_momentum_conservation", err);
+        if (e != MIMAMSA_ERR_NONE) { return e; }
+        for (var i = 0; i < 4; i = i + 1) {
+            var at = p;
+            var c: f64 = load64(at + 8 * i);
+            sum[i] = sum[i] + sign * c;
+            scale = scale + f64_abs(c);
+        }
+    }
+    var code = mimamsa_ensure_finite(&scale, scale, "check_momentum_conservation", err);
+    if (code != MIMAMSA_ERR_NONE) { return code; }
+    var bound: f64 = 0.000000001 * scale;
+    var balanced = 1;
+    for (var i = 0; i < 4; i = i + 1) {
+        if (f64_abs(sum[i]) > bound) { balanced = 0; }
+    }
+    store64(out, balanced);
+    return MIMAMSA_ERR_NONE;
+}
+
+# The amplitude of `d` at `out`: the product of its vertices' couplings and of its internal lines' propagators, with
+# MIMAMSA_DEFAULT_EPSILON for their regulator. They are scalar factors: the matrices of a fermion's line and the metric
+# of a photon's are the caller's. A line whose particle is no MIMAMSA_PARTICLE_TYPE_* is MIMAMSA_ERR_COMPUTATION.
+fn mimamsa_tree_level_amplitude(out: *MimamsaComplex, d: *MimamsaTreeDiagram, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::feynman::tree_level_amplitude");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var amplitude: MimamsaComplex;
+    var factor: MimamsaComplex;
+    var e = MIMAMSA_ERR_NONE;
+    amplitude.re = 1.0;
+    amplitude.im = 0.0;
+    for (var k = 0; k < d.vertices.len; k = k + 1) {
+        var v: *MimamsaVertex = mimamsa_tree_diagram_vertex_at(d, k);
+        var g: f64 = v.coupling;
+        e = mimamsa_require_finite(g, "tree_level_amplitude", err);
+        if (e != MIMAMSA_ERR_NONE) { return e; }
+        cx_scale_into(&amplitude, &amplitude, load64(&g));
+    }
+    for (var k = 0; k < d.internal_lines.len; k = k + 1) {
+        var line: *MimamsaInternalLine = mimamsa_tree_diagram_internal_line_at(d, k);
+        var p = _mimamsa_line_momentum(line);
+        match line.particle_type {
+            MIMAMSA_PARTICLE_TYPE_SCALAR => {
+                e = mimamsa_scalar_propagator(&factor, p, line.mass_gev, MIMAMSA_DEFAULT_EPSILON, err);
+            }
+            MIMAMSA_PARTICLE_TYPE_FERMION => {
+                e = mimamsa_scalar_propagator(&factor, p, line.mass_gev, MIMAMSA_DEFAULT_EPSILON, err);
+            }
+            MIMAMSA_PARTICLE_TYPE_PHOTON => {
+                e = mimamsa_gauge_boson_propagator(&factor, p, MIMAMSA_DEFAULT_EPSILON, err);
+            }
+            _ => {
+                e = _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "tree_level_amplitude: {i} is no particle type",
+                  line.particle_type);
+            }
+        }
+        if (e != MIMAMSA_ERR_NONE) { return e; }
+        cx_mul_into(&amplitude, &amplitude, &factor);
+    }
+    return mimamsa_ensure_finite_complex(out, &amplitude, "tree_level_amplitude", err);
+}
+
+# ── kinematics and cross sections ───────────────────────────────────────────────────────────────────────────────────
+
+# Mandelstam's s = (p₁ + p₂)² (GeV²) at `out`: the square of the energy in the centre of mass.
+fn mimamsa_mandelstam_s(out, p1: *MimamsaFourMomentum, p2: *MimamsaFourMomentum, err: *MimamsaError): i64 {
+    var total: MimamsaFourMomentum;
+    var e = mimamsa_four_momentum_add(&total, p1, p2, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_four_momentum_invariant_mass_sq(out, &total, err);
+}
+
+# Mandelstam's t = (p₁ − p₃)² (GeV²) at `out`.
+fn mimamsa_mandelstam_t(out, p1: *MimamsaFourMomentum, p3: *MimamsaFourMomentum, err: *MimamsaError): i64 {
+    var moved: MimamsaFourMomentum;
+    var e = mimamsa_four_momentum_sub(&moved, p1, p3, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_four_momentum_invariant_mass_sq(out, &moved, err);
+}
+
+# Mandelstam's u = (p₁ − p₄)² (GeV²) at `out`: mimamsa_mandelstam_t with the other particle that goes out.
+fn mimamsa_mandelstam_u(out, p1: *MimamsaFourMomentum, p4: *MimamsaFourMomentum, err: *MimamsaError): i64 {
+    return mimamsa_mandelstam_t(out, p1, p4, err);
+}
+
+# At `out`, 1 when s + t + u is the sum of the squares of the `n` masses (GeV) at `masses_gev`, or 0: to within 10⁻⁹ of
+# |s| + |t| + |u| + Σm². A sum of sizes past the largest f64 is MIMAMSA_ERR_COMPUTATION (ADR 007 row A10).
+fn mimamsa_verify_mandelstam_identity(out, s: f64, t: f64, u: f64, masses_gev, n, err: *MimamsaError): i64 {
+    var context = "verify_mandelstam_identity";
+    var e = _mimamsa_require_both_finite(s, t, context, err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_require_finite(u, context, err); }
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_require_all_finite(masses_gev, n, context, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var sum_m2: f64 = 0.0;                                                                      # lit: the empty sum
+    for (var k = 0; k < n; k = k + 1) {
+        var m: f64 = load64(masses_gev + 8 * k);
+        sum_m2 = sum_m2 + m * m;
+    }
+    var sum: f64 = s + t + u;
+    var scale: f64 = f64_abs(s) + f64_abs(t) + f64_abs(u) + sum_m2;
+    e = mimamsa_ensure_finite(&scale, scale, context, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var gap: f64 = sum - sum_m2;
+    store64(out, f64_abs(gap) <= 0.000000001 * scale);
+    return MIMAMSA_ERR_NONE;
+}
+
+# The differential cross section dσ/dΩ = |M|²/(64π² s) (GeV⁻²) at `out` of two particles into two in the centre of mass,
+# for |M|² of 0 or more and s (GeV²) above 0. The momenta before and after are equal in size, as they are for an
+# elastic collision or without masses; otherwise multiply by |p_f|/|p_i|.
+fn mimamsa_differential_cross_section_2to2(out, amplitude_sq: f64, s_mandelstam: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::feynman::differential_cross_section_2to2");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = _mimamsa_require_both_finite(amplitude_sq, s_mandelstam, "differential_cross_section_2to2", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (amplitude_sq < 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::feynman", "|M|² must be non-negative",
+          "amplitude_sq={:?}", amplitude_sq);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION,
+          "differential_cross_section_2to2: |M|² must be non-negative");
+    }
+    if (s_mandelstam <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::feynman",
+          "differential_cross_section_2to2: s must be positive", "s_mandelstam={:?}", s_mandelstam);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "differential_cross_section_2to2: s must be positive");
+    }
+    var sigma: f64 = amplitude_sq / s_mandelstam / (64.0 * _MIMAMSA_PI * _MIMAMSA_PI);         # ADR 007 row A7
+    return mimamsa_ensure_finite(out, sigma, "differential_cross_section_2to2", err);
+}
+
+# The total cross section σ = |M|²/(16π s) (GeV⁻²) at `out` of two particles into two without mass, for the same |M|² in
+# every direction: 4π times mimamsa_differential_cross_section_2to2.
+fn mimamsa_total_cross_section_2to2_massless(out, amplitude_sq: f64, s_mandelstam: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::feynman::total_cross_section_2to2_massless");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = _mimamsa_require_both_finite(amplitude_sq, s_mandelstam, "total_cross_section_2to2_massless", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (amplitude_sq < 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::feynman", "|M|² must be non-negative",
+          "amplitude_sq={:?}", amplitude_sq);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION,
+          "total_cross_section_2to2_massless: |M|² must be non-negative");
+    }
+    if (s_mandelstam <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::feynman",
+          "total_cross_section_2to2_massless: s must be positive", "s_mandelstam={:?}", s_mandelstam);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "total_cross_section_2to2_massless: s must be positive");
+    }
+    var sigma: f64 = amplitude_sq / s_mandelstam / (16.0 * _MIMAMSA_PI);                       # ADR 007 row A7
+    return mimamsa_ensure_finite(out, sigma, "total_cross_section_2to2_massless", err);
+}
+
+# ── JSON ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The name serde gives a ParticleType, or "" for a number that is none.
+#must_use
+#pure
+fn _mimamsa_particle_type_name(k): cstring {
+    match k {
+        MIMAMSA_PARTICLE_TYPE_SCALAR => { return "Scalar"; }
+        MIMAMSA_PARTICLE_TYPE_FERMION => { return "Fermion"; }
+        MIMAMSA_PARTICLE_TYPE_PHOTON => { return "Photon"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# Appends the ParticleType `k` as serde_json writes it. A number that is none is MIMAMSA_ERR_COMPUTATION, with nothing
+# written.
+fn mimamsa_particle_type_to_json(k, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_write_variant(k, &_mimamsa_particle_type_name, 3, out);
+}
+
+# Reads the `n` bytes at `p` as a ParticleType into the word at `out`, as mimamsa_interval_type_from_json does.
+fn mimamsa_particle_type_from_json(out, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_variant(out, p, n, err, &_mimamsa_particle_type_name, 3);
+}
+
+# The end of a `_to_json`, whose parts gave the codes that `e` joins by `|`: after a failure, `out.len` is `before`
+# again. A part gives MIMAMSA_ERR_COMPUTATION, 8, or MIMAMSA_ERR_OUT_OF_MEMORY, 10, and the two together are 10.
+fn _mimamsa_json_whole(out: *MimamsaBuf, before, e): i64 {
+    if (e != MIMAMSA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Appends the JSON of the particle whose number is the word at `p`.
+fn _mimamsa_json_put_particle(p, out: *MimamsaBuf): i64 { return mimamsa_particle_type_to_json(load64(p), out); }
+
+# A particle from the node `v`, its number to the word at `out`.
+fn _mimamsa_json_particle(r: *MimamsaJson, v, out): i64 {
+    store64(out, _mimamsa_json_variant(r, v, &_mimamsa_particle_type_name, 3));
+    return 0;
+}
+
+# A vertex from the node `v`. The list is made before anything is read, so it can be dropped whatever the outcome.
+fn _mimamsa_json_vertex(r: *MimamsaJson, v, out: *MimamsaVertex): i64 {
+    mimamsa_vertex_init(out, r.owner);
+    v = _mimamsa_json_struct(r, v, 2);
+    out.coupling = _mimamsa_json_f64(r, _mimamsa_json_field(r, v, 0, "coupling"));
+    var node = _mimamsa_json_field(r, v, 1, "particles");
+    return _mimamsa_json_list(r, node, &_mimamsa_json_particle, 8, _mimamsa_vertex_particles(out));
+}
+
+# Appends `v` as serde_json writes 1.0.1's Vertex. A particle that is none is MIMAMSA_ERR_COMPUTATION, and memory that
+# is refused MIMAMSA_ERR_OUT_OF_MEMORY; `out` is then as it was.
+fn mimamsa_vertex_to_json(v: *MimamsaVertex, out: *MimamsaBuf): i64 {
+    var before = out.len;
+    var e = _mimamsa_buf_cstr(out, "{") | _mimamsa_json_put_key(out, "coupling");
+    e = e | _mimamsa_json_put_f64(out, v.coupling) | _mimamsa_json_put_key(out, "particles");
+    e = e | _mimamsa_json_put_list(out, _mimamsa_vertex_particles(v), &_mimamsa_json_put_particle, 8);
+    return _mimamsa_json_whole(out, before, e | _mimamsa_buf_cstr(out, "}"));
+}
+
+# Reads the `n` bytes at `p` as 1.0.1 reads a Vertex into `out`, which is one already: its particles are freed, and the
+# new ones come from the same owner. Anything else is MIMAMSA_ERR_DESERIALIZE with the reason, and memory that is
+# refused MIMAMSA_ERR_OUT_OF_MEMORY; `out` is then as it was.
+fn mimamsa_vertex_from_json(out: *MimamsaVertex, p, n, err: *MimamsaError): i64 {
+    var read: MimamsaVertex;
+    var r: MimamsaJson;
+    var v = _mimamsa_json_open(&r, p, n, err);
+    r.owner = out.particles.owner;
+    _mimamsa_json_vertex(&r, v, &read);
+    var e = _mimamsa_json_close(&r);
+    if (e != MIMAMSA_ERR_NONE) {
+        mimamsa_vertex_drop(&read);
+        return e;
+    }
+    mimamsa_vertex_drop(out);
+    memcpy(out, &read, sizeof(MimamsaVertex));
+    return MIMAMSA_ERR_NONE;
+}
+
+# The first two fields of a line, its particle and its momentum, from the struct node `v`.
+fn _mimamsa_json_line(r: *MimamsaJson, v, line): i64 {
+    _mimamsa_json_particle(r, _mimamsa_json_field(r, v, 0, "particle_type"), line);
+    var node = _mimamsa_json_field(r, v, 1, "momentum");
+    return _mimamsa_json_record(r, node, _mimamsa_line_momentum(line), _MIMAMSA_FOUR_MOMENTUM_SHAPE);
+}
+
+# Appends the same two, and the third field's name.
+fn _mimamsa_json_put_line(line, third: cstring, out: *MimamsaBuf): i64 {
+    var e = _mimamsa_buf_cstr(out, "{") | _mimamsa_json_put_key(out, "particle_type");
+    e = e | _mimamsa_json_put_particle(line, out) | _mimamsa_json_put_key(out, "momentum");
+    return e | mimamsa_four_momentum_to_json(_mimamsa_line_momentum(line), out) | _mimamsa_json_put_key(out, third);
+}
+
+# An internal line from the node `v`.
+fn _mimamsa_json_internal(r: *MimamsaJson, v, out: *MimamsaInternalLine): i64 {
+    v = _mimamsa_json_struct(r, v, 3);
+    _mimamsa_json_line(r, v, out);
+    out.mass_gev = _mimamsa_json_f64(r, _mimamsa_json_field(r, v, 2, "mass_gev"));
+    return 0;
+}
+
+# Appends `line` as serde_json writes 1.0.1's InternalLine, with mimamsa_vertex_to_json's refusals.
+fn mimamsa_internal_line_to_json(line: *MimamsaInternalLine, out: *MimamsaBuf): i64 {
+    var before = out.len;
+    var e = _mimamsa_json_put_line(line, "mass_gev", out) | _mimamsa_json_put_f64(out, line.mass_gev);
+    return _mimamsa_json_whole(out, before, e | _mimamsa_buf_cstr(out, "}"));
+}
+
+# Reads the `n` bytes at `p` as 1.0.1 reads an InternalLine. Its numbers are not checked beyond being finite. Anything
+# else is MIMAMSA_ERR_DESERIALIZE with the reason, and `out` is then as it was.
+fn mimamsa_internal_line_from_json(out: *MimamsaInternalLine, p, n, err: *MimamsaError): i64 {
+    var read: MimamsaInternalLine;
+    var r: MimamsaJson;
+    _mimamsa_json_internal(&r, _mimamsa_json_open(&r, p, n, err), &read);
+    var e = _mimamsa_json_close(&r);
+    if (e == MIMAMSA_ERR_NONE) { memcpy(out, &read, sizeof(MimamsaInternalLine)); }
+    return e;
+}
+
+# An external line from the node `v`.
+fn _mimamsa_json_external(r: *MimamsaJson, v, out: *MimamsaExternalLine): i64 {
+    v = _mimamsa_json_struct(r, v, 3);
+    _mimamsa_json_line(r, v, out);
+    out.incoming = _mimamsa_json_bool(r, _mimamsa_json_field(r, v, 2, "incoming"));
+    return 0;
+}
+
+# Appends `line` as serde_json writes 1.0.1's ExternalLine, with mimamsa_vertex_to_json's refusals.
+fn mimamsa_external_line_to_json(line: *MimamsaExternalLine, out: *MimamsaBuf): i64 {
+    var before = out.len;
+    var e = _mimamsa_json_put_line(line, "incoming", out) | _mimamsa_json_put_bool(out, line.incoming);
+    return _mimamsa_json_whole(out, before, e | _mimamsa_buf_cstr(out, "}"));
+}
+
+# Reads the `n` bytes at `p` as an ExternalLine, as mimamsa_internal_line_from_json reads its line.
+fn mimamsa_external_line_from_json(out: *MimamsaExternalLine, p, n, err: *MimamsaError): i64 {
+    var read: MimamsaExternalLine;
+    var r: MimamsaJson;
+    _mimamsa_json_external(&r, _mimamsa_json_open(&r, p, n, err), &read);
+    var e = _mimamsa_json_close(&r);
+    if (e == MIMAMSA_ERR_NONE) { memcpy(out, &read, sizeof(MimamsaExternalLine)); }
+    return e;
+}
+
+# Appends `d` as serde_json writes 1.0.1's TreeDiagram, with mimamsa_vertex_to_json's refusals.
+fn mimamsa_tree_diagram_to_json(d: *MimamsaTreeDiagram, out: *MimamsaBuf): i64 {
+    var before = out.len;
+    var vertices: *MimamsaBuf = _mimamsa_diagram_vertices(d);
+    var internal: *MimamsaBuf = _mimamsa_diagram_internal(d);
+    var external: *MimamsaBuf = _mimamsa_diagram_external(d);
+    var e = _mimamsa_buf_cstr(out, "{") | _mimamsa_json_put_key(out, "vertices");
+    e = e | _mimamsa_json_put_list(out, vertices, &mimamsa_vertex_to_json, sizeof(MimamsaVertex));
+    e = e | _mimamsa_json_put_key(out, "internal_lines");
+    e = e | _mimamsa_json_put_list(out, internal, &mimamsa_internal_line_to_json, sizeof(MimamsaInternalLine));
+    e = e | _mimamsa_json_put_key(out, "external_lines");
+    e = e | _mimamsa_json_put_list(out, external, &mimamsa_external_line_to_json, sizeof(MimamsaExternalLine));
+    return _mimamsa_json_whole(out, before, e | _mimamsa_buf_cstr(out, "}"));
+}
+
+# Reads the `n` bytes at `p` as 1.0.1 reads a TreeDiagram into `out`, which is one already, as mimamsa_vertex_from_json
+# reads a vertex.
+fn mimamsa_tree_diagram_from_json(out: *MimamsaTreeDiagram, p, n, err: *MimamsaError): i64 {
+    var read: MimamsaTreeDiagram;
+    var r: MimamsaJson;
+    var v = _mimamsa_json_struct(&r, _mimamsa_json_open(&r, p, n, err), 3);
+    r.owner = out.vertices.owner;
+    mimamsa_tree_diagram_init(&read, r.owner);
+    var node = _mimamsa_json_field(&r, v, 0, "vertices");
+    var vertices: *MimamsaBuf = _mimamsa_diagram_vertices(&read);
+    _mimamsa_json_list(&r, node, &_mimamsa_json_vertex, sizeof(MimamsaVertex), vertices);
+    node = _mimamsa_json_field(&r, v, 1, "internal_lines");
+    var internal: *MimamsaBuf = _mimamsa_diagram_internal(&read);
+    _mimamsa_json_list(&r, node, &_mimamsa_json_internal, sizeof(MimamsaInternalLine), internal);
+    node = _mimamsa_json_field(&r, v, 2, "external_lines");
+    var external: *MimamsaBuf = _mimamsa_diagram_external(&read);
+    _mimamsa_json_list(&r, node, &_mimamsa_json_external, sizeof(MimamsaExternalLine), external);
+    var e = _mimamsa_json_close(&r);
+    if (e != MIMAMSA_ERR_NONE) {
+        mimamsa_tree_diagram_drop(&read);
+        return e;
+    }
+    mimamsa_tree_diagram_drop(out);
+    memcpy(out, &read, sizeof(MimamsaTreeDiagram));
+    return MIMAMSA_ERR_NONE;
+}

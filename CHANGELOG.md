@@ -50,6 +50,10 @@ The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/hisab-mim
 - **propagator** — a scalar's propagator, a fermion's scalar factor and a gauge boson's propagator by momentum, and the scalar's by time at one place. They write a `MimamsaComplex`. Above 10⁷⁷ GeV they are no longer 0 (row A9), and at a large cutoff the last one keeps its imaginary part (row A4).
 - **vacuum** — the zero-point energy of a mode and of a box, Casimir's force and energy per area, and the vacuum's energy density with a cutoff and in dimensional regularization.
 - JSON functions for `FourMomentum`, `FieldType` and `GaugeChoice`; 7,044 golden rows, 56 of M4's 103 tests, four of its benchmarks, and a fuzz harness over random momenta.
+- **M4 part 2, which closes M4.**
+- **coupling** — the β-functions of QED and QCD at one loop, `mimamsa_is_asymptotically_free`, each coupling run from one energy to another by Runge and Kutta's method or in closed form, and `MimamsaCouplingAnalysis`. A run across a Landau pole is `MIMAMSA_ERR_DIVERGENCE`. The runs no longer fail where μ/μ₀ leaves the range ([ADR 007](docs/adr/007-port-divergences.md), row A7), and more steps no longer cost digits (row A14).
+- **feynman** — `MimamsaVertex`, `MimamsaInternalLine`, `MimamsaExternalLine`, `MimamsaTreeDiagram` and `MIMAMSA_PARTICLE_TYPE_*`; a diagram's momentum balance and amplitude, Mandelstam's s, t and u with their identity, and the differential and total cross sections of two particles into two. A vertex and a diagram own their lists: make one with `_init`, fill it with `_add_*`, and give its memory back with `_drop`. Sums whose size leaves the range are refused, where 1.0.1 called them balanced (row A10).
+- JSON functions for `ParticleType`, `Vertex`, `InternalLine`, `ExternalLine`, `TreeDiagram` and `CouplingAnalysis`; 6,474 golden rows, the other 47 of M4's tests and three of its benchmarks, and a fuzz harness over random diagrams.
 - `CLAUDE.md`, and `docs/benchmarks-rust-v-cyrius.md`, holding 1.0.1's recorded 20 benchmarks as the Rust column.
 
 ### Changed

@@ -1,5 +1,5 @@
-# quantum_field.bcyr — the twins of 1.0.1's criterion benches of propagators and the vacuum, on the same arguments
-# (docs/benchmarks-rust-v-cyrius.md).
+# quantum_field.bcyr — the twins of 1.0.1's criterion benches of propagators, the vacuum and the couplings, on the same
+# arguments (docs/benchmarks-rust-v-cyrius.md).
 
 include "src/constants.cyr"
 include "src/crmath_ext.cyr"
@@ -12,6 +12,8 @@ include "src/json.cyr"
 include "src/quantum_field.cyr"
 include "src/propagator.cyr"
 include "src/vacuum.cyr"
+include "src/coupling.cyr"
+include "src/feynman.cyr"
 
 const WINDOWS = 15;       # the least of these is the figure to read on a busy host
 
@@ -31,6 +33,12 @@ fn call(which): i64 {
         3 => { return mimamsa_zero_point_energy_sum(&out, size, 1000000, 0); }
         # rust benches/benchmarks.rs: scalar_propagator_position_space_n4096
         4 => { return mimamsa_scalar_propagator_position_space(&out, size, size, 4096, 50.0, 0); }
+        # rust benches/benchmarks.rs: running_coupling_qed_analytic
+        5 => { return mimamsa_running_coupling_qed_analytic(&out, size, MIMAMSA_M_Z_GEV, 1000.0, 0); }
+        # rust benches/benchmarks.rs: running_coupling_qcd_analytic
+        6 => { return mimamsa_running_coupling_qcd_analytic(&out, size, MIMAMSA_M_Z_GEV, 1000.0, 6, 0); }
+        # rust benches/benchmarks.rs: running_coupling_qcd_rk4_n100
+        7 => { return mimamsa_running_coupling_qcd(&out, size, MIMAMSA_M_Z_GEV, 1000.0, 5, 100, 0); }
         _ => { return 0; }
     }
     return 0;
@@ -60,6 +68,9 @@ fn main(): i64 {
     measure("casimir_force_per_area", 2, 0.000001, 65536);
     measure("zero_point_energy_sum_n1e6", 3, 0.000001, 65536);
     measure("scalar_propagator_position_space_n4096", 4, 1.0, 32);
+    measure("running_coupling_qed_analytic", 5, MIMAMSA_ALPHA, 65536);
+    measure("running_coupling_qcd_analytic", 6, MIMAMSA_ALPHA_S_MZ, 65536);
+    measure("running_coupling_qcd_rk4_n100", 7, MIMAMSA_ALPHA_S_MZ, 2048);
     return sink != 0;
 }
 

@@ -19,6 +19,9 @@ floor, 8 ns, is lost in them. Most of the time is the loop's: 200 values of the 
 calls each, or of 32 for the propagator by time. The loop's floor of 8 ns is in them. That propagator calls 8,192 sines, which take nine tenths
 of its time.
 
+**The other three of M4** (the same file and day) were taken at a load near 52: the least of 45 windows, of 65,536 calls each, or of 2,048 for the
+100 steps. The floor was 10 ns. Each closed form calls one correctly rounded `ln`, which takes half of its time.
+
 Figures are ns per call. "—" is a twin not yet landed. The names are criterion's; `n100` is 100 steps, and `n4096` 4,096 points.
 
 | Bench | Rust 1.0.1 | Cyrius |
@@ -34,9 +37,9 @@ Figures are ns per call. "—" is a twin not yet landed. The names are criterion
 | `luminosity_distance_curved_z1_n100` | 391 | 4,619 |
 | `scalar_propagator` | 5.1 | 105 |
 | `casimir_force_per_area` | 2.6 | 40 |
-| `running_coupling_qed_analytic` | 10.5 | — |
-| `running_coupling_qcd_analytic` | 12.3 | — |
-| `running_coupling_qcd_rk4_n100` | 4,452 | — |
+| `running_coupling_qed_analytic` | 10.5 | 154 |
+| `running_coupling_qcd_analytic` | 12.3 | 169 |
+| `running_coupling_qcd_rk4_n100` | 4,452 | 10,932 |
 | `scalar_propagator_position_space_n4096` | 80,886 | 979,690 |
 | `zero_point_energy_sum_n1e6` | 3.5 | 36 |
 | `holographic_bound` | 2.4 | — |

@@ -409,5 +409,77 @@ fn _par_fn(p, n, err: *MimamsaError, text: *MimamsaBuf): i64 {
         _par_silent(code, mimamsa_vacuum_energy_density_dimreg(&again, x0, x1, 0), &out, &again, 1);
         return 1 + _par_got_code(code, &out, "f", err, text);
     }
+    if (_par_eq(p, n, "quantum_field::coupling::beta_qed_one_loop") == 1) {
+        var code = mimamsa_beta_qed_one_loop(&out, x0, err);
+        _par_silent(code, mimamsa_beta_qed_one_loop(&again, x0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::coupling::beta_qcd_one_loop") == 1) {
+        var code = mimamsa_beta_qcd_one_loop(&out, x0, load64(in_at + 8), err);
+        _par_silent(code, mimamsa_beta_qcd_one_loop(&again, x0, load64(in_at + 8), 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::coupling::is_asymptotically_free") == 1) {
+        return 1 + _par_got(105, mimamsa_is_asymptotically_free(load64(in_at + 0)));
+    }
+    if (_par_eq(p, n, "quantum_field::coupling::running_coupling_qed") == 1) {
+        var code = mimamsa_running_coupling_qed(&out, x0, x1, x2, load64(in_at + 24), err);
+        _par_silent(code, mimamsa_running_coupling_qed(&again, x0, x1, x2, load64(in_at + 24), 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::coupling::running_coupling_qcd") == 1) {
+        var code = mimamsa_running_coupling_qcd(&out, x0, x1, x2, load64(in_at + 24), load64(in_at + 32), err);
+        _par_silent(code, mimamsa_running_coupling_qcd(&again, x0, x1, x2, load64(in_at + 24), load64(in_at + 32), 0),
+          &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::coupling::running_coupling_qed_analytic") == 1) {
+        var code = mimamsa_running_coupling_qed_analytic(&out, x0, x1, x2, err);
+        _par_silent(code, mimamsa_running_coupling_qed_analytic(&again, x0, x1, x2, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::coupling::running_coupling_qcd_analytic") == 1) {
+        var code = mimamsa_running_coupling_qcd_analytic(&out, x0, x1, x2, load64(in_at + 24), err);
+        _par_silent(code, mimamsa_running_coupling_qcd_analytic(&again, x0, x1, x2, load64(in_at + 24), 0), &out,
+          &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::feynman::mandelstam_s") == 1) {
+        var r0: MimamsaFourMomentum;
+        memcpy(&r0, in_at + 0, 32);
+        var r4: MimamsaFourMomentum;
+        memcpy(&r4, in_at + 32, 32);
+        var code = mimamsa_mandelstam_s(&out, &r0, &r4, err);
+        _par_silent(code, mimamsa_mandelstam_s(&again, &r0, &r4, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::feynman::mandelstam_t") == 1) {
+        var r0: MimamsaFourMomentum;
+        memcpy(&r0, in_at + 0, 32);
+        var r4: MimamsaFourMomentum;
+        memcpy(&r4, in_at + 32, 32);
+        var code = mimamsa_mandelstam_t(&out, &r0, &r4, err);
+        _par_silent(code, mimamsa_mandelstam_t(&again, &r0, &r4, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::feynman::mandelstam_u") == 1) {
+        var r0: MimamsaFourMomentum;
+        memcpy(&r0, in_at + 0, 32);
+        var r4: MimamsaFourMomentum;
+        memcpy(&r4, in_at + 32, 32);
+        var code = mimamsa_mandelstam_u(&out, &r0, &r4, err);
+        _par_silent(code, mimamsa_mandelstam_u(&again, &r0, &r4, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::feynman::differential_cross_section_2to2") == 1) {
+        var code = mimamsa_differential_cross_section_2to2(&out, x0, x1, err);
+        _par_silent(code, mimamsa_differential_cross_section_2to2(&again, x0, x1, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "quantum_field::feynman::total_cross_section_2to2_massless") == 1) {
+        var code = mimamsa_total_cross_section_2to2_massless(&out, x0, x1, err);
+        _par_silent(code, mimamsa_total_cross_section_2to2_massless(&again, x0, x1, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
     return 0;
 }

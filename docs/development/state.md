@@ -24,9 +24,10 @@ The plan of record is [`hisab-mimamsa-port-plan.md`](hisab-mimamsa-port-plan.md)
 | M2 part 1: `lorentz` and `metric`, the first physics | done 2026-12-23 (5c550c8) |
 | M2 part 2: `black_hole`, `geodesic`, `lensing`. It closes M2 | done 2026-12-23 (67dcd5c) |
 | M3: `friedmann` and `expansion`, in one part | done 2026-12-23 (03e26eb) |
-| M4 part 1: `quantum_field` (the momenta), `propagator`, `vacuum` | done 2026-12-23, awaiting the maintainer's commit |
-| M4 part 2: `coupling`, `feynman`. It closes M4 | next |
-| M5–M7 | — |
+| M4 part 1: `quantum_field` (the momenta), `propagator`, `vacuum` | done 2026-12-23 (aeed2be) |
+| M4 part 2: `coupling`, `feynman`. It closes M4 | done 2026-12-23, awaiting the maintainer's commit |
+| M5: `holographic`, `fixed_point` | next |
+| M6, M7 | — |
 
 **The constants are settled**: the maintainer accepted R10 to R13 on 2026-12-22 (plan §14). `src/constants.cyr` is generated from them.
 
@@ -203,6 +204,33 @@ to A14.
   the examples (M7) and the guides' code blocks. The CI job's commands pass on a fresh copy of the files git would commit; the workflow itself has
   not run, which needs a push.
 
+### M4 part 2, 2026-12-23
+
+- **`src/coupling.cyr`**: the β-functions of QED and QCD at one loop, asymptotic freedom, and each coupling carried from one energy to another, by
+  hisab's RK4 or in closed form, with the Landau poles refused; `MimamsaCouplingAnalysis`. **`src/feynman.cyr`**: `MIMAMSA_PARTICLE_TYPE_*`,
+  vertices, lines and `MimamsaTreeDiagram`, whether a diagram keeps its momentum, its amplitude, Mandelstam's s, t and u with their identity, and
+  the two cross sections. **It closes M4**: `LANDED` has M4, so the ledgers require all of its tests, benches and public items.
+- **The first records that own lists** (D14). A vertex and a diagram have `_init`, `_drop` and `_clone`, functions that add a copy of a thing, and
+  functions that give one by its number. A refused allocation leaves everything as it was, and a read of JSON takes its memory from the owner of
+  the record that it fills. For this, a document being read (`src/json.cyr`) knows an owner.
+- **[ADR 007](../adr/007-port-divergences.md)'s row 15 was wrong and is corrected.** It said that hisab 3.6.0 refuses a Runge-Kutta state that
+  overflows. Measured, hisab returns the infinity, and this library's check of its result refuses it: the same code as 1.0.1, with "result is
+  -inf" where 1.0.1 has "result is NaN". No argument reaches hisab's own refusal, in either library. The model said the same as the row and is
+  corrected with it. No row is new. `n_f` outside Rust's `u8` and fewer than one step are refused (row 7), and so is a particle that is none (row
+  6).
+- **6,474 golden rows**, bit for bit on the three targets: 3,741 of `coupling` and 2,733 of `feynman`, of which 764 have lists.
+- **M4's 103 tests are all ported**, as are its 7 benches ([figures](../benchmarks-rust-v-cyrius.md)) and its 111 public items. The six types of
+  this part left the stand-ins of `tests/json_types.cyr` for the library's own JSON functions.
+- **The three new benches are slower than Rust's**: 154 and 169 ns against 10.5 and 12.3 for the closed forms, half of it their one correctly
+  rounded `ln`, and 10.9 µs against 4.5 for 100 steps of RK4.
+- **Fuzzing**: `tests/quantum_field.fcyr` now makes 135,000 calls over 27 functions, and a new harness, `tests/diagrams.fcyr`, builds, copies,
+  writes, reads and drops 12,000 diagrams, a third of them with memory that runs out.
+- **104 faults planted in copies are all reported.** The first run missed five. Two of them change no result, whatever the input, and one showed a
+  branch in the source that did nothing; it is gone. The other two were gaps in the `feynman` suite, which now has the checks.
+- **Checks**, at 6.7.24: `gates.sh` is green, 55 steps in 1,031 seconds on a busy host. The suites run all 142 public functions. It skips by name
+  the examples (M7) and the guides' code blocks. The CI job's commands pass on a fresh copy of the files git would commit; the workflow itself has
+  not run, which needs a push.
+
 ## Toolchain
 
 - **Cyrius pin**: 6.7.24 (`cyrius.cyml` `[package].cyrius`), hisab 3.6.0's own
@@ -214,16 +242,16 @@ to A14.
   at `rust-old/`.
 - **Cyrius port**: `constants`, `crmath_ext`, `mathx`, `numtext`, `owned`, `error`, `logging`, `json`, `lorentz`,
   `metric`, `black_hole`, `geodesic`, `lensing`,
-  `friedmann`, `expansion`, `quantum_field`, `propagator` and `vacuum`, 3,333 lines as a bundle, and the scaffold's binary, `src/main.cyr`.
+  `friedmann`, `expansion`, `quantum_field`, `propagator`, `vacuum`, `coupling` and `feynman`, 4,133 lines as a bundle, and the scaffold's binary, `src/main.cyr`.
 
 ## Tests
 
-1,441 assertions in 21 suites: `logging` 432, `mathx` 393, `crmath` 61, `foundation` 60, `lorentz` 55, `adversarial` 51, `invariants` 35,
-`buffers` 34, `friedmann` 34, `propagator` 34, `quantum_field` 30, `geodesic` 27, `serde_roundtrip` 27, `vacuum` 27, `metric` 26, `expansion` 26,
-`black_hole` 25, `lensing` 21, `constants` 14, `hisab` 10 and `parity` 19, which replays the corpus (66,188 rows; `logging` replays its own 560).
-`adversarial`, `invariants` and `serde_roundtrip` run on the bundle, as a consumer takes it. The [Rust test ledger](rust-test-ledger.md) stands at
-220 of 360 (222 unit, 74 adversarial, 34 invariant, 17 serde, 4 integration, 9 doc), and the public surface at 226 of 369 items: those of M1 (33),
-M2 (105) and M3 (36) are all there, and 52 of M4's 111.
+1,721 assertions in 23 suites: `logging` 559, `mathx` 393, `feynman` 83, `crmath` 61, `foundation` 60, `adversarial` 59, `lorentz` 55, `coupling`
+46, `invariants` 42, `buffers` 34, `friedmann` 34, `propagator` 34, `serde_roundtrip` 34, `quantum_field` 30, `geodesic` 27, `vacuum` 27,
+`expansion` 26, `metric` 26, `black_hole` 25, `lensing` 21, `constants` 14, `hisab` 10 and `parity` 21, which replays the corpus (72,662 rows;
+`logging` replays its own 560). `adversarial`, `invariants` and `serde_roundtrip` run on the bundle, as a consumer takes it. The [Rust test
+ledger](rust-test-ledger.md) stands at 267 of 360 (222 unit, 74 adversarial, 34 invariant, 17 serde, 4 integration, 9 doc), and the public surface
+at 285 of 369 items: those of M1 (33), M2 (105), M3 (36) and M4 (111) are all there.
 
 ## Dependencies
 
@@ -241,7 +269,6 @@ No project beside this one on the maintainer's machine names hisab-mimamsa in it
 
 ## Next
 
-M4 part 2 (plan §7): `coupling`, on hisab's RK4, and `feynman`, the first records with lists of their own. Their truth and models stand since M0
-part 3.
+M5 (plan §7): `holographic` and `fixed_point`, in one part. Their truth and models stand since M0 part 3.
 
 `rust-old/` is still needed: `spec_facts.py --check` compares the record with it.

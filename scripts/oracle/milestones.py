@@ -6,7 +6,7 @@ rust_test_ledger.py its tests and benches. A test in `tests/` lands with the las
 """
 import rustsrc as R
 
-LANDED = ["M1", "M2", "M3"]                              # "M7" carries the doc tests and the examples
+LANDED = ["M1", "M2", "M3", "M4"]                          # "M7" carries the doc tests and the examples
 
 ORDER = ["M1", "M2", "M3", "M4", "M5", "M6", "M7"]
 FILES = {f: "M1" if "/" not in f else "M2" if f.startswith("relativity/") else "M3" if f.startswith("cosmology/")

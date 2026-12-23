@@ -181,7 +181,8 @@ def _quotient_error(p, pe, q, m):
 
 
 def rk4_steps(f, t0, y0, t_end, n):
-    """y(t_end), or None where hisab refuses: n below 1, or an end or a state that is not finite."""
+    """y(t_end), or None where hisab refuses: n below 1, or a t0, y0 or t_end that is not finite. A state that overflows on the
+    way is no refusal: hisab returns the infinity or NaN it becomes."""
     if n < 1 or not _finite(t0, y0, t_end):
         return None
     u, ru, span = 1.0, 1.0, abs(t_end - t0)

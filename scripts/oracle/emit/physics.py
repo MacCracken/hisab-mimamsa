@@ -16,6 +16,7 @@ import random
 from typing import Callable, NamedTuple
 
 import golden as G
+from emit import diagrams
 from emit import error
 from emit import jsonread as JR
 from model import cosmology as CO
@@ -57,6 +58,8 @@ EX = "cosmology::expansion::"
 QF = "quantum_field::FourMomentum::"
 PR = "quantum_field::propagator::"
 VA = "quantum_field::vacuum::"
+CU = "quantum_field::coupling::"
+FE = "quantum_field::feynman::"
 FNS = [
     Fn(SR + "lorentz_factor", "mimamsa_lorentz_factor", "lorentz", "f", "!f", "B", RE.lorentz_factor),
     Fn(SR + "beta", "mimamsa_beta", "lorentz", "f", "!f", "B", RE.beta),
@@ -135,6 +138,21 @@ FNS = [
     Fn(VA + "regularized_vacuum_energy_density", "mimamsa_regularized_vacuum_energy_density", "vacuum", "f", "!f", "B",
        QU.regularized_vacuum_energy_density),
     Fn(VA + "vacuum_energy_density_dimreg", "mimamsa_vacuum_energy_density_dimreg", "vacuum", "ff", "!f", "C", QU.vacuum_energy_density_dimreg),
+    Fn(CU + "beta_qed_one_loop", "mimamsa_beta_qed_one_loop", "coupling", "f", "!f", "B", QU.beta_qed_one_loop),
+    Fn(CU + "beta_qcd_one_loop", "mimamsa_beta_qcd_one_loop", "coupling", "fi", "!f", "B", QU.beta_qcd_one_loop),
+    Fn(CU + "is_asymptotically_free", "mimamsa_is_asymptotically_free", "coupling", "i", "i", "A", lambda n: int(QU.is_asymptotically_free(n)),
+       "flavours"),
+    Fn(CU + "running_coupling_qed", "mimamsa_running_coupling_qed", "coupling", "fffi", "!f", "C", QU.running_coupling_qed),
+    Fn(CU + "running_coupling_qcd", "mimamsa_running_coupling_qcd", "coupling", "fffii", "!f", "C", QU.running_coupling_qcd),
+    Fn(CU + "running_coupling_qed_analytic", "mimamsa_running_coupling_qed_analytic", "coupling", "fff", "!f", "C", QU.running_coupling_qed_analytic),
+    Fn(CU + "running_coupling_qcd_analytic", "mimamsa_running_coupling_qcd_analytic", "coupling", "fffi", "!f", "C", QU.running_coupling_qcd_analytic),
+    Fn(FE + "mandelstam_s", "mimamsa_mandelstam_s", "feynman", "MM", "!f", "B", QU.mandelstam_s),
+    Fn(FE + "mandelstam_t", "mimamsa_mandelstam_t", "feynman", "MM", "!f", "B", QU.mandelstam_t),
+    Fn(FE + "mandelstam_u", "mimamsa_mandelstam_u", "feynman", "MM", "!f", "B", QU.mandelstam_u, "feynman.mandelstam_t"),
+    Fn(FE + "differential_cross_section_2to2", "mimamsa_differential_cross_section_2to2", "feynman", "ff", "!f", "B",
+       QU.differential_cross_section_2to2),
+    Fn(FE + "total_cross_section_2to2_massless", "mimamsa_total_cross_section_2to2_massless", "feynman", "ff", "!f", "B",
+       QU.total_cross_section_2to2_massless),
 ]
 KINDS = JR.J.ENUMS["GeodesicType"]
 # a record argument: its cells, the model's type and the port's
@@ -232,6 +250,25 @@ TIMES = [
     (1e308, 1.0, 4, 1.7e308), (5e-324, 0.0, 2, 1e-323), (1.0, 1e300, 5, 1e10), (1.0, 1e22, 5, 50.0)]
 LENGTHS = [*WILD, *(10.0 ** k for k in range(-320, 309, 8)), 1e-6, 2e-6, 1e-9, 1e-80, 1e-81, 1e-82, 1e-107, 1e-108, 1e-109, 1e76, 1e77, 3e77, 1e78]
 MODES = [-2 ** 63, -1, 0, 1, 2, 10, 1000, 10 ** 6, 2 ** 53 - 1, 2 ** 53, 2 ** 53 + 1, 2 ** 63 - 513, 2 ** 63 - 512, 2 ** 63 - 1]
+FLAVOURS = [-2 ** 63, -1, 0, 1, 5, 6, 16, 17, 18, 255, 256, 2 ** 63 - 1]
+AT_Z = (0.1179, 91.1876, 1000.0)
+
+
+def poles(slope, flavours=()):
+    """Runs from 91.1876 GeV whose end is beside the Landau pole, where 1 + slope·α₀·ln(μ/μ₀) is 0, and on either side of it."""
+    out = []
+    for a in (0.1179, 0.5, 1.0 / 137.0):
+        end = 91.1876 * math.exp(-1.0 / (slope * a))
+        out += [(a, 91.1876, x, *flavours) for x in (*about(end), 0.999999 * end, 1.000001 * end, 0.5 * end, 2.0 * end)]
+    return out
+
+
+QED_SLOPE, QCD_SLOPE = -2.0 / (3.0 * math.pi), 23.0 / (6.0 * math.pi)
+RUNS = [*each_wild(AT_Z, *about(91.1876)), (0.1, 1e200, 1e-200), (0.1, 1e-200, 1e200), (0.1179, 5e-324, MOST), (0.1179, MOST, 5e-324), (1e200, 91.0, 1.0),
+        (1e200, 1.0, 91.0), (1e60, 91.0, 1.0), (0.1179, 91.1876, 2.0), (1.0 / 137.0, 91.1876, 1e16), (1e-300, 91.0, 200.0), (MOST, 91.0, 91.0)]
+QED_RUNS, QCD_RUNS = [*RUNS, *poles(QED_SLOPE)], [*((*x, 5) for x in RUNS), *poles(QCD_SLOPE, (5,)), *((*AT_Z, k) for k in FLAVOURS), (NAN, 1.0, 1.0, 256),
+                                                  (-1.0, 1.0, 1.0, -1), *((0.1179, 91.1876, x, k) for x in (0.01, 1e30) for k in FLAVOURS)]
+COUNTS = [-2 ** 63, -1, 0, 1, 2, 3, 100, 1000]
 MASSES = product([*WILD, M_SUN, *(10.0 ** k for k in range(-320, 309, 8))])
 KPC, AU = 3.086e19, 1.496e11
 PAIRS = product(WILD, SPEEDS)
@@ -280,6 +317,15 @@ EDGES = {
     **{f: product(LENGTHS) for f in ("casimir_force_per_area", "casimir_energy_per_area", "regularized_vacuum_energy_density")},
     "vacuum_energy_density_dimreg": [*product(WILD, WILD), *each_wild((1.0, 1.0)), (1.2e77, 1.2e77), (1.0, 1e-170), (1.0, 1e170), (1e-160, 1e155),
                                      (1e-160, 1e148), (1e160, 1e-150), (1e-200, 1e108), (1e-200, 1e107), *((1.0, x) for x in about(math.exp(-0.75)))],
+    "beta_qed_one_loop": product([*WILD, 0.1179, -0.1179, 1e-160, 1e160, 1e154]), "is_asymptotically_free": product(FLAVOURS),
+    "beta_qcd_one_loop": product([*WILD, 0.1179, -0.1179, 1e-160, 1e160, 1e153], FLAVOURS),
+    "running_coupling_qed_analytic": QED_RUNS, "running_coupling_qcd_analytic": QCD_RUNS,
+    "running_coupling_qed": [*((*x, 2) for x in QED_RUNS), *((*x, n) for x in (AT_Z, (0.1179, 91.1876, 0.5), (-1.0, 1.0, 1.0), (0.5, 1.0, 1e9)) for n in COUNTS)],
+    "running_coupling_qcd": [*((*x, 2) for x in QCD_RUNS), (*AT_Z, 5, 10000), (0.1179, 91.1876, 0.5, 5, 100),
+                             *((*x, k, n) for x in (AT_Z, (0.1179, 91.1876, 0.01), (-1.0, 1.0, 1.0)) for k in (-1, 5, 256) for n in COUNTS)],
+    **{f: [(*a, *b) for a in MOMENTA for b in MOMENTA] for f in ("mandelstam_s", "mandelstam_t", "mandelstam_u")},
+    **{f: [*product([*WILD, 100.0], [*WILD, 100.0]), (1e300, 1e306), (1e300, 1e307), (1e-300, 1e-306), (1e300, 1e-10), (-0.5, 0.0), (1e-160, 1e160)]
+       for f in ("differential_cross_section_2to2", "total_cross_section_2to2_massless")},
 }
 
 
@@ -293,7 +339,7 @@ def pair(rng, draw=T.event):
 
 
 CASES = {c.name: c for c in T.CASES}
-SAMPLES = {"pair": pair, "momenta": lambda rng: pair(rng, T.momentum)}
+SAMPLES = {"pair": pair, "momenta": lambda rng: pair(rng, T.momentum), "flavours": lambda rng: rng.randrange(-20, 300)}
 
 
 def sample(fn, rng):
@@ -348,6 +394,8 @@ def module(name):
                 m.row(fn.rust, fn.cls, ins, error.refusal(e))
                 continue
             m.row(fn.rust, fn.cls, ins, [token(k, x) for k, x in zip(outs, got, strict=True)])
+    if name == "feynman":
+        diagrams.rows(m)
     return m
 
 

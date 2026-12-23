@@ -73,3 +73,5 @@ formula of them in the port's order; **C** with a correctly rounded operation of
 | `quantum_field` | 2,589 | B, A | the seven numeric functions of `src/quantum_field.cyr`, on momenta about the bound and with squares outside the range |
 | `propagator` | 2,147 | B, C | the four of `src/propagator.cyr`: on the mass shell and beside it, and the one by time with a node on the pole |
 | `vacuum` | 2,308 | B, C | the six of `src/vacuum.cyr`, with counts of modes up to the largest `i64` |
+| `coupling` | 3,741 | C, B, A | the seven of `src/coupling.cyr`: both sides of each Landau pole, scales whose quotient leaves the range, and numbers of flavours that Rust's `u8` has not |
+| `feynman` | 2,733 | B | the eight of `src/feynman.cyr`; `emit/diagrams.py` makes the rows of the three that take lists |

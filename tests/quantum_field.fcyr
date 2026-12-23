@@ -1,9 +1,10 @@
-# quantum_field.fcyr — the functions of momenta, propagators and the vacuum on random arguments, under `cyrius fuzz
-# --poison=ab --bounds`: any bits at all, any size, momenta beside their bound and masses beside their shell, and up to
-# 60 nodes.
+# quantum_field.fcyr — the functions of momenta, propagators, the vacuum, the couplings and cross sections on random
+# arguments, under `cyrius fuzz --poison=ab --bounds`: any bits at all, any size, momenta beside their bound and masses
+# beside their shell, and up to 60 nodes or steps.
 #
 # tests/random.cyr judges each call. What holds between the functions is held too: a propagator is on the side of its
-# pole that p² − m² says, a fermion's factor is the scalar's, and p·p is p². Values are the golden modules'.
+# pole that p² − m² says, a fermion's factor is the scalar's, p·p is p², a coupling runs the way its β says, and t is
+# the same from either end. Values are the golden modules'. (tests/diagrams.fcyr has the diagrams.)
 
 include "src/constants.cyr"
 include "src/crmath_ext.cyr"
@@ -16,10 +17,13 @@ include "src/json.cyr"
 include "src/quantum_field.cyr"
 include "src/propagator.cyr"
 include "src/vacuum.cyr"
+include "src/coupling.cyr"
+include "src/feynman.cyr"
+include "tests/check.cyr"
 include "tests/random.cyr"
 
-const ROUNDS = 80000;
-const FUNCTIONS = 16;
+const ROUNDS = 135000;
+const FUNCTIONS = 27;
 const CELLS = 5;
 
 # An argument: any bits one time in 16, any size, or an ordinary one, and below 0 one time in eight.
@@ -73,10 +77,26 @@ fn call(which, out, p: *MimamsaFourMomentum, q: *MimamsaFourMomentum, x: f64, y:
         12 => { return mimamsa_casimir_force_per_area(out, x, err); }
         13 => { return mimamsa_casimir_energy_per_area(out, x, err); }
         14 => { return mimamsa_regularized_vacuum_energy_density(out, x, err); }
-        _ => { return mimamsa_vacuum_energy_density_dimreg(out, x, y, err); }
+        15 => { return mimamsa_vacuum_energy_density_dimreg(out, x, y, err); }
+        16 => { return mimamsa_beta_qed_one_loop(out, x, err); }
+        17 => { return mimamsa_beta_qcd_one_loop(out, x, flavours(n), err); }
+        18 => { return mimamsa_running_coupling_qed(out, x, y, q.e, n, err); }
+        19 => { return mimamsa_running_coupling_qcd(out, x, y, q.e, flavours(n), n, err); }
+        20 => { return mimamsa_running_coupling_qed_analytic(out, x, y, q.e, err); }
+        21 => { return mimamsa_running_coupling_qcd_analytic(out, x, y, q.e, flavours(n), err); }
+        22 => { return mimamsa_mandelstam_s(out, p, q, err); }
+        23 => { return mimamsa_mandelstam_t(out, p, q, err); }
+        24 => { return mimamsa_mandelstam_u(out, p, q, err); }
+        25 => { return mimamsa_differential_cross_section_2to2(out, x, y, err); }
+        _ => { return mimamsa_total_cross_section_2to2_massless(out, x, y, err); }
     }
     return MIMAMSA_ERR_NONE;
 }
+
+# A number of flavours from the count `n`: 0 to 295 for 1 to 60, so past Rust's u8 on either side of it.
+#must_use
+#pure
+fn flavours(n): i64 { return 5 * n - 5; }
 
 # How many f64s function `which` gives.
 #pure
@@ -86,8 +106,18 @@ fn width(which): i64 {
     return 1;
 }
 
+# 1 when `a` is on the side of the coupling α₀ that the way from μ₀ to μ takes it, for a theory whose coupling grows
+# with energy, or for one that is asymptotically free; and above 0, or 0 when it is less than any f64.
+#must_use
+#pure
+fn runs(grows, alpha: f64, mu_0: f64, mu: f64, a: f64): i64 {
+    if (mu == mu_0) { return a == alpha; }
+    if ((mu > mu_0) == grows) { return a >= alpha * 0.999999999999999; }
+    return a >= 0.0 && a <= alpha * 1.000000000000001;
+}
+
 # What a value has to be, whatever the arguments: `a` and `b` are its first two cells.
-fn bounded(which, p: *MimamsaFourMomentum, x: f64, a: f64, b: f64): i64 {
+fn bounded(which, p: *MimamsaFourMomentum, q: *MimamsaFourMomentum, x: f64, y: f64, n, a: f64, b: f64): i64 {
     var p2: f64 = p.e * p.e - p.px * p.px - p.py * p.py - p.pz * p.pz;
     match which {
         3 => { return a >= 0.0 && (b == 0.0 || (b < 0.0) == (p2 < x * x)); }
@@ -100,6 +130,12 @@ fn bounded(which, p: *MimamsaFourMomentum, x: f64, a: f64, b: f64): i64 {
         12 => { return a <= 0.0; }
         13 => { return a <= 0.0; }
         14 => { return a >= 0.0; }
+        16 => { return a >= 0.0; }
+        17 => { return a == 0.0 || (a < 0.0) == mimamsa_is_asymptotically_free(flavours(n)); }
+        20 => { return runs(1, x, y, q.e, a); }
+        21 => { return runs(1 - mimamsa_is_asymptotically_free(flavours(n)), x, y, q.e, a); }
+        25 => { return a >= 0.0; }
+        26 => { return a >= 0.0; }
         _ => { return 1; }
     }
     return 1;
@@ -121,6 +157,23 @@ fn related(which, own, p: *MimamsaFourMomentum, q: *MimamsaFourMomentum, x: f64,
     if (which == 7) {
         e = mimamsa_four_momentum_dot(&other, p, p, 0);
         expect(e == MIMAMSA_ERR_NONE && memeq(own, &other, 8) == 1, "p·p is p²");
+    }
+    if (which == 22) {
+        e = mimamsa_mandelstam_s(&other, q, p, 0);
+        expect(e == MIMAMSA_ERR_NONE && memeq(own, &other, 8) == 1, "s is the same with the two changed over");
+    }
+    if (which == 23 || which == 24) {
+        e = mimamsa_mandelstam_t(&other, q, p, 0);
+        expect(e == MIMAMSA_ERR_NONE && memeq(own, &other, 8) == 1, "t is the same from either end, and u is t");
+    }
+    if (which == 26) {
+        var sigma: f64 = load64(own);
+        e = mimamsa_differential_cross_section_2to2(&other, x, y, 0);
+        var part: f64 = 4.0 * _MIMAMSA_PI * other[0];
+        var bits = 0x0100000000000000;                                       # far below it digits are lost
+        var small: f64 = load64(&bits);
+        var near = sigma < small || off(sigma, part) < 0.00000000000001;
+        expect(e == MIMAMSA_ERR_NONE && near == 1, "σ is 4π times dσ/dΩ");
     }
     return 0;
 }
@@ -150,10 +203,11 @@ fn round(which, err: *MimamsaError): i64 {
     var e = call(which, &own, &p, &q, x, y, n, err);
     var silent = call(which, &again, &p, &q, x, y, n, 0);
     if (judge(e, silent, &own, &again, width(which), CELLS, err) == 1) {
-        expect(bounded(which, &p, x, own[0], own[1]), "a value stays in its range");
+        expect(bounded(which, &p, &q, x, y, n, own[0], own[1]), "a value stays in its range");
         related(which, &own, &p, &q, x, y);
         expect(which != 6 || n > 0, "no rule without a node");
         expect(which != 11 || n >= 0, "no sum of fewer modes than none");
+        expect((which != 18 && which != 19) || n > 0, "no run without a step");
     }
     expect(memeq(&p, more, 32) == 1 && memeq(&q, more + 32, 32) == 1, "the momenta are only read");
     return 0;

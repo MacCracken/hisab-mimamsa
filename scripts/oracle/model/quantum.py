@@ -14,6 +14,7 @@ from .num import (MIN_POSITIVE, PI, abs_, computation, cos, div, divergence, ens
 from .relativity import INTERVAL_LARGE, INTERVAL_SMALL
 
 MAX_MOMENTUM_COMPONENT = 1.34e154
+PARTICLES = ("Scalar", "Fermion", "Photon")                # 1.0.1's ParticleType
 DEFAULT_EPSILON = 1e-10
 
 
@@ -126,14 +127,22 @@ def beta_qed_one_loop(alpha):
     return ensure_finite(2.0 * alpha * alpha / (3.0 * PI), "beta_qed_one_loop")
 
 
+def require_flavours(n_f, context):
+    """Rust's `u8`, which the port's integer can leave (ADR 007 row 7)."""
+    if not 0 <= n_f <= 255:
+        raise computation(f"{context}: n_f must be from 0 to 255 (got {n_f})")
+
+
 def beta_qcd_one_loop(alpha_s, n_f):
     require_finite(alpha_s, "beta_qcd_one_loop")
+    require_flavours(n_f, "beta_qcd_one_loop")
     b0 = 33.0 - 2.0 * float(n_f)
     return ensure_finite(-b0 * alpha_s * alpha_s / (6.0 * PI), "beta_qcd_one_loop")
 
 
 def is_asymptotically_free(n_f):
-    return n_f < 17
+    """A number below 0 is no count of flavours: False."""
+    return 0 <= n_f < 17
 
 
 def log_ratio(mu, mu_0):
@@ -150,26 +159,32 @@ def _running_guards(context, symbol, alpha_0, mu_0, mu):
         raise computation(f"{context}: {symbol}, mu_0, mu must be positive")
 
 
-def _run(context, rate, denominator, alpha_0, mu_0, mu, n_steps):
-    """hisab 3.6.0's RK4, whose compensated sum 1.4.0 had wrong (row A14)."""
-    if n_steps == 0:
+def _run_steps(n_steps, context):
+    if n_steps < 1:                                                                             # below 0 too: ADR 007 row 7
         raise computation(f"{context}: n_steps must be at least 1")
+
+
+def _run(context, rate, denominator, alpha_0, mu_0, mu, n_steps):
+    """hisab 3.6.0's RK4, whose compensated sum 1.4.0 had wrong (row A14). A state that overflows comes back as the infinity it is, and is
+    refused here as any result is (row 15)."""
     if denominator(log_ratio(mu, mu_0)) <= 0.0:
         raise divergence(context, "one-loop Landau pole between mu_0 and mu")
     a = H.rk4_steps(lambda _t, a: rate(a), ln(mu_0), alpha_0, ln(mu), n_steps)
-    if a is None:                                        # hisab 3.6.0 refuses a state that is not finite; 1.4.0 returned it
-        raise computation(f"{context}: RK4 failed: a state is not finite", overflow=True)
+    assert a is not None, "hisab refuses only what the checks above have refused"
     return ensure_finite(a, context)
 
 
 def running_coupling_qed(alpha_0, mu_0, mu, n_steps):
     _running_guards("running_coupling_qed", "alpha", alpha_0, mu_0, mu)
+    _run_steps(n_steps, "running_coupling_qed")
     return _run("running_coupling_qed", lambda a: 2.0 * a * a / (3.0 * PI), lambda x: 1.0 - 2.0 * alpha_0 / (3.0 * PI) * x,
                 alpha_0, mu_0, mu, n_steps)
 
 
 def running_coupling_qcd(alpha_s_0, mu_0, mu, n_f, n_steps):
     _running_guards("running_coupling_qcd", "alpha_s", alpha_s_0, mu_0, mu)
+    _run_steps(n_steps, "running_coupling_qcd")
+    require_flavours(n_f, "running_coupling_qcd")
     b0 = 33.0 - 2.0 * float(n_f)
     return _run("running_coupling_qcd", lambda a: -b0 * a * a / (6.0 * PI), lambda x: 1.0 + b0 * alpha_s_0 * x / (6.0 * PI),
                 alpha_s_0, mu_0, mu, n_steps)
@@ -187,6 +202,7 @@ def running_coupling_qed_analytic(alpha_0, mu_0, mu):
 def running_coupling_qcd_analytic(alpha_s_0, mu_0, mu, n_f):
     context = "running_coupling_qcd_analytic"
     _running_guards(context, "alpha_s", alpha_s_0, mu_0, mu)
+    require_flavours(n_f, context)
     b0 = (33.0 - 2.0 * float(n_f)) / 3.0
     denom = 1.0 + b0 * alpha_s_0 * log_ratio(mu, mu_0) / (2.0 * PI)
     if denom <= 0.0:
@@ -287,6 +303,8 @@ def tree_level_amplitude(couplings, internal_lines):
         require_finite(g, "tree_level_amplitude")
         amplitude = H.scale(amplitude, g)
     for line in internal_lines:
+        if line.particle_type not in PARTICLES:                                                 # the port's integers (ADR 007 row 6)
+            raise computation(f"tree_level_amplitude: {line.particle_type} is no particle type")
         prop = (gauge_boson_propagator(line.momentum, DEFAULT_EPSILON) if line.particle_type == "Photon"
                 else scalar_propagator(line.momentum, line.mass_gev, DEFAULT_EPSILON))
         amplitude = H.mul(amplitude, prop)

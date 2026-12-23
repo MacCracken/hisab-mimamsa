@@ -1,0 +1,252 @@
+# diagrams.fcyr — vertices and tree diagrams built, copied, written, read and dropped at random, under `cyrius fuzz
+# --poison=ab --bounds`: numbers of any bits and any size, particles that are none, things of the diagram added to it
+# again, and memory that runs out.
+#
+# A step that is refused leaves the diagram as it was, and one that works does what it says: the harness counts along.
+# The two functions of a diagram are judged by tests/random.cyr, and their answers are the same for a copy. A diagram of
+# finite numbers reads back from its JSON to the same JSON, and nothing is left behind. Values are parity.tcyr's.
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/quantum_field.cyr"
+include "src/propagator.cyr"
+include "src/feynman.cyr"
+include "tests/check.cyr"
+include "tests/random.cyr"
+
+const ROUNDS = 12000;
+const STEPS = 14;
+
+# What the diagram has to hold: its vertices, their particles, and its lines of each kind.
+var vertices = 0;
+var particles = 0;
+var internal = 0;
+var external = 0;
+var spoiled = 0;                                  # 1 when a number that is not finite went in
+var wild = 0;                                     # 1 in a round whose numbers can be anything
+
+# A number: an ordinary one of either sign, or in a wild round any bits or a hostile one, one time in four.
+fn number(): f64 {
+    var bits = random();
+    var x: f64 = sized(below(20) - 10);
+    if (wild == 1 && below(4) == 0) {
+        x = hostile(below(HOSTILE));
+        if (below(2) == 0) { x = load64(&bits); }
+    }
+    if (below(6) == 0) { x = 0.0; }
+    if (_mimamsa_is_finite(x) == 0) { spoiled = 1; }
+    return x;
+}
+
+# A kind of particle, and one time in 30 a number that is none.
+fn kind(): i64 {
+    if (below(30) == 0) { return below(9) * 5 - 21; }
+    return below(3);
+}
+
+# Fills the momentum of the line at `line`.
+fn momentum(line): i64 {
+    var p: *MimamsaFourMomentum = _mimamsa_line_momentum(line);
+    p.e = number();
+    p.px = number();
+    p.py = number();
+    p.pz = number();
+    return 0;
+}
+
+# Judges a step that gave the code `e`: 1 when it worked. `sound` says that its arguments were ones it takes, and
+# `short` that memory could run out.
+fn worked(e, sound, short): i64 {
+    if (e == MIMAMSA_ERR_NONE) {
+        expect(sound, "a particle that is none is refused");
+        return 1;
+    }
+    if (e == MIMAMSA_ERR_COMPUTATION) { return expect(sound == 0, "a particle that is one is not refused"); }
+    expect(e == MIMAMSA_ERR_OUT_OF_MEMORY && short == 1, "a known refusal");
+    return 0;
+}
+
+# Adds a vertex with up to six particles to `d`, or one that it has.
+fn add_vertex(d: *MimamsaTreeDiagram, short): i64 {
+    var v: MimamsaVertex;
+    var count = 0;
+    var e = MIMAMSA_ERR_NONE;
+    if (below(4) == 0 && vertices > 0) {
+        var own: *MimamsaVertex = mimamsa_tree_diagram_vertex_at(d, below(vertices));
+        count = own.particles.len;
+        e = mimamsa_tree_diagram_add_vertex(d, own);
+    } else {
+        mimamsa_vertex_init(&v, 0);
+        v.coupling = number();
+        for (var k = below(7); k > 0; k = k - 1) {
+            var what = kind();
+            count = count + worked(mimamsa_vertex_add_particle(&v, what), what >= 0 && what < 3, short);
+        }
+        expect(v.particles.len == count, "a vertex has what was added");
+        e = mimamsa_tree_diagram_add_vertex(d, &v);
+        mimamsa_vertex_drop(&v);
+    }
+    if (worked(e, 1, short) == 1) {
+        vertices = vertices + 1;
+        particles = particles + count;
+    }
+    return 0;
+}
+
+# Adds an internal line to `d`, or one that it has.
+fn add_internal(d: *MimamsaTreeDiagram, short): i64 {
+    var line: MimamsaInternalLine;
+    line.particle_type = kind();
+    momentum(&line);
+    line.mass_gev = f64_abs(number());
+    var at: *MimamsaInternalLine = &line;
+    if (below(4) == 0 && internal > 0) { at = mimamsa_tree_diagram_internal_line_at(d, below(internal)); }
+    var what = at.particle_type;
+    var e = mimamsa_tree_diagram_add_internal_line(d, at);
+    internal = internal + worked(e, what >= 0 && what < 3, short);
+    return 0;
+}
+
+# Adds an external line to `d`, or one that it has.
+fn add_external(d: *MimamsaTreeDiagram, short): i64 {
+    var line: MimamsaExternalLine;
+    line.particle_type = kind();
+    momentum(&line);
+    line.incoming = below(2);
+    var at: *MimamsaExternalLine = &line;
+    if (below(4) == 0 && external > 0) { at = mimamsa_tree_diagram_external_line_at(d, below(external)); }
+    var what = at.particle_type;
+    var e = mimamsa_tree_diagram_add_external_line(d, at);
+    external = external + worked(e, what >= 0 && what < 3, short);
+    return 0;
+}
+
+# 1 when `d` holds as much as was counted, or, with `none` 1, nothing.
+fn holds(d: *MimamsaTreeDiagram, none): i64 {
+    var n = 0;
+    for (var k = 0; k < d.vertices.len; k = k + 1) {
+        var v: *MimamsaVertex = mimamsa_tree_diagram_vertex_at(d, k);
+        n = n + v.particles.len;
+    }
+    if (none == 1) { return d.vertices.len == 0 && d.internal_lines.len == 0 && d.external_lines.len == 0; }
+    var lines = d.internal_lines.len == internal && d.external_lines.len == external;
+    return d.vertices.len == vertices && n == particles && lines;
+}
+
+# Puts a copy in the place of `d`.
+fn copied(d: *MimamsaTreeDiagram, short): i64 {
+    var c: MimamsaTreeDiagram;
+    var done = worked(mimamsa_tree_diagram_clone(&c, d), 1, short);
+    expect(holds(&c, 1 - done), "a copy has as much, or nothing");
+    if (done == 0) { return 0; }
+    mimamsa_tree_diagram_drop(d);
+    memcpy(d, &c, sizeof(MimamsaTreeDiagram));
+    return 0;
+}
+
+# Writes `d`, reads it back into itself, and writes it again.
+fn through_json(d: *MimamsaTreeDiagram, short): i64 {
+    var one: MimamsaBuf;
+    var two: MimamsaBuf;
+    mimamsa_buf_init(&one, 0);
+    mimamsa_buf_init(&two, 0);
+    if (worked(mimamsa_tree_diagram_to_json(d, &one), 1, short) == 1) {
+        var e = mimamsa_tree_diagram_from_json(d, one.ptr, one.len, 0);
+        if (e == MIMAMSA_ERR_DESERIALIZE) {
+            expect(spoiled, "what was written can be read, but for a NaN or an infinity, which JSON has not");
+        } elif (worked(e, 1, short) == 1 && worked(mimamsa_tree_diagram_to_json(d, &two), 1, short) == 1) {
+            expect(one.len == two.len && memeq(one.ptr, two.ptr, one.len) == 1, "read back, it is the same");
+        }
+    } else {
+        expect(one.len == 0, "a refused write writes nothing");
+    }
+    mimamsa_buf_drop(&one);
+    mimamsa_buf_drop(&two);
+    return 0;
+}
+
+# The amplitude of `d`, or with `which` 1 whether it keeps its momentum, judged: with a record for the error, and of a
+# copy without one.
+fn asked(which, d: *MimamsaTreeDiagram, err: *MimamsaError): i64 {
+    var c: MimamsaTreeDiagram;
+    var own: f64[3];
+    var again: f64[3];
+    for (var i = 0; i < 3; i = i + 1) {
+        own[i] = 7.0;
+        again[i] = 7.0;
+    }
+    expect(mimamsa_tree_diagram_clone(&c, d) == MIMAMSA_ERR_NONE, "a copy to ask");
+    mimamsa_error_drop(err);
+    mimamsa_error_init(err, 0);
+    if (which == 0) {
+        var e = mimamsa_tree_level_amplitude(&own, d, err);
+        judge(e, mimamsa_tree_level_amplitude(&again, &c, 0), &own, &again, 2, 3, err);
+    } else {
+        for (var k = 0; k < external; k = k + 1) {                               # the other way round, the same answer
+            var line: *MimamsaExternalLine = mimamsa_tree_diagram_external_line_at(&c, k);
+            line.incoming = 1 - line.incoming;
+        }
+        var e = mimamsa_tree_diagram_check_momentum_conservation(&own, d, err);
+        judge(e, mimamsa_tree_diagram_check_momentum_conservation(&again, &c, 0), &own, &again, 1, 3, err);
+        var yes = load64(&own);
+        expect(e != MIMAMSA_ERR_NONE || yes == 0 || yes == 1, "yes or no");
+        expect(external > 0 || yes == 1, "nothing in and nothing out is kept");
+    }
+    mimamsa_tree_diagram_drop(&c);
+    return 0;
+}
+
+# One round: a diagram from nothing to nothing, one time in three with memory that runs out at some step.
+fn round(err: *MimamsaError): i64 {
+    var d: MimamsaTreeDiagram;
+    mimamsa_tree_diagram_init(&d, 0);
+    vertices = 0;
+    particles = 0;
+    internal = 0;
+    external = 0;
+    spoiled = 0;
+    wild = below(2);
+    var starves = below(3) == 0;
+    for (var k = 2 + below(STEPS); k > 0; k = k - 1) {
+        var short = starves == 1 && below(3) == 0;
+        if (short == 1) { fl_fail_after(below(12)); }
+        match below(8) {
+            0 => { copied(&d, short); }
+            1 => { through_json(&d, short); }
+            2 => { add_vertex(&d, short); }
+            3 => { add_vertex(&d, short); }
+            4 => { add_internal(&d, short); }
+            5 => { add_internal(&d, short); }
+            _ => { add_external(&d, short); }
+        }
+        fl_fail_after(-1);
+        expect(holds(&d, 0), "a step does what it says, or nothing");
+    }
+    asked(0, &d, err);
+    asked(1, &d, err);
+    mimamsa_tree_diagram_drop(&d);
+    return expect(holds(&d, 1), "dropped, it holds nothing");
+}
+
+# Runs the rounds; a promise that was broken fails the harness.
+fn main(): i64 {
+    alloc_init();
+    fl_poison_enable();
+    var live = fl_live_count();
+    var err: MimamsaError;
+    mimamsa_error_init(&err, 0);
+    for (var k = 0; k < ROUNDS; k = k + 1) { round(&err); }
+    mimamsa_error_drop(&err);
+    expect(fl_live_count() == live, "no block is left behind");
+    expect(fl_poison_violations() == 0, "nothing was written outside a block or after its free");
+    return report(2 * ROUNDS);
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

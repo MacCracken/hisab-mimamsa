@@ -108,6 +108,46 @@ fn quantum_field() {
     return 0;
 }
 
+# rust tests/serde_roundtrip.rs: roundtrip_particle_type, roundtrip_coupling_analysis, roundtrip_vertex
+fn diagrams() {
+    test_group("ParticleType, CouplingAnalysis and Vertex");
+    var kinds = "Scalar\0Fermion\0Photon\0";
+    each_variant(&mimamsa_particle_type_to_json, &mimamsa_particle_type_from_json, kinds, 3);
+    var a: MimamsaCouplingAnalysis;
+    var b: MimamsaCouplingAnalysis;
+    var out: MimamsaBuf;
+    mimamsa_buf_init(&out, 0);
+    a.alpha_at_scale = 1.0 / 137.0;
+    a.beta_value = 0.001;
+    a.scale_gev = 91.1876;
+    a.is_asymptotically_free = 0;
+    var e = mimamsa_coupling_analysis_to_json(&a, &out);
+    var want = "{\"alpha_at_scale\":0.0072992700729927005,\"beta_value\":0.001,\"scale_gev\":91.1876,"
+        + "\"is_asymptotically_free\":false}";
+    assert_eq(e == MIMAMSA_ERR_NONE && out.len == strlen(want) && memeq(out.ptr, want, out.len) == 1, 1, want);
+    e = mimamsa_coupling_analysis_from_json(&b, out.ptr, out.len, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && memeq(&a, &b, sizeof(MimamsaCouplingAnalysis)) == 1, 1, "... the same");
+    var v: MimamsaVertex;
+    var w: MimamsaVertex;
+    mimamsa_vertex_init(&v, 0);
+    mimamsa_vertex_init(&w, 0);
+    v.coupling = 0.3;
+    e = mimamsa_vertex_add_particle(&v, MIMAMSA_PARTICLE_TYPE_FERMION);
+    e = e | mimamsa_vertex_add_particle(&v, MIMAMSA_PARTICLE_TYPE_FERMION);
+    e = e | mimamsa_vertex_add_particle(&v, MIMAMSA_PARTICLE_TYPE_PHOTON);
+    out.len = 0;
+    e = e | mimamsa_vertex_to_json(&v, &out);
+    want = "{\"coupling\":0.3,\"particles\":[\"Fermion\",\"Fermion\",\"Photon\"]}";
+    assert_eq(e == MIMAMSA_ERR_NONE && out.len == strlen(want) && memeq(out.ptr, want, out.len) == 1, 1, want);
+    e = mimamsa_vertex_from_json(&w, out.ptr, out.len, 0);
+    var same = w.particles.len == 3 && memeq(v.particles.ptr, w.particles.ptr, 24) == 1;
+    assert(e == MIMAMSA_ERR_NONE && same == 1 && w.coupling == 0.3, "... reads back the same");
+    mimamsa_vertex_drop(&v);
+    mimamsa_vertex_drop(&w);
+    mimamsa_buf_drop(&out);
+    return 0;
+}
+
 # rust tests/serde_roundtrip.rs: roundtrip_interval_type, roundtrip_metric_signature, roundtrip_spacetime_metric
 # rust tests/serde_roundtrip.rs: roundtrip_geodesic_type
 fn enums() {
@@ -130,6 +170,7 @@ fn main(): i64 {
     records();
     cosmology();
     quantum_field();
+    diagrams();
     enums();
     return assert_summary();
 }

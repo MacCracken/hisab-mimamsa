@@ -421,3 +421,5 @@ about seven times Rust's whole call. hisab records 6.4 µs for 100 steps of
   M4 is next, in two parts.
 - **2026-12-23**: M4 part 1 is done ("Committed, start M4"): `quantum_field`'s momenta, `propagator` and `vacuum`. Part 2 has `coupling` and
   `feynman`, and closes M4. No decision changed, and ADR 007 has no new row.
+- **2026-12-23**: M4 part 2 is done ("Committed, go on"), and with it M4: `coupling` and `feynman`. No decision changed.
+  [ADR 007](../adr/007-port-divergences.md)'s row 15 is corrected: hisab 3.6.0 does not refuse a Runge-Kutta state that overflows. M5 is next.

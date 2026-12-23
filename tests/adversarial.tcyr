@@ -306,6 +306,123 @@ fn vacuum() {
     return verdict(7 * HOSTILE, "a hostile mass, scale or box");
 }
 
+# rust tests/adversarial.rs: fuzz_beta_qed_one_loop, fuzz_beta_qcd_one_loop, fuzz_running_coupling_qed_analytic
+# rust tests/adversarial.rs: fuzz_running_coupling_qcd_analytic, fuzz_running_coupling_numerical
+fn couplings() {
+    test_group("the couplings");
+    each_one(&mimamsa_beta_qed_one_loop, "mimamsa_beta_qed_one_loop");
+    var i = 0;
+    while (i < 4 * HOSTILE) {
+        var n_f = 6;                                             # and 0, 17, and one that Rust's u8 has not
+        if (i % 4 == 1) { n_f = 0; }
+        if (i % 4 == 2) { n_f = 17; }
+        if (i % 4 == 3) { n_f = 256; }
+        sound(mimamsa_beta_qcd_one_loop(fresh(), hostile(i / 4), n_f, 0), 1);
+        i = i + 1;
+    }
+    verdict(4 * HOSTILE, "mimamsa_beta_qcd_one_loop");
+    i = 0;
+    while (i < 3 * HOSTILE * HOSTILE) {                          # two of the three numbers hostile
+        var x: f64 = hostile(i / 3 / HOSTILE);
+        var y: f64 = hostile(i / 3 % HOSTILE);
+        var alpha: f64 = x;
+        var from: f64 = y;
+        var to: f64 = 200.0;
+        if (i % 3 > 0) { alpha = 0.1179; }
+        if (i % 3 == 1) { from = x; }
+        if (i % 3 == 1) { to = y; }
+        if (i % 3 == 2) { from = 91.0; }
+        if (i % 3 == 2) { to = x; }
+        var n = i / 3 % HOSTILE - 1;                             # −1 to 8, and 50
+        if (n == 8) { n = 50; }
+        sound(mimamsa_running_coupling_qed_analytic(fresh(), alpha, from, to, 0), 1);
+        sound(mimamsa_running_coupling_qcd_analytic(fresh(), alpha, from, to, 6, 0), 1);
+        sound(mimamsa_running_coupling_qed(fresh(), alpha, from, to, n, 0), 1);
+        sound(mimamsa_running_coupling_qcd(fresh(), alpha, from, to, 5, n, 0), 1);
+        sound(mimamsa_running_coupling_qcd(fresh(), alpha, 91.0, 200.0, 5, n, 0), 1);
+        i = i + 1;
+    }
+    return verdict(15 * HOSTILE * HOSTILE, "the four runs");
+}
+
+# rust tests/adversarial.rs: fuzz_mandelstam_s, fuzz_differential_cross_section_2to2
+# rust tests/adversarial.rs: fuzz_total_cross_section_2to2_massless
+fn collisions() {
+    test_group("collisions");
+    each_pair(&mimamsa_differential_cross_section_2to2, "mimamsa_differential_cross_section_2to2");
+    each_pair(&mimamsa_total_cross_section_2to2_massless, "mimamsa_total_cross_section_2to2_massless");
+    var p: MimamsaFourMomentum;
+    var q: MimamsaFourMomentum;
+    four(&q, 5.0, 3.0, 0.0, 0.0);
+    var i = 0;
+    while (i < HOSTILE) {
+        var x: f64 = hostile(i);
+        sound(mimamsa_differential_cross_section_2to2(fresh(), x, 100.0, 0), 1);
+        sound(mimamsa_total_cross_section_2to2_massless(fresh(), 1.0, x, 0), 1);
+        four(&p, x, x, x, x);                                    # unchecked, as a record can be filled by hand
+        sound(mimamsa_mandelstam_s(fresh(), &p, &q, 0), 1);
+        sound(mimamsa_mandelstam_t(fresh(), &q, &p, 0), 1);
+        sound(mimamsa_mandelstam_u(fresh(), &p, &p, 0), 1);
+        i = i + 1;
+    }
+    verdict(5 * HOSTILE, "a hostile |M|², s or momentum");
+    i = 0;
+    while (i < 5 * HOSTILE) {                                    # s, t, u and two masses, one of them hostile
+        var a: f64[5];
+        a[0] = 100.0;
+        a[1] = -50.0;
+        a[2] = -50.0;
+        a[3] = 0.0;
+        a[4] = 0.0;
+        a[i % 5] = hostile(i / 5);
+        var yes = 7;
+        var masses = &a;
+        var e = mimamsa_verify_mandelstam_identity(&yes, a[0], a[1], a[2], masses + 24, 2, 0);
+        said(e, yes);
+        i = i + 1;
+    }
+    verdict(5 * HOSTILE, "mimamsa_verify_mandelstam_identity");
+    i = 0;
+    while (i < 4 * HOSTILE) {
+        var d: MimamsaTreeDiagram;
+        var leg: MimamsaExternalLine;
+        var line: MimamsaInternalLine;
+        var v: MimamsaVertex;
+        var at = &p;
+        four(&p, 5.0, 3.0, 1.0, 0.0);
+        var x: f64 = hostile(i / 4);
+        store64(at + 8 * (i % 4), load64(&x));
+        mimamsa_tree_diagram_init(&d, 0);
+        mimamsa_vertex_init(&v, 0);
+        v.coupling = 0.3;
+        if (i % 4 == 3) { v.coupling = x; }
+        leg.particle_type = i % 3;
+        leg.momentum = p;
+        leg.incoming = i & 1;
+        line.particle_type = i % 3;
+        line.momentum = p;
+        line.mass_gev = 1.0;
+        if (i % 4 == 2) { line.mass_gev = x; }
+        var made = mimamsa_tree_diagram_add_vertex(&d, &v) | mimamsa_tree_diagram_add_external_line(&d, &leg);
+        made = made | mimamsa_tree_diagram_add_internal_line(&d, &line);
+        var yes = 7;
+        var e = mimamsa_tree_diagram_check_momentum_conservation(&yes, &d, 0);
+        said(e | made, yes);
+        sound(mimamsa_tree_level_amplitude(fresh(), &d, 0), 2);
+        mimamsa_tree_diagram_drop(&d);
+        i = i + 1;
+    }
+    return verdict(8 * HOSTILE, "a diagram with a hostile number");
+}
+
+# sound() of a call that answers 1 or 0 at `yes`, which was 7.
+fn said(code, yes): i64 {
+    if (code == MIMAMSA_ERR_NONE && yes != 0 && yes != 1) { code = -1; }
+    if (code != MIMAMSA_ERR_NONE && yes != 7) { code = -1; }
+    fresh();
+    return sound(code, 0);
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
@@ -318,6 +435,8 @@ fn main(): i64 {
     cosmology();
     propagators();
     vacuum();
+    couplings();
+    collisions();
     return assert_summary();
 }
 

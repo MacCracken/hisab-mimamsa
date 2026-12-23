@@ -1,0 +1,215 @@
+# coupling.tcyr — 1.0.1's nineteen tests of quantum_field/coupling.rs, each held at least as tightly. Every value is the
+# golden module `coupling`'s.
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/quantum_field.cyr"
+include "src/coupling.cyr"
+include "tests/check.cyr"
+
+const ALPHA = 0.0072973525643;                          # MIMAMSA_ALPHA, MIMAMSA_ALPHA_S_MZ and MIMAMSA_M_Z_GEV
+const ALPHA_S = 0.1179;
+const M_Z = 91.1876;
+
+# QED's coupling at μ in closed form, from its value at the Z's mass: a NaN when it is refused.
+fn qed(mu: f64): f64 {
+    var x: f64 = 0.0;
+    return got(mimamsa_running_coupling_qed_analytic(&x, ALPHA, M_Z, mu, 0), &x);
+}
+
+# QCD's, with n_f flavours.
+fn qcd(mu: f64, n_f): f64 {
+    var x: f64 = 0.0;
+    return got(mimamsa_running_coupling_qcd_analytic(&x, ALPHA_S, M_Z, mu, n_f, 0), &x);
+}
+
+# QED's, in n steps.
+fn qed_steps(mu: f64, n): f64 {
+    var x: f64 = 0.0;
+    return got(mimamsa_running_coupling_qed(&x, ALPHA, M_Z, mu, n, 0), &x);
+}
+
+# QCD's, in n steps.
+fn qcd_steps(mu: f64, n_f, n): f64 {
+    var x: f64 = 0.0;
+    return got(mimamsa_running_coupling_qcd(&x, ALPHA_S, M_Z, mu, n_f, n, 0), &x);
+}
+
+# rust src/quantum_field/coupling.rs: test_beta_qed_positive, test_beta_qcd_negative, test_asymptotic_freedom
+fn slopes() {
+    test_group("β at one loop");
+    var x: f64 = 0.0;
+    var bits = MIMAMSA_ALPHA == ALPHA && MIMAMSA_ALPHA_S_MZ == ALPHA_S && MIMAMSA_M_Z_GEV == M_Z;
+    assert_eq(bits, 1, "the couplings and the Z's mass are the library's");
+    var b: f64 = got(mimamsa_beta_qed_one_loop(&x, ALPHA, 0), &x);
+    assert(off(b, 0.000011300288382252494) < 0.000000000000001, "QED's is 2α²/(3π), above 0");
+    b = got(mimamsa_beta_qcd_one_loop(&x, ALPHA_S, 6, 0), &x);
+    assert(off(b, -0.015486232737528091) < 0.000000000000001, "QCD's is −21α_s²/(6π) for 6 flavours, below 0");
+    b = got(mimamsa_beta_qcd_one_loop(&x, ALPHA_S, 17, 0), &x);
+    assert(b > 0.0, "... and above 0 for 17");
+    var free = 0;
+    for (var n = 0; n < 17; n = n + 1) { free = free + mimamsa_is_asymptotically_free(n); }
+    assert_eq(free, 17, "free with 0 to 16 flavours");
+    assert_eq(mimamsa_is_asymptotically_free(17) + mimamsa_is_asymptotically_free(255), 0, "... and not with more");
+    assert_eq(mimamsa_is_asymptotically_free(-1), 0, "... nor with −1, which is no count");
+    return 0;
+}
+
+# rust src/quantum_field/coupling.rs: test_qed_coupling_increases, test_qcd_coupling_decreases
+# rust src/quantum_field/coupling.rs: test_qcd_reference_values, test_qcd_running_consistent_with_beta_function
+fn closed_form() {
+    test_group("in closed form");
+    assert(qed(200.0) > ALPHA, "QED's grows with energy");
+    assert(off(qed(200.0), 0.00730623860063512) < 0.000000000000001, "... to 0.0073062 at 200 GeV");
+    assert(qcd(1000.0, 6) < ALPHA_S, "QCD's falls");
+    assert(off(qcd(1000.0, 5), 0.08768918744009936) < 0.000000000000001, "... to 0.08769 at 1 TeV with 5 flavours");
+    assert(off(qcd(10.0, 5), 0.17286856800489353) < 0.000000000000001, "... from 0.17287 at 10 GeV");
+    assert(off(qcd(1000.0, 6), 0.08968759064844034) < 0.000000000000001, "... and to 0.08969 with 6");
+    assert(qed(M_Z) == ALPHA && qcd(M_Z, 5) == ALPHA_S, "where it starts it is what it was, to the bit");
+    var h: f64 = 0.0001;
+    var up: f64 = M_Z * _mimamsa_exp(h);
+    var down: f64 = M_Z * _mimamsa_exp(-h);
+    var x: f64 = 0.0;
+    var beta: f64 = got(mimamsa_beta_qcd_one_loop(&x, ALPHA_S, 5, 0), &x);
+    var slope: f64 = (qcd(up, 5) - qcd(down, 5)) / (2.0 * h);
+    assert(off(slope, beta) < 0.000000001, "its slope in ln μ is β: QCD");
+    beta = got(mimamsa_beta_qed_one_loop(&x, ALPHA, 0), &x);
+    slope = (qed(up) - qed(down)) / (2.0 * h);
+    assert(off(slope, beta) < 0.000000001, "... and QED");
+    return 0;
+}
+
+# rust src/quantum_field/coupling.rs: test_analytic_vs_numerical_qed, test_analytic_vs_numerical_qcd
+# rust src/quantum_field/coupling.rs: test_no_evolution_at_same_scale, test_rk4_matches_analytic_tightly
+fn by_steps() {
+    test_group("by steps");
+    assert(off(qed_steps(200.0, 10000), qed(200.0)) < 0.0000000000001, "10,000 steps give the closed form: QED");
+    assert(off(qcd_steps(1000.0, 6, 10000), qcd(1000.0, 6)) < 0.0000000000001, "... and QCD");
+    assert(qed_steps(M_Z, 1000) == ALPHA && qcd_steps(M_Z, 5, 1) == ALPHA_S, "no way to go: as it was, to the bit");
+    var few: f64 = off(qcd_steps(2.0, 5, 100), qcd(2.0, 5));
+    var more: f64 = off(qcd_steps(2.0, 5, 200), qcd(2.0, 5));
+    assert(more < 0.0000000001, "200 steps to 2 GeV are within 1e-10");
+    assert(few / more > 14.0 && few / more < 18.0, "... with a 16th of the error of 100: fourth order");
+    return 0;
+}
+
+# The code of each of the four runs of the same α₀, from μ₀ to μ, with 5 flavours and 10 steps, when they agree, and a
+# refusal has written nothing; or −1.
+fn four_runs(alpha: f64, mu_0: f64, mu: f64): i64 {
+    var x: f64 = 7.0;
+    var e = mimamsa_running_coupling_qed(&x, alpha, mu_0, mu, 10, 0);
+    var same = mimamsa_running_coupling_qcd(&x, alpha, mu_0, mu, 5, 10, 0) == e;
+    same = same & (mimamsa_running_coupling_qed_analytic(&x, alpha, mu_0, mu, 0) == e);
+    same = same & (mimamsa_running_coupling_qcd_analytic(&x, alpha, mu_0, mu, 5, 0) == e);
+    if (same == 0 || (e != MIMAMSA_ERR_NONE && x != 7.0)) { return -1; }
+    return e;
+}
+
+# rust src/quantum_field/coupling.rs: test_zero_steps_rejected, test_zero_steps_qcd_rejected
+# rust src/quantum_field/coupling.rs: test_negative_alpha_rejected, test_negative_alpha_qcd_numerical_rejected
+# rust src/quantum_field/coupling.rs: test_analytic_qed_negative_rejected, test_analytic_qcd_negative_rejected
+fn refused() {
+    test_group("what is refused");
+    var x: f64 = 7.0;
+    assert_eq(mimamsa_running_coupling_qed(&x, ALPHA, M_Z, 200.0, 0, 0), MIMAMSA_ERR_COMPUTATION, "no step: QED");
+    assert_eq(mimamsa_running_coupling_qcd(&x, ALPHA_S, M_Z, 200.0, 6, 0, 0), MIMAMSA_ERR_COMPUTATION, "... and QCD");
+    assert_eq(mimamsa_running_coupling_qed(&x, ALPHA, M_Z, 200.0, -5, 0), MIMAMSA_ERR_COMPUTATION, "... or fewer");
+    assert_eq(four_runs(0.1, 91.0, 200.0), MIMAMSA_ERR_NONE, "the four runs take the same arguments");
+    assert_eq(four_runs(-1.0, M_Z, 200.0), MIMAMSA_ERR_COMPUTATION, "... and refuse a coupling below 0");
+    assert_eq(four_runs(0.0, M_Z, 200.0), MIMAMSA_ERR_COMPUTATION, "... or of 0");
+    assert_eq(four_runs(0.1, 0.0, 200.0), MIMAMSA_ERR_COMPUTATION, "... a scale of 0 to start");
+    assert_eq(four_runs(0.1, 91.0, -0.0), MIMAMSA_ERR_COMPUTATION, "... or to end");
+    assert_eq(four_runs(0.0 / 0.0, 91.0, 200.0), MIMAMSA_ERR_NON_FINITE, "... a NaN for the coupling");
+    assert_eq(four_runs(0.1, 1.0 / 0.0, 200.0), MIMAMSA_ERR_NON_FINITE, "... an infinite scale to start");
+    assert_eq(four_runs(0.1, 91.0, -1.0 / 0.0), MIMAMSA_ERR_NON_FINITE, "... or to end");
+    var flavours = 0;
+    for (var n_f = -1; n_f <= 256; n_f = n_f + 257) {
+        var e = mimamsa_beta_qcd_one_loop(&x, ALPHA_S, n_f, 0);
+        flavours = flavours + (e == MIMAMSA_ERR_COMPUTATION);
+        e = mimamsa_running_coupling_qcd(&x, 0.1, 9.0, 8.0, n_f, 9, 0);
+        flavours = flavours + (e == MIMAMSA_ERR_COMPUTATION);
+        e = mimamsa_running_coupling_qcd_analytic(&x, 0.1, 9.0, 8.0, n_f, 0);
+        flavours = flavours + (e == MIMAMSA_ERR_COMPUTATION);
+    }
+    assert_eq(flavours, 6, "a number of flavours that Rust's u8 has not, in all three");
+    assert(x == 7.0, "... with nothing written");
+    return 0;
+}
+
+# rust src/quantum_field/coupling.rs: test_numerical_landau_pole_rejected
+fn landau_poles() {
+    test_group("Landau poles");
+    var x: f64 = 7.0;
+    var far: f64 = _MIMAMSA_INTERVAL_LARGE * _MIMAMSA_INTERVAL_LARGE;                                        # 1e300
+    var e = mimamsa_running_coupling_qcd(&x, ALPHA_S, M_Z, 0.01, 5, 100, 0);
+    assert_eq(e, MIMAMSA_ERR_DIVERGENCE, "QCD's is above 0.01 GeV: by steps");
+    e = mimamsa_running_coupling_qcd_analytic(&x, ALPHA_S, M_Z, 0.01, 5, 0);
+    assert_eq(e, MIMAMSA_ERR_DIVERGENCE, "... and in closed form");
+    assert(_mimamsa_is_finite(qcd(0.0874, 5)) == 1 && _mimamsa_is_finite(qcd(0.0873, 5)) == 0, "... at 0.0873 GeV");
+    e = mimamsa_running_coupling_qed(&x, ALPHA, 1.0, far, 100, 0);
+    assert_eq(e, MIMAMSA_ERR_DIVERGENCE, "QED's is below 1e300");
+    assert_eq(mimamsa_running_coupling_qed_analytic(&x, ALPHA, 1.0, far, 0), MIMAMSA_ERR_DIVERGENCE, "... in both");
+    assert(x == 7.0, "... with nothing written");
+    var err: MimamsaError;
+    mimamsa_error_init(&err, 0);
+    e = mimamsa_running_coupling_qed(&x, far, 91.0, 1.0, 1, &err);
+    var want = "running_coupling_qed: result is -inf";
+    var same = err.msg.len == strlen(want) && memeq(err.msg.ptr, want, err.msg.len) == 1;
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && same == 1, 1, "a state that overflows on the way (ADR 007 row 15)");
+    e = _mimamsa_run_refused(0, &err);
+    want = "running_coupling_qed: RK4 failed: invalid input";
+    same = err.msg.len == strlen(want) && memeq(err.msg.ptr, want, err.msg.len) == 1;
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && same == 1, 1, "hisab's own refusal, which no argument reaches: QED");
+    e = _mimamsa_run_refused(1, &err);
+    want = "running_coupling_qcd: RK4 failed: invalid input";
+    same = err.msg.len == strlen(want) && memeq(err.msg.ptr, want, err.msg.len) == 1;
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && same == 1, 1, "... and QCD");
+    mimamsa_error_drop(&err);
+    return 0;
+}
+
+# rust src/quantum_field/coupling.rs: test_coupling_analysis_serde
+fn json() {
+    test_group("JSON");
+    var a: MimamsaCouplingAnalysis;
+    var b: MimamsaCouplingAnalysis;
+    var out: MimamsaBuf;
+    mimamsa_buf_init(&out, 0);
+    a.alpha_at_scale = ALPHA;
+    a.beta_value = 0.001;
+    a.scale_gev = M_Z;
+    a.is_asymptotically_free = 0;
+    var e = mimamsa_coupling_analysis_to_json(&a, &out);
+    var want = "{\"alpha_at_scale\":0.0072973525643,\"beta_value\":0.001,\"scale_gev\":91.1876,"
+        + "\"is_asymptotically_free\":false}";
+    assert_eq(e == MIMAMSA_ERR_NONE && out.len == strlen(want) && memeq(out.ptr, want, out.len) == 1, 1, want);
+    e = mimamsa_coupling_analysis_from_json(&b, out.ptr, out.len, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && memeq(&a, &b, sizeof(MimamsaCouplingAnalysis)) == 1, 1, "... reads back");
+    want = "[0.1,-0.01,1000.0,1]";
+    e = mimamsa_coupling_analysis_from_json(&b, want, strlen(want), 0);
+    assert_eq(e == MIMAMSA_ERR_DESERIALIZE && memeq(&a, &b, sizeof(MimamsaCouplingAnalysis)) == 1, 1, "1 is no true");
+    mimamsa_buf_drop(&out);
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    slopes();
+    closed_form();
+    by_steps();
+    refused();
+    landau_poles();
+    json();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

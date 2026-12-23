@@ -1,47 +1,26 @@
 # json_types.cyr — the JSON codecs of 1.0.1's 23 serde types, for the golden module `json` and the fuzz harness: the
 # library's own where the type's module has landed (_jt_landed), and until then one written out here from the parts of
-# src/json.cyr, in every form a codec takes.
-#
-# Every codec written out here is `(out, r, node, buf)`: it reads the node of an open document into the words at `out`,
-# or with an `r` of 0 appends the JSON of what is there to `buf`. (After brahmanda 2.1.0's tests/parity_json.cyr.)
+# src/json.cyr. (After brahmanda 2.1.0's tests/parity_json.cyr.)
 
-# The variant names of the unit enums still to land, as serde writes them.
+# The variant names of CosmicPhase, as serde writes them.
 #must_use
 #pure
-fn _jt_name(which, k): cstring {
-    match 10 * which + k {
-        0 => { return "Scalar"; }
-        1 => { return "Fermion"; }
-        2 => { return "Photon"; }
-        10 => { return "RadiationDominated"; }
-        11 => { return "MatterDominated"; }
+fn _jt_phase(k): cstring {
+    match k {
+        0 => { return "RadiationDominated"; }
+        1 => { return "MatterDominated"; }
         _ => { return "DarkEnergyDominated"; }
     }
     return "DarkEnergyDominated";
-}
-
-fn _jt_particle(k): cstring { return _jt_name(0, k); }                                # ParticleType's names
-fn _jt_phase(k): cstring { return _jt_name(1, k); }                                   # CosmicPhase's
-
-# The names function of the unit enum that the `n` bytes at `p` name, and its count of variants; (0, 0) for none.
-fn _jt_enum(p, n): (i64, i64) {
-    if (_jt_is(p, n, "ParticleType") == 1) { return (&_jt_particle, 3); }
-    if (_jt_is(p, n, "CosmicPhase") == 1) { return (&_jt_phase, 3); }
-    return (0, 0);
 }
 
 # 1 when the `n` bytes at `p` are the C string `s`.
 #must_use
 fn _jt_is(p, n, s: cstring): i64 { return strlen(s) == n && memeq(p, s, n) == 1; }
 
-const _JT_MOMENTUM = "1e\01px\01py\01pz\0";
-
 # The shape of the record of numbers that the `n` bytes at `p` name (src/json.cyr), or 0.
 #must_use
 fn _jt_shape(p, n): i64 {
-    if (_jt_is(p, n, "CouplingAnalysis") == 1) {
-        return "1alpha_at_scale\01beta_value\01scale_gev\0tis_asymptotically_free\0";
-    }
     if (_jt_is(p, n, "BridgeOutput") == 1) { return "1intensity\01phase\01unity_param\01convergence_rate\0"; }
     if (_jt_is(p, n, "PlanetaryField") == 1) {
         return "4element_balance\03modality_balance\01aspect_tension\01aspect_harmony\0chouse_emphasis\0"
@@ -58,17 +37,9 @@ fn _jt_shape(p, n): i64 {
     return 0;
 }
 
-# ── the five that are more than numbers ─────────────────────────────────────────────────────────────────────────────
+# ── the one that is more than numbers ───────────────────────────────────────────────────────────────────────────────
 
 struct JtFixedPoint { intensity: f64; unity_param: f64; phase; entropy_ratio: f64; }
-struct JtInternal { kind; momentum: f64[4]; mass: f64; }
-struct JtExternal { kind; momentum: f64[4]; incoming; }
-struct JtVertex { coupling: f64; particles: MimamsaBuf; }
-struct JtDiagram { vertices: MimamsaBuf; internal: MimamsaBuf; external: MimamsaBuf; }
-
-# The list at `off` bytes into the record at `p`.
-#must_use
-fn _jt_at(p, off): *MimamsaBuf { return p + off; }
 
 # FixedPointState from a node.
 fn _jt_read_fixed_point(r: *MimamsaJson, v, out: *JtFixedPoint): i64 {
@@ -89,123 +60,15 @@ fn _jt_write_fixed_point(s: *JtFixedPoint, buf: *MimamsaBuf): i64 {
     return e | _mimamsa_json_put_f64(buf, s.entropy_ratio) | _mimamsa_buf_cstr(buf, "}");
 }
 
-# The first two fields of a line, its particle's type and its momentum, from a node.
-fn _jt_read_line(r: *MimamsaJson, v, out): i64 {
-    store64(out, _mimamsa_json_variant(r, _mimamsa_json_field(r, v, 0, "particle_type"), &_jt_particle, 3));
-    return _mimamsa_json_record(r, _mimamsa_json_field(r, v, 1, "momentum"), out + 8, _JT_MOMENTUM);
-}
-
-# The JSON of the same two.
-fn _jt_write_line(line, buf: *MimamsaBuf): i64 {
-    var e = _mimamsa_buf_cstr(buf, "{") | _mimamsa_json_put_key(buf, "particle_type");
-    e = e | _mimamsa_json_write_variant(load64(line), &_jt_particle, 3, buf) | _mimamsa_json_put_key(buf, "momentum");
-    return e | _mimamsa_json_put_record(buf, line + 8, _JT_MOMENTUM);
-}
-
-# InternalLine from a node.
-fn _jt_read_internal(r: *MimamsaJson, v, out: *JtInternal): i64 {
-    v = _mimamsa_json_struct(r, v, 3);
-    _jt_read_line(r, v, out);
-    out.mass = _mimamsa_json_f64(r, _mimamsa_json_field(r, v, 2, "mass_gev"));
-    return 0;
-}
-
-# InternalLine's JSON.
-fn _jt_write_internal(s: *JtInternal, buf: *MimamsaBuf): i64 {
-    var e = _jt_write_line(s, buf) | _mimamsa_json_put_key(buf, "mass_gev");
-    return e | _mimamsa_json_put_f64(buf, s.mass) | _mimamsa_buf_cstr(buf, "}");
-}
-
-# ExternalLine from a node.
-fn _jt_read_external(r: *MimamsaJson, v, out: *JtExternal): i64 {
-    v = _mimamsa_json_struct(r, v, 3);
-    _jt_read_line(r, v, out);
-    out.incoming = _mimamsa_json_bool(r, _mimamsa_json_field(r, v, 2, "incoming"));
-    return 0;
-}
-
-# ExternalLine's JSON.
-fn _jt_write_external(s: *JtExternal, buf: *MimamsaBuf): i64 {
-    var e = _jt_write_line(s, buf) | _mimamsa_json_put_key(buf, "incoming");
-    return e | _mimamsa_json_put_bool(buf, s.incoming) | _mimamsa_buf_cstr(buf, "}");
-}
-
-# One ParticleType of a vertex's list, from a node and to JSON.
-fn _jt_read_particle(r: *MimamsaJson, v, out): i64 {
-    store64(out, _mimamsa_json_variant(r, v, &_jt_particle, 3));
-    return 0;
-}
-
-fn _jt_write_particle(p, buf: *MimamsaBuf): i64 {                                    # and its JSON
-    return _mimamsa_json_write_variant(load64(p), &_jt_particle, 3, buf);
-}
-
-# Vertex from a node. The list is made before anything is read, so the record can be dropped whatever the outcome.
-fn _jt_read_vertex(r: *MimamsaJson, v, out: *JtVertex): i64 {
-    var particles: *MimamsaBuf = _jt_at(out, offsetof(JtVertex, particles));
-    mimamsa_buf_init(particles, 0);
-    v = _mimamsa_json_struct(r, v, 2);
-    out.coupling = _mimamsa_json_f64(r, _mimamsa_json_field(r, v, 0, "coupling"));
-    return _mimamsa_json_list(r, _mimamsa_json_field(r, v, 1, "particles"), &_jt_read_particle, 8, particles);
-}
-
-# Vertex's JSON.
-fn _jt_write_vertex(s: *JtVertex, buf: *MimamsaBuf): i64 {
-    var particles: *MimamsaBuf = _jt_at(s, offsetof(JtVertex, particles));
-    var e = _mimamsa_buf_cstr(buf, "{") | _mimamsa_json_put_key(buf, "coupling");
-    e = e | _mimamsa_json_put_f64(buf, s.coupling) | _mimamsa_json_put_key(buf, "particles");
-    return e | _mimamsa_json_put_list(buf, particles, &_jt_write_particle, 8) | _mimamsa_buf_cstr(buf, "}");
-}
-
-# TreeDiagram from a node.
-fn _jt_read_diagram(r: *MimamsaJson, v, out: *JtDiagram): i64 {
-    var vertices: *MimamsaBuf = _jt_at(out, offsetof(JtDiagram, vertices));
-    var internal: *MimamsaBuf = _jt_at(out, offsetof(JtDiagram, internal));
-    var external: *MimamsaBuf = _jt_at(out, offsetof(JtDiagram, external));
-    mimamsa_buf_init(vertices, 0);
-    mimamsa_buf_init(internal, 0);
-    mimamsa_buf_init(external, 0);
-    v = _mimamsa_json_struct(r, v, 3);
-    var node = _mimamsa_json_field(r, v, 0, "vertices");
-    _mimamsa_json_list(r, node, &_jt_read_vertex, sizeof(JtVertex), vertices);
-    node = _mimamsa_json_field(r, v, 1, "internal_lines");
-    _mimamsa_json_list(r, node, &_jt_read_internal, sizeof(JtInternal), internal);
-    node = _mimamsa_json_field(r, v, 2, "external_lines");
-    return _mimamsa_json_list(r, node, &_jt_read_external, sizeof(JtExternal), external);
-}
-
-# TreeDiagram's JSON.
-fn _jt_write_diagram(s: *JtDiagram, buf: *MimamsaBuf): i64 {
-    var vertices: *MimamsaBuf = _jt_at(s, offsetof(JtDiagram, vertices));
-    var internal: *MimamsaBuf = _jt_at(s, offsetof(JtDiagram, internal));
-    var external: *MimamsaBuf = _jt_at(s, offsetof(JtDiagram, external));
-    var e = _mimamsa_buf_cstr(buf, "{") | _mimamsa_json_put_key(buf, "vertices");
-    e = e | _mimamsa_json_put_list(buf, vertices, &_jt_write_vertex, sizeof(JtVertex));
-    e = e | _mimamsa_json_put_key(buf, "internal_lines");
-    e = e | _mimamsa_json_put_list(buf, internal, &_jt_write_internal, sizeof(JtInternal));
-    e = e | _mimamsa_json_put_key(buf, "external_lines");
-    e = e | _mimamsa_json_put_list(buf, external, &_jt_write_external, sizeof(JtExternal));
-    return e | _mimamsa_buf_cstr(buf, "}");
-}
-
-# Frees the lists of the vertices in `b`, and `b` itself.
-fn _jt_drop_vertices(b: *MimamsaBuf): i64 {
-    var k = 0;
-    while (k < b.len) {
-        var one = b.ptr + k * sizeof(JtVertex);
-        mimamsa_buf_drop(_jt_at(one, offsetof(JtVertex, particles)));
-        k = k + 1;
-    }
-    return mimamsa_buf_drop(b);
-}
-
 # ── one document of any type ────────────────────────────────────────────────────────────────────────────────────────
 
 # json_type_through of a type whose module has landed, through the library's own codec.
 fn _jt_landed(ty, n, p, len, err: *MimamsaError, out: *MimamsaBuf): (i64, i64) {
     var read = 0;
     var write = 0;
+    var drop = 0;                                          # for the two that own memory
     var record = 1;
+    var rec: i64[_MIMAMSA_JSON_CELLS];
     if (_jt_is(ty, n, "FourVector") == 1) {
         read = &mimamsa_four_vector_from_json;
         write = &mimamsa_four_vector_to_json;
@@ -225,6 +88,30 @@ fn _jt_landed(ty, n, p, len, err: *MimamsaError, out: *MimamsaBuf): (i64, i64) {
     if (_jt_is(ty, n, "FourMomentum") == 1) {
         read = &mimamsa_four_momentum_from_json;
         write = &mimamsa_four_momentum_to_json;
+    }
+    if (_jt_is(ty, n, "CouplingAnalysis") == 1) {
+        read = &mimamsa_coupling_analysis_from_json;
+        write = &mimamsa_coupling_analysis_to_json;
+    }
+    if (_jt_is(ty, n, "InternalLine") == 1) {
+        read = &mimamsa_internal_line_from_json;
+        write = &mimamsa_internal_line_to_json;
+    }
+    if (_jt_is(ty, n, "ExternalLine") == 1) {
+        read = &mimamsa_external_line_from_json;
+        write = &mimamsa_external_line_to_json;
+    }
+    if (_jt_is(ty, n, "Vertex") == 1) {
+        mimamsa_vertex_init(&rec, 0);
+        read = &mimamsa_vertex_from_json;
+        write = &mimamsa_vertex_to_json;
+        drop = &mimamsa_vertex_drop;
+    }
+    if (_jt_is(ty, n, "TreeDiagram") == 1) {
+        mimamsa_tree_diagram_init(&rec, 0);
+        read = &mimamsa_tree_diagram_from_json;
+        write = &mimamsa_tree_diagram_to_json;
+        drop = &mimamsa_tree_diagram_drop;
     }
     if (read == 0) { record = 0; }                         # an enum's codec takes its number, and not its address
     if (_jt_is(ty, n, "IntervalType") == 1) {
@@ -251,12 +138,17 @@ fn _jt_landed(ty, n, p, len, err: *MimamsaError, out: *MimamsaBuf): (i64, i64) {
         read = &mimamsa_gauge_choice_from_json;
         write = &mimamsa_gauge_choice_to_json;
     }
+    if (_jt_is(ty, n, "ParticleType") == 1) {
+        read = &mimamsa_particle_type_from_json;
+        write = &mimamsa_particle_type_to_json;
+    }
     if (read == 0) { return (0, 0); }
-    var rec: i64[_MIMAMSA_JSON_CELLS];
     var e = fncall4(read, &rec, p, len, err);
-    if (e != MIMAMSA_ERR_NONE) { return (1, e); }
-    if (record == 1) { return (1, fncall2(write, &rec, out)); }
-    return (1, fncall2(write, rec[0], out));
+    var what = &rec;
+    if (record == 0) { what = rec[0]; }
+    if (e == MIMAMSA_ERR_NONE) { e = fncall2(write, what, out); }
+    if (drop != 0) { fncall1(drop, &rec); }
+    return (1, e);
 }
 
 # Reads the `len` bytes at `p` as the type that the `n` bytes at `ty` name, and appends its JSON to `out`: (1, the
@@ -271,52 +163,21 @@ fn json_type_through(ty, n, p, len, err: *MimamsaError, out: *MimamsaBuf): (i64,
         if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_json_put_record(out, &cells, shape); }
         return (1, e);
     }
-    var name, count = _jt_enum(ty, n);
-    if (name != 0) {
+    if (_jt_is(ty, n, "CosmicPhase") == 1) {
         var k = 0;
-        e = _mimamsa_json_read_variant(&k, p, len, err, name, count);
-        if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_json_write_variant(k, name, count, out); }
+        e = _mimamsa_json_read_variant(&k, p, len, err, &_jt_phase, 3);
+        if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_json_write_variant(k, &_jt_phase, 3, out); }
         return (1, e);
     }
-    var read = 0;
-    var write = 0;
-    if (_jt_is(ty, n, "FixedPointState") == 1) {
-        read = &_jt_read_fixed_point;
-        write = &_jt_write_fixed_point;
-    }
-    if (_jt_is(ty, n, "InternalLine") == 1) {
-        read = &_jt_read_internal;
-        write = &_jt_write_internal;
-    }
-    if (_jt_is(ty, n, "ExternalLine") == 1) {
-        read = &_jt_read_external;
-        write = &_jt_write_external;
-    }
-    var vertex = _jt_is(ty, n, "Vertex");
-    if (vertex == 1) {
-        read = &_jt_read_vertex;
-        write = &_jt_write_vertex;
-    }
-    var diagram = _jt_is(ty, n, "TreeDiagram");
-    if (diagram == 1) {
-        read = &_jt_read_diagram;
-        write = &_jt_write_diagram;
-    }
-    if (read == 0) { return (0, 0); }
-    var rec: i64[16];
+    if (_jt_is(ty, n, "FixedPointState") == 0) { return (0, 0); }
+    var state: JtFixedPoint;
     var r: MimamsaJson;
-    fncall3(read, &r, _mimamsa_json_open(&r, p, len, err), &rec);
+    _jt_read_fixed_point(&r, _mimamsa_json_open(&r, p, len, err), &state);
     e = _mimamsa_json_close(&r);
     if (e == MIMAMSA_ERR_NONE) {
         var before = out.len;
-        e = fncall2(write, &rec, out);
+        e = _jt_write_fixed_point(&state, out);
         if (e != MIMAMSA_ERR_NONE) { out.len = before; }
-    }
-    if (vertex == 1) { mimamsa_buf_drop(_jt_at(&rec, offsetof(JtVertex, particles))); }
-    if (diagram == 1) {
-        _jt_drop_vertices(_jt_at(&rec, offsetof(JtDiagram, vertices)));
-        mimamsa_buf_drop(_jt_at(&rec, offsetof(JtDiagram, internal)));
-        mimamsa_buf_drop(_jt_at(&rec, offsetof(JtDiagram, external)));
     }
     return (1, e);
 }

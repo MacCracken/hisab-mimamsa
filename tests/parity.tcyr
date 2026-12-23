@@ -24,6 +24,8 @@ include "src/expansion.cyr"
 include "src/quantum_field.cyr"
 include "src/propagator.cyr"
 include "src/vacuum.cyr"
+include "src/coupling.cyr"
+include "src/feynman.cyr"
 include "tests/parity_const.cyr"
 include "tests/parity_fns.cyr"
 include "tests/parity_core.cyr"
@@ -270,6 +272,76 @@ fn _par_in_place(code, placed, own, over, was, n): i64 {
     return _par_silent(code, placed, own, over, n);
 }
 
+# Makes `d` the diagram that a row's tokens from number `at` on describe, six a line: of internal lines, or of external
+# ones with `inward` 1. A number that is no particle goes in after the line, for the diagram itself refuses it.
+fn _par_diagram(d: *MimamsaTreeDiagram, at, inward): i64 {
+    var e = MIMAMSA_ERR_NONE;
+    for (var k = at; k + 6 <= _par_in_n && e == MIMAMSA_ERR_NONE; k = k + 6) {
+        var line: i64[6];
+        memcpy(&line, _par_in_val + 8 * k, 48);
+        line[0] = MIMAMSA_PARTICLE_TYPE_SCALAR;
+        var i = (k - at) / 6;
+        var kind = load64(_par_in_val + 8 * k);
+        if (inward == 1) {
+            e = mimamsa_tree_diagram_add_external_line(d, &line);
+            if (e == MIMAMSA_ERR_NONE) { store64(mimamsa_tree_diagram_external_line_at(d, i), kind); }
+        } else {
+            e = mimamsa_tree_diagram_add_internal_line(d, &line);
+            if (e == MIMAMSA_ERR_NONE) { store64(mimamsa_tree_diagram_internal_line_at(d, i), kind); }
+        }
+    }
+    return e;
+}
+
+# feynman: the three functions that take lists, whose rows scripts/oracle/emit/diagrams.py makes. Each is called twice,
+# the second time without a record for its error.
+fn _par_feynman_row(fp, n, err: *MimamsaError, out: *MimamsaBuf): i64 {
+    var got: f64[2];
+    var over: f64[2];
+    got[0] = 7.0;
+    got[1] = 7.0;
+    over[0] = 7.0;
+    over[1] = 7.0;
+    var code = 0;
+    var silent = 0;
+    if (_par_eq(fp, n, "quantum_field::feynman::verify_mandelstam_identity") == 1) {
+        var s: f64 = load64(_par_in_val);
+        var t: f64 = load64(_par_in_val + 8);
+        var u: f64 = load64(_par_in_val + 16);
+        code = mimamsa_verify_mandelstam_identity(&got, s, t, u, _par_in_val + 24, _par_in_n - 3, err);
+        silent = mimamsa_verify_mandelstam_identity(&over, s, t, u, _par_in_val + 24, _par_in_n - 3, 0);
+        _par_got_code(code, &got, "i", err, out);
+        _par_silent(code, silent, &got, &over, 1);
+        return 1;
+    }
+    var d: MimamsaTreeDiagram;
+    mimamsa_tree_diagram_init(&d, 0);
+    var known = 0;
+    if (_par_eq(fp, n, "quantum_field::feynman::TreeDiagram::check_momentum_conservation") == 1) {
+        known = 1 + _par_diagram(&d, 0, 1);
+        code = mimamsa_tree_diagram_check_momentum_conservation(&got, &d, err);
+        silent = mimamsa_tree_diagram_check_momentum_conservation(&over, &d, 0);
+        _par_got_code(code, &got, "i", err, out);
+        _par_silent(code, silent, &got, &over, 1);
+    }
+    if (_par_eq(fp, n, "quantum_field::feynman::tree_level_amplitude") == 1) {
+        var v: MimamsaVertex;
+        mimamsa_vertex_init(&v, 0);
+        var count = load64(_par_in_val);
+        for (var k = 1; k <= count; k = k + 1) {
+            v.coupling = load64(_par_in_val + 8 * k);
+            known = known | mimamsa_tree_diagram_add_vertex(&d, &v);
+        }
+        known = 1 + known + _par_diagram(&d, 1 + count, 0);
+        code = mimamsa_tree_level_amplitude(&got, &d, err);
+        silent = mimamsa_tree_level_amplitude(&over, &d, 0);
+        _par_got_code(code, &got, "ff", err, out);
+        _par_silent(code, silent, &got, &over, 2);
+    }
+    mimamsa_tree_diagram_drop(&d);
+    return known;
+}
+
 # error, json and the numeric functions: one row, leaving no block behind.
 fn _par_owned(fp, n): i64 {
     var live = fl_live_count();
@@ -280,6 +352,7 @@ fn _par_owned(fp, n): i64 {
     var known = _par_error_row(fp, n, &err, &out);
     if (known == 0) { known = _par_json_row(fp, n, &err, &out); }
     if (known == 0) { known = _par_fn(fp, n, &err, &out); }
+    if (known == 0) { known = _par_feynman_row(fp, n, &err, &out); }
     mimamsa_error_drop(&err);
     mimamsa_buf_drop(&out);
     if (fl_live_count() != live) { _par_got(105, 0); }
@@ -319,7 +392,7 @@ fn main(): i64 {
         modules = modules + 1;
         at = end + 1;
     }
-    assert_eq(modules, 16, "modules.txt lists the golden modules");
+    assert_eq(modules, 18, "modules.txt lists the golden modules");
     assert_eq(fl_poison_violations(), 0, "no write outside a block or after its free");
     _par_summary();
     assert_eq(_par_failed, 0, "every golden row is bit-identical");

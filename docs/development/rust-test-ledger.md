@@ -5,14 +5,14 @@
 > bench gets a twin named the same way, and every example a counterpart in `docs/examples/`. Each is due when its
 > milestone lands; a test that calls a later milestone's functions waits for that one.
 
-**220 of 360 tests, 13 of 20 benches, 0 of 4 examples accounted for**.
+**267 of 360 tests, 16 of 20 benches, 0 of 4 examples accounted for**.
 
 | Milestone | Tests | Benches | Examples |
 |---|---:|---:|---:|
 | M1 | 11 of 11 |  |  |
 | M2 | 103 of 103 | 6 of 6 |  |
 | M3 | 50 of 50 | 3 of 3 |  |
-| M4 | 56 of 103 | 4 of 7 |  |
+| M4 | 103 of 103 | 7 of 7 |  |
 | M5 | 0 of 35 | 0 of 3 |  |
 | M6 | 0 of 49 | 0 of 1 |  |
 | M7 | 0 of 9 |  | 0 of 4 |
@@ -48,46 +48,46 @@
 | `src/cosmology/friedmann.rs` | `test_hubble_parameter_de_sitter_limit` | M3 | `tests/friedmann.tcyr:53` |
 | `src/cosmology/friedmann.rs` | `test_hubble_parameter_bounce_rejected` | M3 | `tests/friedmann.tcyr:53` |
 | `src/cosmology/friedmann.rs` | `test_critical_density_today` | M3 | `tests/friedmann.tcyr:69` |
-| `src/error.rs` | `test_ensure_finite_nan` | M1 | `tests/foundation.tcyr:41` |
-| `src/error.rs` | `test_ensure_finite_inf` | M1 | `tests/foundation.tcyr:41` |
-| `src/error.rs` | `test_require_finite_complex_nan_re` | M1 | `tests/foundation.tcyr:41` |
-| `src/error.rs` | `test_require_finite_complex_nan_im` | M1 | `tests/foundation.tcyr:42` |
-| `src/error.rs` | `test_require_positive` | M1 | `tests/foundation.tcyr:42` |
-| `src/error.rs` | `test_require_non_negative` | M1 | `tests/foundation.tcyr:42` |
-| `src/error.rs` | `test_ensure_finite_complex_nan` | M1 | `tests/foundation.tcyr:43` |
-| `src/logging.rs` | `test_init` | M1 | `tests/logging.tcyr:89` |
-| `src/logging.rs` | `test_init_with_level` | M1 | `tests/logging.tcyr:89` |
-| `src/quantum_field/coupling.rs` | `test_beta_qed_positive` | M4 | — |
-| `src/quantum_field/coupling.rs` | `test_beta_qcd_negative` | M4 | — |
-| `src/quantum_field/coupling.rs` | `test_asymptotic_freedom` | M4 | — |
-| `src/quantum_field/coupling.rs` | `test_qed_coupling_increases` | M4 | — |
-| `src/quantum_field/coupling.rs` | `test_qcd_coupling_decreases` | M4 | — |
-| `src/quantum_field/coupling.rs` | `test_analytic_vs_numerical_qed` | M4 | — |
-| `src/quantum_field/coupling.rs` | `test_analytic_vs_numerical_qcd` | M4 | — |
-| `src/quantum_field/coupling.rs` | `test_no_evolution_at_same_scale` | M4 | — |
-| `src/quantum_field/coupling.rs` | `test_zero_steps_rejected` | M4 | — |
-| `src/quantum_field/coupling.rs` | `test_qcd_reference_values` | M4 | — |
-| `src/quantum_field/coupling.rs` | `test_qcd_running_consistent_with_beta_function` | M4 | — |
-| `src/quantum_field/coupling.rs` | `test_rk4_matches_analytic_tightly` | M4 | — |
-| `src/quantum_field/coupling.rs` | `test_numerical_landau_pole_rejected` | M4 | — |
-| `src/quantum_field/coupling.rs` | `test_negative_alpha_rejected` | M4 | — |
-| `src/quantum_field/coupling.rs` | `test_negative_alpha_qcd_numerical_rejected` | M4 | — |
-| `src/quantum_field/coupling.rs` | `test_zero_steps_qcd_rejected` | M4 | — |
-| `src/quantum_field/coupling.rs` | `test_analytic_qed_negative_rejected` | M4 | — |
-| `src/quantum_field/coupling.rs` | `test_analytic_qcd_negative_rejected` | M4 | — |
-| `src/quantum_field/coupling.rs` | `test_coupling_analysis_serde` | M4 | — |
-| `src/quantum_field/feynman.rs` | `test_mandelstam_s` | M4 | — |
-| `src/quantum_field/feynman.rs` | `test_mandelstam_identity_massless` | M4 | — |
-| `src/quantum_field/feynman.rs` | `test_momentum_conservation` | M4 | — |
-| `src/quantum_field/feynman.rs` | `test_momentum_conservation_scale_invariant` | M4 | — |
-| `src/quantum_field/feynman.rs` | `test_momentum_conservation_non_finite_is_error` | M4 | — |
-| `src/quantum_field/feynman.rs` | `test_mandelstam_identity_scale_invariant` | M4 | — |
-| `src/quantum_field/feynman.rs` | `test_tree_level_amplitude_single_propagator` | M4 | — |
-| `src/quantum_field/feynman.rs` | `test_cross_section_positive` | M4 | — |
-| `src/quantum_field/feynman.rs` | `test_cross_section_negative_s_rejected` | M4 | — |
-| `src/quantum_field/feynman.rs` | `test_differential_cross_section_negative_s_rejected` | M4 | — |
-| `src/quantum_field/feynman.rs` | `test_cross_section_negative_amplitude_sq_rejected` | M4 | — |
-| `src/quantum_field/feynman.rs` | `test_differential_vs_total` | M4 | — |
+| `src/error.rs` | `test_ensure_finite_nan` | M1 | `tests/foundation.tcyr:43` |
+| `src/error.rs` | `test_ensure_finite_inf` | M1 | `tests/foundation.tcyr:43` |
+| `src/error.rs` | `test_require_finite_complex_nan_re` | M1 | `tests/foundation.tcyr:43` |
+| `src/error.rs` | `test_require_finite_complex_nan_im` | M1 | `tests/foundation.tcyr:44` |
+| `src/error.rs` | `test_require_positive` | M1 | `tests/foundation.tcyr:44` |
+| `src/error.rs` | `test_require_non_negative` | M1 | `tests/foundation.tcyr:44` |
+| `src/error.rs` | `test_ensure_finite_complex_nan` | M1 | `tests/foundation.tcyr:45` |
+| `src/logging.rs` | `test_init` | M1 | `tests/logging.tcyr:91` |
+| `src/logging.rs` | `test_init_with_level` | M1 | `tests/logging.tcyr:91` |
+| `src/quantum_field/coupling.rs` | `test_beta_qed_positive` | M4 | `tests/coupling.tcyr:44` |
+| `src/quantum_field/coupling.rs` | `test_beta_qcd_negative` | M4 | `tests/coupling.tcyr:44` |
+| `src/quantum_field/coupling.rs` | `test_asymptotic_freedom` | M4 | `tests/coupling.tcyr:44` |
+| `src/quantum_field/coupling.rs` | `test_qed_coupling_increases` | M4 | `tests/coupling.tcyr:64` |
+| `src/quantum_field/coupling.rs` | `test_qcd_coupling_decreases` | M4 | `tests/coupling.tcyr:64` |
+| `src/quantum_field/coupling.rs` | `test_analytic_vs_numerical_qed` | M4 | `tests/coupling.tcyr:88` |
+| `src/quantum_field/coupling.rs` | `test_analytic_vs_numerical_qcd` | M4 | `tests/coupling.tcyr:88` |
+| `src/quantum_field/coupling.rs` | `test_no_evolution_at_same_scale` | M4 | `tests/coupling.tcyr:89` |
+| `src/quantum_field/coupling.rs` | `test_zero_steps_rejected` | M4 | `tests/coupling.tcyr:114` |
+| `src/quantum_field/coupling.rs` | `test_qcd_reference_values` | M4 | `tests/coupling.tcyr:65` |
+| `src/quantum_field/coupling.rs` | `test_qcd_running_consistent_with_beta_function` | M4 | `tests/coupling.tcyr:65` |
+| `src/quantum_field/coupling.rs` | `test_rk4_matches_analytic_tightly` | M4 | `tests/coupling.tcyr:89` |
+| `src/quantum_field/coupling.rs` | `test_numerical_landau_pole_rejected` | M4 | `tests/coupling.tcyr:145` |
+| `src/quantum_field/coupling.rs` | `test_negative_alpha_rejected` | M4 | `tests/coupling.tcyr:115` |
+| `src/quantum_field/coupling.rs` | `test_negative_alpha_qcd_numerical_rejected` | M4 | `tests/coupling.tcyr:115` |
+| `src/quantum_field/coupling.rs` | `test_zero_steps_qcd_rejected` | M4 | `tests/coupling.tcyr:114` |
+| `src/quantum_field/coupling.rs` | `test_analytic_qed_negative_rejected` | M4 | `tests/coupling.tcyr:116` |
+| `src/quantum_field/coupling.rs` | `test_analytic_qcd_negative_rejected` | M4 | `tests/coupling.tcyr:116` |
+| `src/quantum_field/coupling.rs` | `test_coupling_analysis_serde` | M4 | `tests/coupling.tcyr:177` |
+| `src/quantum_field/feynman.rs` | `test_mandelstam_s` | M4 | `tests/feynman.tcyr:157` |
+| `src/quantum_field/feynman.rs` | `test_mandelstam_identity_massless` | M4 | `tests/feynman.tcyr:157` |
+| `src/quantum_field/feynman.rs` | `test_momentum_conservation` | M4 | `tests/feynman.tcyr:73` |
+| `src/quantum_field/feynman.rs` | `test_momentum_conservation_scale_invariant` | M4 | `tests/feynman.tcyr:73` |
+| `src/quantum_field/feynman.rs` | `test_momentum_conservation_non_finite_is_error` | M4 | `tests/feynman.tcyr:74` |
+| `src/quantum_field/feynman.rs` | `test_mandelstam_identity_scale_invariant` | M4 | `tests/feynman.tcyr:158` |
+| `src/quantum_field/feynman.rs` | `test_tree_level_amplitude_single_propagator` | M4 | `tests/feynman.tcyr:102` |
+| `src/quantum_field/feynman.rs` | `test_cross_section_positive` | M4 | `tests/feynman.tcyr:200` |
+| `src/quantum_field/feynman.rs` | `test_cross_section_negative_s_rejected` | M4 | `tests/feynman.tcyr:200` |
+| `src/quantum_field/feynman.rs` | `test_differential_cross_section_negative_s_rejected` | M4 | `tests/feynman.tcyr:201` |
+| `src/quantum_field/feynman.rs` | `test_cross_section_negative_amplitude_sq_rejected` | M4 | `tests/feynman.tcyr:202` |
+| `src/quantum_field/feynman.rs` | `test_differential_vs_total` | M4 | `tests/feynman.tcyr:201` |
 | `src/quantum_field/mod.rs` | `test_four_momentum_on_shell_massless` | M4 | `tests/quantum_field.tcyr:15` |
 | `src/quantum_field/mod.rs` | `test_four_momentum_on_shell_massive` | M4 | `tests/quantum_field.tcyr:15` |
 | `src/quantum_field/mod.rs` | `test_four_momentum_addition` | M4 | `tests/quantum_field.tcyr:16` |
@@ -289,16 +289,16 @@
 | `tests/adversarial.rs` | `fuzz_casimir_energy_per_area` | M4 | `tests/adversarial.tcyr:284` |
 | `tests/adversarial.rs` | `fuzz_regularized_vacuum_energy_density` | M4 | `tests/adversarial.tcyr:285` |
 | `tests/adversarial.rs` | `fuzz_vacuum_energy_density_dimreg` | M4 | `tests/adversarial.tcyr:285` |
-| `tests/adversarial.rs` | `fuzz_beta_qed_one_loop` | M4 | — |
-| `tests/adversarial.rs` | `fuzz_beta_qcd_one_loop` | M4 | — |
-| `tests/adversarial.rs` | `fuzz_running_coupling_qed_analytic` | M4 | — |
-| `tests/adversarial.rs` | `fuzz_running_coupling_qcd_analytic` | M4 | — |
-| `tests/adversarial.rs` | `fuzz_running_coupling_numerical` | M4 | — |
+| `tests/adversarial.rs` | `fuzz_beta_qed_one_loop` | M4 | `tests/adversarial.tcyr:309` |
+| `tests/adversarial.rs` | `fuzz_beta_qcd_one_loop` | M4 | `tests/adversarial.tcyr:309` |
+| `tests/adversarial.rs` | `fuzz_running_coupling_qed_analytic` | M4 | `tests/adversarial.tcyr:309` |
+| `tests/adversarial.rs` | `fuzz_running_coupling_qcd_analytic` | M4 | `tests/adversarial.tcyr:310` |
+| `tests/adversarial.rs` | `fuzz_running_coupling_numerical` | M4 | `tests/adversarial.tcyr:310` |
 | `tests/adversarial.rs` | `fuzz_position_space_propagator` | M4 | `tests/adversarial.tcyr:233` |
 | `tests/adversarial.rs` | `fuzz_zero_point_energy_sum` | M4 | `tests/adversarial.tcyr:286` |
-| `tests/adversarial.rs` | `fuzz_mandelstam_s` | M4 | — |
-| `tests/adversarial.rs` | `fuzz_differential_cross_section_2to2` | M4 | — |
-| `tests/adversarial.rs` | `fuzz_total_cross_section_2to2_massless` | M4 | — |
+| `tests/adversarial.rs` | `fuzz_mandelstam_s` | M4 | `tests/adversarial.tcyr:348` |
+| `tests/adversarial.rs` | `fuzz_differential_cross_section_2to2` | M4 | `tests/adversarial.tcyr:348` |
+| `tests/adversarial.rs` | `fuzz_total_cross_section_2to2_massless` | M4 | `tests/adversarial.tcyr:349` |
 | `tests/adversarial.rs` | `fuzz_bekenstein_bound` | M5 | — |
 | `tests/adversarial.rs` | `fuzz_holographic_bound` | M5 | — |
 | `tests/adversarial.rs` | `fuzz_information_content_bits` | M5 | — |
@@ -340,33 +340,33 @@
 | `tests/invariants.rs` | `lookback_time_bounded_by_age` | M3 | `tests/invariants.tcyr:248` |
 | `tests/invariants.rs` | `comoving_distance_monotonically_increases_with_z` | M3 | `tests/invariants.tcyr:202` |
 | `tests/invariants.rs` | `propagator_symmetry_p_equals_neg_p` | M4 | `tests/invariants.tcyr:279` |
-| `tests/invariants.rs` | `qed_alpha_increases_with_energy` | M4 | — |
-| `tests/invariants.rs` | `qcd_alpha_s_decreases_with_energy` | M4 | — |
-| `tests/invariants.rs` | `one_loop_running_composes` | M4 | — |
+| `tests/invariants.rs` | `qed_alpha_increases_with_energy` | M4 | `tests/invariants.tcyr:330` |
+| `tests/invariants.rs` | `qcd_alpha_s_decreases_with_energy` | M4 | `tests/invariants.tcyr:330` |
+| `tests/invariants.rs` | `one_loop_running_composes` | M4 | `tests/invariants.tcyr:331` |
 | `tests/invariants.rs` | `position_space_propagator_modulus_is_one_over_2m` | M4 | `tests/invariants.tcyr:279` |
 | `tests/invariants.rs` | `casimir_force_always_attractive` | M4 | `tests/invariants.tcyr:311` |
 | `tests/invariants.rs` | `casimir_force_scales_as_inverse_d4` | M4 | `tests/invariants.tcyr:311` |
-| `tests/invariants.rs` | `mandelstam_identity_s_t_u` | M4 | — |
-| `tests/invariants.rs` | `cross_section_positive_for_positive_inputs` | M4 | — |
+| `tests/invariants.rs` | `mandelstam_identity_s_t_u` | M4 | `tests/invariants.tcyr:367` |
+| `tests/invariants.rs` | `cross_section_positive_for_positive_inputs` | M4 | `tests/invariants.tcyr:367` |
 | `tests/invariants.rs` | `holographic_bound_matches_bh_entropy` | M5 | — |
 | `tests/invariants.rs` | `entropy_ratio_monotonic` | M5 | — |
 | `tests/invariants.rs` | `manifestation_intensity_complement_of_entropy_ratio` | M5 | — |
 | `tests/invariants.rs` | `bridge_scale_6_bounded` | M6 | — |
 | `tests/invariants.rs` | `bridge_intensity_plus_unity_equals_one` | M5 | — |
 | `tests/serde_roundtrip.rs` | `roundtrip_four_vector` | M2 | `tests/serde_roundtrip.tcyr:27` |
-| `tests/serde_roundtrip.rs` | `roundtrip_interval_type` | M2 | `tests/serde_roundtrip.tcyr:111` |
+| `tests/serde_roundtrip.rs` | `roundtrip_interval_type` | M2 | `tests/serde_roundtrip.tcyr:151` |
 | `tests/serde_roundtrip.rs` | `roundtrip_geodesic_point` | M2 | `tests/serde_roundtrip.tcyr:43` |
-| `tests/serde_roundtrip.rs` | `roundtrip_geodesic_type` | M2 | `tests/serde_roundtrip.tcyr:112` |
-| `tests/serde_roundtrip.rs` | `roundtrip_metric_signature` | M2 | `tests/serde_roundtrip.tcyr:111` |
-| `tests/serde_roundtrip.rs` | `roundtrip_spacetime_metric` | M2 | `tests/serde_roundtrip.tcyr:111` |
+| `tests/serde_roundtrip.rs` | `roundtrip_geodesic_type` | M2 | `tests/serde_roundtrip.tcyr:152` |
+| `tests/serde_roundtrip.rs` | `roundtrip_metric_signature` | M2 | `tests/serde_roundtrip.tcyr:151` |
+| `tests/serde_roundtrip.rs` | `roundtrip_spacetime_metric` | M2 | `tests/serde_roundtrip.tcyr:151` |
 | `tests/serde_roundtrip.rs` | `roundtrip_black_hole_properties` | M2 | `tests/serde_roundtrip.tcyr:43` |
 | `tests/serde_roundtrip.rs` | `roundtrip_cosmological_parameters` | M3 | `tests/serde_roundtrip.tcyr:74` |
 | `tests/serde_roundtrip.rs` | `roundtrip_four_momentum` | M4 | `tests/serde_roundtrip.tcyr:92` |
 | `tests/serde_roundtrip.rs` | `roundtrip_field_type` | M4 | `tests/serde_roundtrip.tcyr:92` |
 | `tests/serde_roundtrip.rs` | `roundtrip_gauge_choice` | M4 | `tests/serde_roundtrip.tcyr:92` |
-| `tests/serde_roundtrip.rs` | `roundtrip_particle_type` | M4 | — |
-| `tests/serde_roundtrip.rs` | `roundtrip_coupling_analysis` | M4 | — |
-| `tests/serde_roundtrip.rs` | `roundtrip_vertex` | M4 | — |
+| `tests/serde_roundtrip.rs` | `roundtrip_particle_type` | M4 | `tests/serde_roundtrip.tcyr:111` |
+| `tests/serde_roundtrip.rs` | `roundtrip_coupling_analysis` | M4 | `tests/serde_roundtrip.tcyr:111` |
+| `tests/serde_roundtrip.rs` | `roundtrip_vertex` | M4 | `tests/serde_roundtrip.tcyr:111` |
 | `tests/serde_roundtrip.rs` | `roundtrip_cosmic_phase` | M5 | — |
 | `tests/serde_roundtrip.rs` | `roundtrip_fixed_point_state` | M5 | — |
 | `tests/serde_roundtrip.rs` | `roundtrip_bridge_output` | M6 | — |
@@ -388,13 +388,13 @@
 | `benches/benchmarks.rs` | `age_of_universe_z1100_n100` | M3 | `tests/cosmology.bcyr:26` |
 | `benches/benchmarks.rs` | `comoving_distance_z1_n100` | M3 | `tests/cosmology.bcyr:28` |
 | `benches/benchmarks.rs` | `luminosity_distance_curved_z1_n100` | M3 | `tests/cosmology.bcyr:30` |
-| `benches/benchmarks.rs` | `scalar_propagator` | M4 | `tests/quantum_field.bcyr:26` |
-| `benches/benchmarks.rs` | `casimir_force_per_area` | M4 | `tests/quantum_field.bcyr:28` |
-| `benches/benchmarks.rs` | `running_coupling_qed_analytic` | M4 | — |
-| `benches/benchmarks.rs` | `running_coupling_qcd_rk4_n100` | M4 | — |
-| `benches/benchmarks.rs` | `scalar_propagator_position_space_n4096` | M4 | `tests/quantum_field.bcyr:32` |
-| `benches/benchmarks.rs` | `zero_point_energy_sum_n1e6` | M4 | `tests/quantum_field.bcyr:30` |
-| `benches/benchmarks.rs` | `running_coupling_qcd_analytic` | M4 | — |
+| `benches/benchmarks.rs` | `scalar_propagator` | M4 | `tests/quantum_field.bcyr:28` |
+| `benches/benchmarks.rs` | `casimir_force_per_area` | M4 | `tests/quantum_field.bcyr:30` |
+| `benches/benchmarks.rs` | `running_coupling_qed_analytic` | M4 | `tests/quantum_field.bcyr:36` |
+| `benches/benchmarks.rs` | `running_coupling_qcd_rk4_n100` | M4 | `tests/quantum_field.bcyr:40` |
+| `benches/benchmarks.rs` | `scalar_propagator_position_space_n4096` | M4 | `tests/quantum_field.bcyr:34` |
+| `benches/benchmarks.rs` | `zero_point_energy_sum_n1e6` | M4 | `tests/quantum_field.bcyr:32` |
+| `benches/benchmarks.rs` | `running_coupling_qcd_analytic` | M4 | `tests/quantum_field.bcyr:38` |
 | `benches/benchmarks.rs` | `holographic_bound` | M5 | — |
 | `benches/benchmarks.rs` | `entropy_ratio` | M5 | — |
 | `benches/benchmarks.rs` | `manifestation_intensity` | M5 | — |

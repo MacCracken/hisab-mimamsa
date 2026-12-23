@@ -86,8 +86,8 @@ fn _mimamsa_json_put_list(out: *MimamsaBuf, b: *MimamsaBuf, write, size): i64 {
 #     if (_mimamsa_json_close(&r) == MIMAMSA_ERR_NONE) { … fill the output … }
 
 # A document being read. `code` is the first failure's, `err` the caller's record for its message, and `name` the field
-# last looked up.
-struct MimamsaJson { mem: MimamsaRegion; code; err; name; }
+# last looked up. `owner` is where the lists that a codec reads take their memory: 0, the freelist, until it says.
+struct MimamsaJson { mem: MimamsaRegion; code; err; name; owner; }
 
 # The region inside `r`, which holds the tree.
 #must_use
@@ -103,6 +103,7 @@ fn _mimamsa_json_open(r: *MimamsaJson, p, n, err: *MimamsaError): i64 {
     r.code = MIMAMSA_ERR_NONE;
     r.err = err;
     r.name = "";
+    r.owner = 0;
     if (p == 0 || n < 0) { return _mimamsa_json_refuse(r, "no document"); }
     var ps[_JP_STATE_SIZE];
     var keep = JSON_OPT_KEEP_DUPLICATES | JSON_OPT_KEEP_OUT_OF_RANGE;        # serde minds them only in fields it reads

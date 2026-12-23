@@ -1,0 +1,249 @@
+# coupling.cyr — the running couplings of QED and QCD at one loop: their β-functions, and a coupling carried from one
+# energy to another by Runge and Kutta's method or in closed form (quantum_field/coupling.rs).
+# spec: quantum_field/coupling.rs
+#
+# Scales are energies in GeV, and every β is dα/d ln μ, so the two theories' values compare. The number of quark
+# flavours n_f is one number for the whole run: no quark's threshold is looked for on the way. It is 0 to 255, Rust's
+# `u8` (ADR 007 row 7).
+
+# QED's β(α) = 2α²/(3π) at `out`, for one fermion of unit charge, the electron. Above 0, the coupling grows with energy.
+fn mimamsa_beta_qed_one_loop(out, alpha: f64, err: *MimamsaError): i64 {
+    var e = mimamsa_require_finite(alpha, "beta_qed_one_loop", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_ensure_finite(out, 2.0 * alpha * alpha / (3.0 * _MIMAMSA_PI), "beta_qed_one_loop", err);
+}
+
+# QCD's β(α_s) = −(33 − 2 n_f) α_s²/(6π) at `out`. It is below 0 for n_f under 17: the coupling falls as energy grows.
+fn mimamsa_beta_qcd_one_loop(out, alpha_s: f64, n_f, err: *MimamsaError): i64 {
+    var e = mimamsa_require_finite(alpha_s, "beta_qcd_one_loop", err);
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_flavours(n_f, "beta_qcd_one_loop", err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var b0: f64 = 33.0 - 2.0 * f64_from(n_f);
+    var beta: f64 = -b0;
+    return mimamsa_ensure_finite(out, beta * alpha_s * alpha_s / (6.0 * _MIMAMSA_PI), "beta_qcd_one_loop", err);
+}
+
+# 1 when QCD is asymptotically free with `n_f` flavours, 0 to 16. The Standard Model has 6. Any other number is 0.
+#must_use
+#pure
+fn mimamsa_is_asymptotically_free(n_f): i64 {
+    return n_f >= 0 && n_f < 17;
+}
+
+# MIMAMSA_ERR_NONE when n_f is one of Rust's `u8`s, and otherwise MIMAMSA_ERR_COMPUTATION.
+fn _mimamsa_require_flavours(n_f, context: cstring, err: *MimamsaError): i64 {
+    if (n_f >= 0 && n_f <= 255) { return MIMAMSA_ERR_NONE; }
+    return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "{s}: n_f must be from 0 to 255 (got {i})", context, n_f);
+}
+
+# The first check of the four runs: a coupling and two scales, all finite.
+fn _mimamsa_require_run(alpha: f64, mu_0: f64, mu: f64, context: cstring, err: *MimamsaError): i64 {
+    var e = _mimamsa_require_both_finite(alpha, mu_0, context, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_require_finite(mu, context, err);
+}
+
+# MIMAMSA_ERR_COMPUTATION unless there is a step to take: without one a run would give α₀ at any scale.
+fn _mimamsa_require_steps(n_steps, context: cstring, err: *MimamsaError): i64 {
+    if (n_steps >= 1) { return MIMAMSA_ERR_NONE; }
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::coupling", "RK4 integration needs at least one step",
+      "context={q}", context);
+    #endif
+    return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "{s}: n_steps must be at least 1", context);
+}
+
+# Refuses a run by steps between whose ends the coupling grows past all bounds. Returns MIMAMSA_ERR_DIVERGENCE.
+fn _mimamsa_landau_pole(context: cstring, alpha_0: f64, mu_0_gev: f64, mu_gev: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::coupling", "Landau pole between mu_0 and mu",
+      "context={q} alpha_0={:?} mu_0_gev={:?} mu_gev={:?}", context, alpha_0, mu_0_gev, mu_gev);
+    #endif
+    return _mimamsa_fail(err, MIMAMSA_ERR_DIVERGENCE, "{s}: one-loop Landau pole between mu_0 and mu", context);
+}
+
+# Refuses a run that hisab has refused: of QCD's coupling when `qcd` is 1, or QED's. Its reasons are no step, and a
+# number that is not finite, which the checks before the call have already refused, so no argument is known to get here;
+# 1.0.1 has the same branch. Returns MIMAMSA_ERR_COMPUTATION.
+fn _mimamsa_run_refused(qcd, err: *MimamsaError): i64 {
+    var why = "invalid input";
+    if (qcd == 1) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_ERROR, "hisab_mimamsa::quantum_field::coupling",
+          "RK4 integration failed in QCD coupling evolution", "e={s}", why);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "running_coupling_qcd: RK4 failed: {s}", why);
+    }
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_event(SK_ERROR, "hisab_mimamsa::quantum_field::coupling",
+      "RK4 integration failed in QED coupling evolution", "e={s}", why);
+    #endif
+    return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "running_coupling_qed: RK4 failed: {s}", why);
+}
+
+# QED's β as hisab's Runge-Kutta calls it. Neither its context nor the time, ln μ, matters.
+#must_use
+fn _mimamsa_qed_slope(ctx, t: f64, alpha: f64): f64 {
+    return 2.0 * alpha * alpha / (3.0 * _MIMAMSA_PI);
+}
+
+# QCD's, with the address of 33 − 2 n_f for its context.
+#must_use
+fn _mimamsa_qcd_slope(ctx, t: f64, alpha_s: f64): f64 {
+    var b0: f64 = load64(ctx);
+    var beta: f64 = -b0;
+    return beta * alpha_s * alpha_s / (6.0 * _MIMAMSA_PI);
+}
+
+# QED's coupling α(μ) at `out`, from α₀ at `mu_0_gev` to `mu_gev`, in `n_steps` steps of Runge and Kutta's method in
+# ln μ. The three are above 0, and there is at least one step. A run across the one-loop Landau pole is
+# MIMAMSA_ERR_DIVERGENCE. mimamsa_running_coupling_qed_analytic gives what this tends to.
+fn mimamsa_running_coupling_qed(out, alpha_0: f64, mu_0_gev: f64, mu_gev: f64, n_steps, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::coupling::running_coupling_qed");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = _mimamsa_require_run(alpha_0, mu_0_gev, mu_gev, "running_coupling_qed", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (alpha_0 <= 0.0 || mu_0_gev <= 0.0 || mu_gev <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::coupling",
+          "running_coupling_qed: alpha, mu_0, mu must be positive",
+          "alpha_0={:?} mu_0_gev={:?} mu_gev={:?}", alpha_0, mu_0_gev, mu_gev);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "running_coupling_qed: alpha, mu_0, mu must be positive");
+    }
+    e = _mimamsa_require_steps(n_steps, "running_coupling_qed", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var log_ratio: f64 = _mimamsa_ln_ratio(mu_gev, mu_0_gev);
+    if (1.0 - 2.0 * alpha_0 / (3.0 * _MIMAMSA_PI) * log_ratio <= 0.0) {
+        return _mimamsa_landau_pole("running_coupling_qed", alpha_0, mu_0_gev, mu_gev, err);
+    }
+    var t0: f64 = _mimamsa_ln(mu_0_gev);
+    var t_end: f64 = _mimamsa_ln(mu_gev);
+    var slope = &_mimamsa_qed_slope;
+    var refused, run = num_rk4_steps(slope, 0, load64(&t0), load64(&alpha_0), load64(&t_end), n_steps);
+    if (refused != 0) { return _mimamsa_run_refused(0, err); }
+    var alpha: f64 = run;
+    return mimamsa_ensure_finite(out, alpha, "running_coupling_qed", err);
+}
+
+# QCD's coupling α_s(μ) at `out`, from `alpha_s_0` at `mu_0_gev` to `mu_gev`, with `n_f` flavours, as
+# mimamsa_running_coupling_qed carries QED's. For n_f under 17 its Landau pole lies below μ₀.
+fn mimamsa_running_coupling_qcd(out, alpha_s_0: f64, mu_0_gev: f64, mu_gev: f64, n_f, n_steps,
+  err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::coupling::running_coupling_qcd");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = _mimamsa_require_run(alpha_s_0, mu_0_gev, mu_gev, "running_coupling_qcd", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (alpha_s_0 <= 0.0 || mu_0_gev <= 0.0 || mu_gev <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::coupling",
+          "running_coupling_qcd: alpha_s, mu_0, mu must be positive",
+          "alpha_s_0={:?} mu_0_gev={:?} mu_gev={:?}", alpha_s_0, mu_0_gev, mu_gev);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "running_coupling_qcd: alpha_s, mu_0, mu must be positive");
+    }
+    e = _mimamsa_require_steps(n_steps, "running_coupling_qcd", err);
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_flavours(n_f, "running_coupling_qcd", err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var b0: f64 = 33.0 - 2.0 * f64_from(n_f);
+    var log_ratio: f64 = _mimamsa_ln_ratio(mu_gev, mu_0_gev);
+    if (1.0 + b0 * alpha_s_0 * log_ratio / (6.0 * _MIMAMSA_PI) <= 0.0) {
+        return _mimamsa_landau_pole("running_coupling_qcd", alpha_s_0, mu_0_gev, mu_gev, err);
+    }
+    var t0: f64 = _mimamsa_ln(mu_0_gev);
+    var t_end: f64 = _mimamsa_ln(mu_gev);
+    var slope = &_mimamsa_qcd_slope;
+    var refused, run = num_rk4_steps(slope, &b0, load64(&t0), load64(&alpha_s_0), load64(&t_end), n_steps);
+    if (refused != 0) { return _mimamsa_run_refused(1, err); }
+    var alpha_s: f64 = run;
+    return mimamsa_ensure_finite(out, alpha_s, "running_coupling_qcd", err);
+}
+
+# QED's coupling at one loop in closed form, α₀/(1 − 2α₀/(3π) ln(μ/μ₀)), at `out`, from `mu_0_gev` to `mu_gev`. The
+# three are above 0. At or past the Landau pole it is MIMAMSA_ERR_DIVERGENCE.
+fn mimamsa_running_coupling_qed_analytic(out, alpha_0: f64, mu_0_gev: f64, mu_gev: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::coupling::running_coupling_qed_analytic");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var context = "running_coupling_qed_analytic";
+    var e = _mimamsa_require_run(alpha_0, mu_0_gev, mu_gev, context, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (alpha_0 <= 0.0 || mu_0_gev <= 0.0 || mu_gev <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::coupling",
+          "running_coupling_qed_analytic: alpha, mu_0, mu must be positive",
+          "alpha_0={:?} mu_0_gev={:?} mu_gev={:?}", alpha_0, mu_0_gev, mu_gev);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "{s}: alpha, mu_0, mu must be positive", context);
+    }
+    var log_ratio: f64 = _mimamsa_ln_ratio(mu_gev, mu_0_gev);
+    var denom: f64 = 1.0 - 2.0 * alpha_0 / (3.0 * _MIMAMSA_PI) * log_ratio;
+    if (denom <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::coupling", "QED Landau pole encountered",
+          "alpha_0={:?} mu_0_gev={:?} mu_gev={:?} denom={:?}", alpha_0, mu_0_gev, mu_gev, denom);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_DIVERGENCE, "{s}: Landau pole encountered", context);
+    }
+    return mimamsa_ensure_finite(out, alpha_0 / denom, context, err);
+}
+
+# QCD's coupling at one loop in closed form, α_s₀/(1 + β₀ α_s₀ ln(μ/μ₀)/(2π)) with β₀ = (33 − 2 n_f)/3, at `out`, as
+# mimamsa_running_coupling_qed_analytic gives QED's. From 0.1179 at the Z's mass with 5 flavours, it is 0.0877 at 1 TeV.
+fn mimamsa_running_coupling_qcd_analytic(out, alpha_s_0: f64, mu_0_gev: f64, mu_gev: f64, n_f,
+  err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::coupling::running_coupling_qcd_analytic");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var context = "running_coupling_qcd_analytic";
+    var e = _mimamsa_require_run(alpha_s_0, mu_0_gev, mu_gev, context, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (alpha_s_0 <= 0.0 || mu_0_gev <= 0.0 || mu_gev <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::coupling",
+          "running_coupling_qcd_analytic: alpha_s, mu_0, mu must be positive",
+          "alpha_s_0={:?} mu_0_gev={:?} mu_gev={:?}", alpha_s_0, mu_0_gev, mu_gev);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "{s}: alpha_s, mu_0, mu must be positive", context);
+    }
+    e = _mimamsa_require_flavours(n_f, context, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var b0: f64 = (33.0 - 2.0 * f64_from(n_f)) / 3.0;
+    var log_ratio: f64 = _mimamsa_ln_ratio(mu_gev, mu_0_gev);
+    var denom: f64 = 1.0 + b0 * alpha_s_0 * log_ratio / (2.0 * _MIMAMSA_PI);
+    if (denom <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::coupling", "QCD infrared Landau pole encountered",
+          "alpha_s_0={:?} mu_0_gev={:?} mu_gev={:?} n_f={i} denom={:?}", alpha_s_0, mu_0_gev, mu_gev, n_f, denom);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_DIVERGENCE, "{s}: infrared Landau pole encountered", context);
+    }
+    return mimamsa_ensure_finite(out, alpha_s_0 / denom, context, err);
+}
+
+# A coupling at one scale, for a caller to fill: its value there, its β, the scale (GeV), and 1 when the theory is
+# asymptotically free, or 0.
+struct MimamsaCouplingAnalysis { alpha_at_scale: f64; beta_value: f64; scale_gev: f64; is_asymptotically_free; }
+
+# ── JSON ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# CouplingAnalysis's four fields, in order (src/json.cyr's records of numbers).
+const _MIMAMSA_COUPLING_ANALYSIS_SHAPE = "1alpha_at_scale\01beta_value\01scale_gev\0tis_asymptotically_free\0";
+
+# Appends `a` as serde_json writes 1.0.1's CouplingAnalysis. Returns MIMAMSA_ERR_NONE or MIMAMSA_ERR_OUT_OF_MEMORY, with
+# `out` as it was.
+fn mimamsa_coupling_analysis_to_json(a: *MimamsaCouplingAnalysis, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_put_record(out, a, _MIMAMSA_COUPLING_ANALYSIS_SHAPE);
+}
+
+# Reads the `n` bytes at `p` as 1.0.1 reads a CouplingAnalysis, by name or by position. Anything else is
+# MIMAMSA_ERR_DESERIALIZE with the reason, and `out` is then as it was.
+fn mimamsa_coupling_analysis_from_json(out: *MimamsaCouplingAnalysis, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_record(out, _MIMAMSA_COUPLING_ANALYSIS_SHAPE, p, n, err);
+}

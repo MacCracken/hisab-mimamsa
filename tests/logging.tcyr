@@ -26,6 +26,8 @@ include "src/expansion.cyr"
 include "src/quantum_field.cyr"
 include "src/propagator.cyr"
 include "src/vacuum.cyr"
+include "src/coupling.cyr"
+include "src/feynman.cyr"
 include "tests/parity_core.cyr"
 
 # What sakshi passed on since the last forget(): how many, the last one's level and text, and the text of all, each
@@ -405,6 +407,54 @@ fn quantum_spans() {
     return 0;
 }
 
+# The spans of the couplings and of diagrams, all at trace, and the functions that have none.
+fn collision_spans() {
+    test_group("the spans of coupling and feynman");
+    var out: f64[4];
+    var p: MimamsaFourMomentum;
+    var d: MimamsaTreeDiagram;
+    var line: MimamsaInternalLine;
+    mimamsa_four_momentum_new(&p, 5.0, 3.0, 1.0, 2.0, 0);
+    mimamsa_tree_diagram_init(&d, 0);
+    line.particle_type = MIMAMSA_PARTICLE_TYPE_FERMION;
+    line.momentum = p;
+    line.mass_gev = 1.0;
+    var e = mimamsa_tree_diagram_add_internal_line(&d, &line);
+    area = "quantum_field::";
+    forget(SK_TRACE);
+    mimamsa_running_coupling_qed(&out, 0.1, 91.0, 200.0, 2, 0);
+    nested("coupling::running_coupling_qed", "\0");
+    mimamsa_running_coupling_qcd(&out, 0.1, 91.0, 200.0, 5, 2, 0);
+    nested("coupling::running_coupling_qcd", "\0");
+    mimamsa_running_coupling_qed_analytic(&out, 0.1, 91.0, 200.0, 0);
+    nested("coupling::running_coupling_qed_analytic", "\0");
+    mimamsa_running_coupling_qcd_analytic(&out, 0.1, 91.0, 200.0, 5, 0);
+    nested("coupling::running_coupling_qcd_analytic", "\0");
+    mimamsa_differential_cross_section_2to2(&out, 1.0, 100.0, 0);
+    nested("feynman::differential_cross_section_2to2", "\0");
+    mimamsa_total_cross_section_2to2_massless(&out, 1.0, 100.0, 0);
+    nested("feynman::total_cross_section_2to2_massless", "\0");
+    mimamsa_tree_level_amplitude(&out, &d, 0);
+    nested("feynman::tree_level_amplitude", "propagator::scalar_propagator\0\0");
+    e = e | mimamsa_beta_qed_one_loop(&out, 0.1, 0) | mimamsa_beta_qcd_one_loop(&out, 0.1, 5, 0);
+    e = e | mimamsa_mandelstam_s(&out, &p, &p, 0) | mimamsa_mandelstam_t(&out, &p, &p, 0);
+    e = e | mimamsa_mandelstam_u(&out, &p, &p, 0) | mimamsa_tree_diagram_check_momentum_conservation(&out, &d, 0);
+    e = e | mimamsa_verify_mandelstam_identity(&out, 1.0, 0.0, 0.0, 0, 0, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && seen == 0, 1, "the betas, the invariants and the two identities have none");
+    forget(SK_DEBUG);
+    e = mimamsa_running_coupling_qed(&out, 0.1, 91.0, 200.0, 2, 0) | mimamsa_tree_level_amplitude(&out, &d, 0);
+    e = e | mimamsa_running_coupling_qcd(&out, 0.1, 91.0, 200.0, 5, 2, 0);
+    e = e | mimamsa_running_coupling_qed_analytic(&out, 0.1, 91.0, 200.0, 0);
+    e = e | mimamsa_running_coupling_qcd_analytic(&out, 0.1, 91.0, 200.0, 5, 0);
+    e = e | mimamsa_differential_cross_section_2to2(&out, 1.0, 100.0, 0);
+    e = e | mimamsa_total_cross_section_2to2_massless(&out, 1.0, 100.0, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && seen == 0, 1, "at debug none is sent");
+    assert_eq(sakshi_span_depth(), 0, "every span was closed");
+    mimamsa_tree_diagram_drop(&d);
+    area = "relativity::";
+    return 0;
+}
+
 # BlackHoleProperties::from_mass, whose span is one at debug and which sends what it returns (1.0.1's `ret`): the event
 # inside the span, after the five functions it calls, and on a refusal none (ADR 007 row 23).
 fn returned() {
@@ -461,6 +511,87 @@ fn spans_balance() {
     return 0;
 }
 
+# Those of the couplings and the cross sections, for raise(): 35 to 47, and 2 and 3.
+fn raise_collision(which, out, err: *MimamsaError): i64 {
+    match which {
+        2 => { return mimamsa_running_coupling_qcd_analytic(out, 0.1179, 91.1876, 0.00001, 5, err); }
+        3 => { return _mimamsa_run_refused(0, err); }
+        35 => { return mimamsa_running_coupling_qed(out, -1.0, 91.0, 200.0, 9, err); }
+        36 => { return mimamsa_running_coupling_qcd(out, 0.5, 0.0, 200.0, 5, 9, err); }
+        37 => { return mimamsa_running_coupling_qcd(out, 0.5, 91.0, 200.0, 5, 0, err); }
+        38 => { return mimamsa_running_coupling_qed(out, 0.5, 1.0, 1000000.0, 9, err); }
+        39 => { return mimamsa_running_coupling_qcd(out, 0.5, 91.0, 0.00001, 5, 9, err); }
+        40 => { return _mimamsa_run_refused(1, err); }
+        41 => { return mimamsa_running_coupling_qed_analytic(out, 0.5, 91.0, -2.0, err); }
+        42 => { return mimamsa_running_coupling_qed_analytic(out, 0.5, 1.0, 1000000.0, err); }
+        43 => { return mimamsa_running_coupling_qcd_analytic(out, 0.0, 91.0, 200.0, 5, err); }
+        44 => { return mimamsa_differential_cross_section_2to2(out, -0.5, 100.0, err); }
+        45 => { return mimamsa_differential_cross_section_2to2(out, 1.0, 0.0, err); }
+        46 => { return mimamsa_total_cross_section_2to2_massless(out, -1.0, 100.0, err); }
+        _ => { return mimamsa_total_cross_section_2to2_massless(out, 1.0, -100.0, err); }
+    }
+    return MIMAMSA_ERR_NONE;
+}
+
+# Their texts, in the same order.
+#must_use
+#pure
+fn said_collision(which): cstring {
+    match which {
+        35 => {
+            return "hisab_mimamsa::quantum_field::coupling: running_coupling_qed: alpha, mu_0, mu must be positive "
+                + "alpha_0=-1.0 mu_0_gev=91.0 mu_gev=200.0";
+        }
+        36 => {
+            return "hisab_mimamsa::quantum_field::coupling: running_coupling_qcd: alpha_s, mu_0, mu must be positive "
+                + "alpha_s_0=0.5 mu_0_gev=0.0 mu_gev=200.0";
+        }
+        37 => {
+            return "hisab_mimamsa::quantum_field::coupling: RK4 integration needs at least one step "
+                + "context=\"running_coupling_qcd\"";
+        }
+        38 => {
+            return "hisab_mimamsa::quantum_field::coupling: Landau pole between mu_0 and mu "
+                + "context=\"running_coupling_qed\" alpha_0=0.5 mu_0_gev=1.0 mu_gev=1000000.0";
+        }
+        39 => {
+            return "hisab_mimamsa::quantum_field::coupling: Landau pole between mu_0 and mu "
+                + "context=\"running_coupling_qcd\" alpha_0=0.5 mu_0_gev=91.0 mu_gev=1e-5";
+        }
+        40 => {
+            return "hisab_mimamsa::quantum_field::coupling: RK4 integration failed in QCD coupling evolution "
+                + "e=invalid input";
+        }
+        41 => {
+            return "hisab_mimamsa::quantum_field::coupling: running_coupling_qed_analytic: alpha, mu_0, mu must be "
+                + "positive alpha_0=0.5 mu_0_gev=91.0 mu_gev=-2.0";
+        }
+        42 => {
+            return "hisab_mimamsa::quantum_field::coupling: QED Landau pole encountered alpha_0=0.5 mu_0_gev=1.0 "
+                + "mu_gev=1000000.0 denom=-0.46587119775885544";
+        }
+        43 => {
+            return "hisab_mimamsa::quantum_field::coupling: running_coupling_qcd_analytic: alpha_s, mu_0, mu must be "
+                + "positive alpha_s_0=0.0 mu_0_gev=91.0 mu_gev=200.0";
+        }
+        44 => {
+            return "hisab_mimamsa::quantum_field::feynman: |M|² must be non-negative amplitude_sq=-0.5";
+        }
+        45 => {
+            return "hisab_mimamsa::quantum_field::feynman: differential_cross_section_2to2: s must be positive "
+                + "s_mandelstam=0.0";
+        }
+        46 => {
+            return "hisab_mimamsa::quantum_field::feynman: |M|² must be non-negative amplitude_sq=-1.0";
+        }
+        _ => {
+            return "hisab_mimamsa::quantum_field::feynman: total_cross_section_2to2_massless: s must be positive "
+                + "s_mandelstam=-100.0";
+        }
+    }
+    return "";
+}
+
 # Those of the momentum, the propagators and the vacuum, for raise(): 23 to 34.
 fn raise_quantum(which, out, err: *MimamsaError): i64 {
     var p: MimamsaFourMomentum;
@@ -477,7 +608,8 @@ fn raise_quantum(which, out, err: *MimamsaError): i64 {
         31 => { return mimamsa_casimir_force_per_area(out, 0.0, err); }
         32 => { return mimamsa_casimir_energy_per_area(out, -0.5, err); }
         33 => { return mimamsa_regularized_vacuum_energy_density(out, -1.0, err); }
-        _ => { return mimamsa_vacuum_energy_density_dimreg(out, 1.5, 0.0, err); }
+        34 => { return mimamsa_vacuum_energy_density_dimreg(out, 1.5, 0.0, err); }
+        _ => { return raise_collision(which, out, err); }
     }
     return MIMAMSA_ERR_NONE;
 }
@@ -529,10 +661,11 @@ fn said_quantum(which): cstring {
             return "hisab_mimamsa::quantum_field::vacuum: regularized_vacuum_energy_density: cutoff must be positive "
                 + "cutoff_gev=-1.0";
         }
-        _ => {
+        34 => {
             return "hisab_mimamsa::quantum_field::vacuum: vacuum_energy_density_dimreg: mass and scale must be "
                 + "positive mass_gev=1.5 mu_gev=0.0";
         }
+        _ => { return said_collision(which); }
     }
     return "";
 }
@@ -544,8 +677,6 @@ fn raise(which): i64 {
     var err: MimamsaError;
     mimamsa_error_init(&err, 0);
     var e = MIMAMSA_ERR_COMPUTATION;
-    var x: f64 = 0.1179;
-    var y: f64 = -0.5;
     var out: f64[4];
     var twice: f64 = 2.0 * MIMAMSA_C;
     var m: f64 = 1989000000000000000000000000000.0;
@@ -553,15 +684,7 @@ fn raise(which): i64 {
     mimamsa_cosmological_parameters_planck2018(&p);
     match which {
         0 => { e = _mimamsa_require_positive(-2.0, "mass_kg", "schwarzschild_radius", &err); }
-        1 => { e = _mimamsa_require_non_negative(y, "z", "tab\t\"q\"\\", &err); }
-        2 => {
-            _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::coupling", "QCD infrared Landau pole encountered",
-              "alpha_s_0={:?} mu_0_gev={:?} mu_gev={:?} n_f={i} denom={:?}", x, 91.1876, 0.00001, 5, y);
-        }
-        3 => {
-            _mimamsa_event(SK_ERROR, "hisab_mimamsa::quantum_field::coupling",
-              "RK4 integration failed in QED coupling evolution", "e={s}", "a state is not finite");
-        }
+        1 => { e = _mimamsa_require_non_negative(-0.5, "z", "tab\t\"q\"\\", &err); }
         6 => { e = mimamsa_lorentz_factor(&out, twice, &err); }
         7 => { e = mimamsa_velocity_addition(&out, 1.5, twice, &err); }
         8 => { e = mimamsa_doppler_factor(&out, -twice, &err); }
@@ -613,11 +736,12 @@ fn said(which): cstring {
         }
         2 => {
             return "hisab_mimamsa::quantum_field::coupling: QCD infrared Landau pole encountered alpha_s_0=0.1179 "
-                + "mu_0_gev=91.1876 mu_gev=1e-5 n_f=5 denom=-0.5";
+                + "mu_0_gev=91.1876 mu_gev=1e-5 n_f=5 "
+                + "denom=-1.305480426570444";
         }
         3 => {
             return "hisab_mimamsa::quantum_field::coupling: RK4 integration failed in QED coupling evolution "
-                + "e=a state is not finite";
+                + "e=invalid input";
         }
         6 => {
             return "hisab_mimamsa::relativity::lorentz: superluminal velocity rejected v=599584916.0 beta=2.0";
@@ -696,7 +820,7 @@ fn said(which): cstring {
     return "";
 }
 
-const EVENTS = 35;
+const EVENTS = 48;
 
 # The code of each: what its function refuses with, or raise()'s own.
 #must_use
@@ -705,6 +829,7 @@ fn code_of(which): i64 {
     if (which >= 6 && which <= 8) { return MIMAMSA_ERR_SUPERLUMINAL; }
     if (which >= 10 && which <= 12) { return MIMAMSA_ERR_SINGULARITY; }
     if (which == 5 || which == 13) { return MIMAMSA_ERR_DIVERGENCE; }
+    if (which == 2 || which == 38 || which == 39 || which == 42) { return MIMAMSA_ERR_DIVERGENCE; }
     if (which >= 16 && which <= 22 && which != 20) { return MIMAMSA_ERR_INVALID_COSMOLOGY; }
     return MIMAMSA_ERR_COMPUTATION;
 }
@@ -717,7 +842,7 @@ fn events() {
     var k = 0;
     while (k < EVENTS) {
         var level = SK_WARN;
-        if (k == 3) { level = SK_ERROR; }
+        if (k == 3 || k == 40) { level = SK_ERROR; }
         forget(level);
         assert_eq(raise(k), code_of(k), "the check's code");
         assert_eq(seen, 1, "one event");
@@ -773,6 +898,7 @@ fn main(): i64 {
     relativity_spans();
     cosmology_spans();
     quantum_spans();
+    collision_spans();
     returned();
     events();
     test_group("golden levels");

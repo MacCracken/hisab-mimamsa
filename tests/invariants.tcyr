@@ -327,6 +327,107 @@ fn plates() {
     return 0;
 }
 
+# rust tests/invariants.rs: qed_alpha_increases_with_energy, qcd_alpha_s_decreases_with_energy
+# rust tests/invariants.rs: one_loop_running_composes
+fn couplings() {
+    test_group("the couplings");
+    var x: f64 = 0.0;
+    var grows = 0;
+    var falls = 0;
+    var near_qed = 0;
+    var near_qcd = 0;
+    var e_was: f64 = 0.0;
+    var s_was: f64 = 1.0;
+    var mu: f64 = 0.5;
+    var alpha: f64 = MIMAMSA_ALPHA;
+    var alpha_s: f64 = MIMAMSA_ALPHA_S_MZ;
+    var z: f64 = MIMAMSA_M_Z_GEV;
+    var far: f64 = got(mimamsa_running_coupling_qed_analytic(&x, alpha, z, 10000.0, 0), &x);
+    var near: f64 = got(mimamsa_running_coupling_qcd_analytic(&x, alpha_s, z, 1000.0, 6, 0), &x);
+    for (var k = 0; k < 40; k = k + 1) {                                                    # from 0.5 GeV to 5·10¹¹
+        var e: f64 = got(mimamsa_running_coupling_qed_analytic(&x, alpha, z, mu, 0), &x);
+        var s: f64 = got(mimamsa_running_coupling_qcd_analytic(&x, alpha_s, z, mu, 6, 0), &x);
+        grows = grows + (e > e_was);
+        falls = falls + (s < s_was);
+        e_was = e;
+        s_was = s;
+        var via: f64 = got(mimamsa_running_coupling_qed_analytic(&x, e, mu, 10000.0, 0), &x);
+        near_qed = near_qed + (off(far, via) < 0.00000000000001);
+        via = got(mimamsa_running_coupling_qcd_analytic(&x, s, mu, 1000.0, 6, 0), &x);
+        near_qcd = near_qcd + (off(near, via) < 0.0000000000001);
+        mu = 2.0 * mu;
+    }
+    assert_eq(grows, 40, "QED's grows with every doubling of the energy");
+    assert_eq(falls, 40, "... and QCD's falls");
+    assert_eq(near_qed, 40, "to 10 TeV is the same by way of any scale between: QED");
+    assert_eq(near_qcd, 40, "... and to 1 TeV for QCD");
+    return 0;
+}
+
+# rust tests/invariants.rs: mandelstam_identity_s_t_u, cross_section_positive_for_positive_inputs
+fn collisions() {
+    test_group("two particles into two");
+    var p1: MimamsaFourMomentum;
+    var p2: MimamsaFourMomentum;
+    var p3: MimamsaFourMomentum;
+    var p4: MimamsaFourMomentum;
+    var masses: f64[4];
+    var x: f64 = 0.0;
+    var sums = 0;
+    var kept = 0;
+    var rates = 0;
+    for (var k = 0; k < 40; k = k + 1) {                       # e = 2ᵏ⁻¹⁰ GeV, a mass of 0 or 0.6 e, and an angle
+        var e: f64 = f64_from(1 << k) / 1024.0;
+        var m: f64 = 0.6 * e * f64_from(k % 2);
+        var size: f64 = f64_sqrt(e * e - m * m);
+        var turn: f64 = 0.1 * f64_from(k);
+        var c: f64 = size * _mimamsa_cos(turn);
+        var s: f64 = size * _mimamsa_sin(turn);
+        four(&p1, e, 0.0, 0.0, size);
+        four(&p2, e, 0.0, 0.0, -size);
+        four(&p3, e, s, 0.0, c);
+        four(&p4, e, -s, 0.0, -c);
+        four(&masses, m, m, m, m);
+        var ms: f64 = got(mimamsa_mandelstam_s(&x, &p1, &p2, 0), &x);
+        var mt: f64 = got(mimamsa_mandelstam_t(&x, &p1, &p3, 0), &x);
+        var mu: f64 = got(mimamsa_mandelstam_u(&x, &p1, &p4, 0), &x);
+        var yes = 0;
+        var code = mimamsa_verify_mandelstam_identity(&yes, ms, mt, mu, &masses, 4, 0);
+        sums = sums + (code == MIMAMSA_ERR_NONE && yes == 1);
+        kept = kept + balanced(&p1, &p2, &p3, &p4);
+        var total: f64 = got(mimamsa_total_cross_section_2to2_massless(&x, e, ms, 0), &x);
+        var slope: f64 = got(mimamsa_differential_cross_section_2to2(&x, e, ms, 0), &x);
+        rates = rates + (slope > 0.0 && off(total, 4.0 * _MIMAMSA_PI * slope) < 0.000000000000001);
+    }
+    assert_eq(sums, 40, "s + t + u is Σm², from 2 MeV to 10¹² GeV, at any angle");
+    assert_eq(kept, 40, "... and the diagram keeps its momentum");
+    assert_eq(rates, 40, "σ is above 0, and 4π times dσ/dΩ");
+    return 0;
+}
+
+# 1 when a diagram of two momenta in and two out keeps the four-momentum.
+fn balanced(p1: *MimamsaFourMomentum, p2: *MimamsaFourMomentum, p3: *MimamsaFourMomentum,
+  p4: *MimamsaFourMomentum): i64 {
+    var d: MimamsaTreeDiagram;
+    var line: MimamsaExternalLine;
+    mimamsa_tree_diagram_init(&d, 0);
+    line.particle_type = MIMAMSA_PARTICLE_TYPE_FERMION;
+    line.incoming = 1;
+    line.momentum = *p1;
+    var e = mimamsa_tree_diagram_add_external_line(&d, &line);
+    line.momentum = *p2;
+    e = e | mimamsa_tree_diagram_add_external_line(&d, &line);
+    line.incoming = 0;
+    line.momentum = *p3;
+    e = e | mimamsa_tree_diagram_add_external_line(&d, &line);
+    line.momentum = *p4;
+    e = e | mimamsa_tree_diagram_add_external_line(&d, &line);
+    var yes = 0;
+    e = e | mimamsa_tree_diagram_check_momentum_conservation(&yes, &d, 0);
+    mimamsa_tree_diagram_drop(&d);
+    return e == MIMAMSA_ERR_NONE && yes == 1;
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
@@ -340,6 +441,8 @@ fn main(): i64 {
     times();
     propagators();
     plates();
+    couplings();
+    collisions();
     return assert_summary();
 }
 

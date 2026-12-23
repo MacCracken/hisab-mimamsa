@@ -1,0 +1,497 @@
+# feynman.tcyr — 1.0.1's twelve tests of quantum_field/feynman.rs, each held at least as tightly, and what a vertex and
+# a diagram do with the memory they own (D14). Every value is the golden module `feynman`'s.
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/quantum_field.cyr"
+include "src/propagator.cyr"
+include "src/feynman.cyr"
+include "tests/check.cyr"
+
+const SCALAR = 0;                                       # MIMAMSA_PARTICLE_TYPE_*
+const FERMION = 1;
+const PHOTON = 2;
+const PI = 3.141592653589793;
+
+# Adds an external line to `d`: a particle of a kind with its momentum.
+fn leg(d: *MimamsaTreeDiagram, kind, e: f64, px: f64, py: f64, pz: f64, incoming): i64 {
+    var line: MimamsaExternalLine;
+    line.particle_type = kind;
+    four(_mimamsa_line_momentum(&line), e, px, py, pz);
+    line.incoming = incoming;
+    return mimamsa_tree_diagram_add_external_line(d, &line);
+}
+
+# Adds an internal line of momentum (10, 5, 3, 0) GeV to `d`.
+fn inner(d: *MimamsaTreeDiagram, kind, mass: f64): i64 {
+    var line: MimamsaInternalLine;
+    line.particle_type = kind;
+    four(_mimamsa_line_momentum(&line), 10.0, 5.0, 3.0, 0.0);
+    line.mass_gev = mass;
+    return mimamsa_tree_diagram_add_internal_line(d, &line);
+}
+
+# Adds a vertex of two fermions and a photon.
+fn vertex(d: *MimamsaTreeDiagram, coupling: f64): i64 {
+    var v: MimamsaVertex;
+    mimamsa_vertex_init(&v, 0);
+    v.coupling = coupling;
+    var e = mimamsa_vertex_add_particle(&v, FERMION) | mimamsa_vertex_add_particle(&v, FERMION);
+    e = e | mimamsa_vertex_add_particle(&v, PHOTON) | mimamsa_tree_diagram_add_vertex(d, &v);
+    mimamsa_vertex_drop(&v);
+    return e;
+}
+
+# What mimamsa_tree_diagram_check_momentum_conservation says of `d`: 1, 0, or its code below 0.
+fn conserved(d: *MimamsaTreeDiagram): i64 {
+    var yes = 7;
+    var e = mimamsa_tree_diagram_check_momentum_conservation(&yes, d, 0);
+    if (e == MIMAMSA_ERR_NONE) { return yes; }
+    if (yes != 7) { return 99; }
+    return -e;
+}
+
+# conserved() of two beams of energy e that meet head on, and of what leaves with a part `slip` of e too much.
+fn beams(e: f64, slip: f64): i64 {
+    var d: MimamsaTreeDiagram;
+    mimamsa_tree_diagram_init(&d, 0);
+    var c: f64 = e / f64_sqrt(3.0);
+    var code = leg(&d, FERMION, e, 0.0, 0.0, e, 1) | leg(&d, FERMION, e, 0.0, 0.0, -e, 1);
+    code = code | leg(&d, FERMION, e, c, c, c, 0) | leg(&d, FERMION, e * (1.0 + slip), -c, -c, -c, 0);
+    var yes = conserved(&d);
+    mimamsa_tree_diagram_drop(&d);
+    if (code != MIMAMSA_ERR_NONE) { return 99; }
+    return yes;
+}
+
+# rust src/quantum_field/feynman.rs: test_momentum_conservation, test_momentum_conservation_scale_invariant
+# rust src/quantum_field/feynman.rs: test_momentum_conservation_non_finite_is_error
+fn conservation() {
+    test_group("momentum's conservation");
+    var d: MimamsaTreeDiagram;
+    mimamsa_tree_diagram_init(&d, 0);
+    assert_eq(conserved(&d), 1, "a diagram without a line keeps it");
+    var e = leg(&d, FERMION, 5.0, 0.0, 0.0, 5.0, 1) | leg(&d, FERMION, 5.0, 0.0, 0.0, -5.0, 1);
+    assert_eq(conserved(&d), 0, "what comes in has to go out");
+    e = e | leg(&d, FERMION, 5.0, 5.0, 0.0, 0.0, 0) | leg(&d, FERMION, 5.0, -5.0, 0.0, 0.0, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && conserved(&d) == 1, 1, "e⁻e⁺ into μ⁻μ⁺ at 10 GeV");
+    var line: *MimamsaExternalLine = mimamsa_tree_diagram_external_line_at(&d, 3);
+    line.incoming = 1;
+    assert_eq(conserved(&d), 0, "... and not with one of them turned round");
+    var kept = beams(0.000001, 0.0) + beams(1.0, 0.0) + beams(5000.0, 0.0) + beams(1000000000.0, 0.0);
+    assert_eq(kept, 4, "from 1 keV to 10⁶ TeV");
+    kept = beams(0.000001, 0.000001) + beams(1.0, 0.000001) + beams(5000.0, 0.000001) + beams(1000000000.0, 0.000001);
+    assert_eq(kept, 0, "a millionth too much is too much at each");
+    assert_eq(beams(1.0, 0.000000001), 1, "... and 1e-9 of the energy is within the tolerance");
+    e = leg(&d, SCALAR, 0.0 / 0.0, 0.0, 0.0, 0.0, 1);
+    assert_eq(conserved(&d), -MIMAMSA_ERR_NON_FINITE, "a NaN in a momentum");
+    mimamsa_tree_diagram_drop(&d);
+    var bits = 0x7FEFFFFFFFFFFFFF;
+    e = leg(&d, SCALAR, load64(&bits), 0.0, 0.0, 0.0, 1) | leg(&d, SCALAR, load64(&bits), 0.0, 0.0, 0.0, 0);
+    assert_eq(conserved(&d), -MIMAMSA_ERR_COMPUTATION, "sizes past the largest f64 (ADR 007 row A10)");
+    mimamsa_tree_diagram_drop(&d);
+    return 0;
+}
+
+# rust src/quantum_field/feynman.rs: test_tree_level_amplitude_single_propagator
+fn amplitudes() {
+    test_group("the amplitude");
+    var d: MimamsaTreeDiagram;
+    var z: MimamsaComplex;
+    mimamsa_tree_diagram_init(&d, 0);
+    var e = mimamsa_tree_level_amplitude(&z, &d, 0);
+    assert(e == MIMAMSA_ERR_NONE && z.re == 1.0 && z.im == 0.0, "a diagram without anything is 1");
+    e = vertex(&d, 0.3) | vertex(&d, 0.3) | inner(&d, PHOTON, 0.0);
+    e = e | mimamsa_tree_level_amplitude(&z, &d, 0);
+    assert(e == MIMAMSA_ERR_NONE && off(z.im, -0.09 / 66.0) < 0.000000000000001, "a photon between two: −ig²/k²");
+    assert(z.re < 0.0, "... with the regulator's part below 0");
+    e = inner(&d, FERMION, 4.0) | mimamsa_tree_level_amplitude(&z, &d, 0);
+    assert(e == MIMAMSA_ERR_NONE && off(z.re, 0.09 / 66.0 / 50.0) < 0.000000000000001, "... and a fermion");
+    e = mimamsa_tree_level_amplitude(&z, &d, 0);
+    var other: MimamsaComplex;
+    var line: *MimamsaInternalLine = mimamsa_tree_diagram_internal_line_at(&d, 1);
+    line.particle_type = SCALAR;
+    e = e | mimamsa_tree_level_amplitude(&other, &d, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && memeq(&z, &other, sizeof(MimamsaComplex)) == 1, 1, "a scalar's is the same");
+    other.re = 7.0;
+    other.im = 7.0;
+    line.particle_type = 3;
+    var err: MimamsaError;
+    mimamsa_error_init(&err, 0);
+    e = mimamsa_tree_level_amplitude(&other, &d, &err);
+    var want = "tree_level_amplitude: 3 is no particle type";
+    var same = err.msg.len == strlen(want) && memeq(err.msg.ptr, want, err.msg.len) == 1;
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && same == 1, 1, "a particle there is none of (ADR 007 row 6)");
+    mimamsa_error_drop(&err);
+    line.particle_type = PHOTON;
+    line.mass_gev = 0.0 / 0.0;
+    assert_eq(mimamsa_tree_level_amplitude(&z, &d, 0), MIMAMSA_ERR_NONE, "a photon's mass is not looked at");
+    line.particle_type = FERMION;
+    assert_eq(mimamsa_tree_level_amplitude(&other, &d, 0), MIMAMSA_ERR_NON_FINITE, "... a fermion's is");
+    var v: *MimamsaVertex = mimamsa_tree_diagram_vertex_at(&d, 1);
+    v.coupling = 1.0 / 0.0;
+    line.mass_gev = 4.0;
+    assert_eq(mimamsa_tree_level_amplitude(&other, &d, 0), MIMAMSA_ERR_NON_FINITE, "a coupling that is not finite");
+    assert(other.re == 7.0 && other.im == 7.0, "... with nothing written");
+    mimamsa_tree_diagram_drop(&d);
+    return 0;
+}
+
+# What mimamsa_verify_mandelstam_identity says of s, t, u and four masses m: 1, 0, or its code below 0.
+fn identity(s: f64, t: f64, u: f64, m: f64): i64 {
+    var masses: f64[4];
+    four(&masses, m, m, m, m);
+    var yes = 7;
+    var e = mimamsa_verify_mandelstam_identity(&yes, s, t, u, &masses, 4, 0);
+    if (e == MIMAMSA_ERR_NONE) { return yes; }
+    if (yes != 7) { return 99; }
+    return -e;
+}
+
+# rust src/quantum_field/feynman.rs: test_mandelstam_s, test_mandelstam_identity_massless
+# rust src/quantum_field/feynman.rs: test_mandelstam_identity_scale_invariant
+fn kinematics() {
+    test_group("Mandelstam's invariants");
+    var p1: MimamsaFourMomentum;
+    var p2: MimamsaFourMomentum;
+    var p3: MimamsaFourMomentum;
+    var p4: MimamsaFourMomentum;
+    four(&p1, 5.0, 0.0, 0.0, 5.0);
+    four(&p2, 5.0, 0.0, 0.0, -5.0);
+    four(&p3, 5.0, 5.0, 0.0, 0.0);
+    four(&p4, 5.0, -5.0, 0.0, 0.0);
+    var x: f64 = 0.0;
+    var s: f64 = got(mimamsa_mandelstam_s(&x, &p1, &p2, 0), &x);
+    var t: f64 = got(mimamsa_mandelstam_t(&x, &p1, &p3, 0), &x);
+    var u: f64 = got(mimamsa_mandelstam_u(&x, &p1, &p4, 0), &x);
+    assert(s == 100.0, "s is (2E)²");
+    assert(t == -50.0 && u == -50.0, "t and u are −s/2 at 90°");
+    assert_eq(identity(s, t, u, 0.0), 1, "without masses they add to 0");
+    var none = 0;
+    var e = mimamsa_verify_mandelstam_identity(&none, s, t, u, 0, 0, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && none == 1, 1, "... as with an empty list of them");
+    assert_eq(identity(s, t, u, 1.0), 0, "... and not to 4 m²");
+    var held = 0;
+    for (var k = 0; k < 2; k = k + 1) {
+        s = 1000000000000.0;
+        if (k == 1) { s = 0.00000001; }
+        var m: f64 = 0.1 * f64_sqrt(s);
+        t = -0.3 * s;
+        u = 4.0 * m * m - s - t;
+        held = held + identity(s, t, u, m) + 10 * identity(s, t, u + 0.000001 * s, m);
+    }
+    assert_eq(held, 2, "with masses at 1e12 and 1e-8 GeV², and not a millionth off");
+    assert_eq(identity(1.0, -0.5, -0.5, 0.0 / 0.0), -MIMAMSA_ERR_NON_FINITE, "a NaN for a mass");
+    assert_eq(identity(1.0, 0.0 / 0.0, -0.5, 0.0), -MIMAMSA_ERR_NON_FINITE, "... or for t");
+    assert_eq(identity(1.0, -0.5, 1.0 / 0.0, 0.0), -MIMAMSA_ERR_NON_FINITE, "an infinite u");
+    var big: f64 = _MIMAMSA_INTERVAL_LARGE * 100000.0;
+    assert_eq(identity(1.0, 0.0, 0.0, big), -MIMAMSA_ERR_COMPUTATION, "squares that overflow (ADR 007 row A10)");
+    e = mimamsa_verify_mandelstam_identity(&none, 1.0, 0.0, 0.0, 0, -1, 0);
+    assert_eq(e, MIMAMSA_ERR_COMPUTATION, "a count below 0 (ADR 007 row 22)");
+    return 0;
+}
+
+# rust src/quantum_field/feynman.rs: test_cross_section_positive, test_cross_section_negative_s_rejected
+# rust src/quantum_field/feynman.rs: test_differential_cross_section_negative_s_rejected, test_differential_vs_total
+# rust src/quantum_field/feynman.rs: test_cross_section_negative_amplitude_sq_rejected
+fn cross_sections() {
+    test_group("cross sections");
+    var x: f64 = 0.0;
+    var total: f64 = got(mimamsa_total_cross_section_2to2_massless(&x, 1.0, 100.0, 0), &x);
+    assert(off(total, 0.00019894367886486917) < 0.000000000000001, "1/(16π s)");
+    var slope: f64 = got(mimamsa_differential_cross_section_2to2(&x, 1.0, 100.0, 0), &x);
+    assert(off(slope, 0.000015831434944115278) < 0.000000000000001, "1/(64π² s) for each steradian");
+    assert(off(total / slope, 4.0 * PI) < 0.000000000000001, "... of which there are 4π");
+    x = 7.0;
+    var e = mimamsa_total_cross_section_2to2_massless(&x, 0.0, 100.0, 0);
+    assert(e == MIMAMSA_ERR_NONE && x == 0.0, "without an amplitude it is 0");
+    x = 7.0;
+    var c = MIMAMSA_ERR_COMPUTATION;
+    assert_eq(mimamsa_total_cross_section_2to2_massless(&x, 1.0, -1.0, 0), c, "s below 0");
+    assert_eq(mimamsa_total_cross_section_2to2_massless(&x, 1.0, 0.0, 0), c, "... or 0");
+    assert_eq(mimamsa_differential_cross_section_2to2(&x, 1.0, -1.0, 0), c, "... for each steradian too");
+    assert_eq(mimamsa_differential_cross_section_2to2(&x, 1.0, 0.0, 0), c, "... and 0");
+    assert_eq(mimamsa_total_cross_section_2to2_massless(&x, -1.0, 100.0, 0), c, "|M|² below 0");
+    assert_eq(mimamsa_differential_cross_section_2to2(&x, -0.5, 100.0, 0), c, "... for each steradian too");
+    var nan: f64 = 0.0 / 0.0;
+    assert_eq(mimamsa_total_cross_section_2to2_massless(&x, nan, 100.0, 0), MIMAMSA_ERR_NON_FINITE, "a NaN");
+    assert_eq(mimamsa_differential_cross_section_2to2(&x, 1.0, nan, 0), MIMAMSA_ERR_NON_FINITE, "... for s");
+    assert(x == 7.0, "... with nothing written");
+    return 0;
+}
+
+# ── what they own ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+# A diagram of two vertices, a photon and four legs, at `d`, which is new.
+fn whole(d: *MimamsaTreeDiagram, owner): i64 {
+    mimamsa_tree_diagram_init(d, owner);
+    var e = vertex(d, 0.3) | vertex(d, -0.25) | inner(d, PHOTON, 0.0);
+    e = e | leg(d, FERMION, 5.0, 0.0, 0.0, 5.0, 1) | leg(d, FERMION, 5.0, 0.0, 0.0, -5.0, 1);
+    return e | leg(d, FERMION, 5.0, 5.0, 0.0, 0.0, 0) | leg(d, SCALAR, 5.0, -5.0, 0.0, 0.0, 0);
+}
+
+# 1 when the JSON of `d` is that of whole()'s diagram.
+fn is_whole(d: *MimamsaTreeDiagram): i64 {
+    var want = "{\"vertices\":[{\"coupling\":0.3,\"particles\":[\"Fermion\",\"Fermion\",\"Photon\"]},"
+        + "{\"coupling\":-0.25,\"particles\":[\"Fermion\",\"Fermion\",\"Photon\"]}],\"internal_lines\":["
+        + "{\"particle_type\":\"Photon\",\"momentum\":{\"e\":10.0,\"px\":5.0,\"py\":3.0,\"pz\":0.0},\"mass_gev\":0.0}],"
+        + "\"external_lines\":["
+        + "{\"particle_type\":\"Fermion\",\"momentum\":{\"e\":5.0,\"px\":0.0,\"py\":0.0,\"pz\":5.0},"
+        + "\"incoming\":true},"
+        + "{\"particle_type\":\"Fermion\",\"momentum\":{\"e\":5.0,\"px\":0.0,\"py\":0.0,\"pz\":-5.0},"
+        + "\"incoming\":true},"
+        + "{\"particle_type\":\"Fermion\",\"momentum\":{\"e\":5.0,\"px\":5.0,\"py\":0.0,\"pz\":0.0},"
+        + "\"incoming\":false},"
+        + "{\"particle_type\":\"Scalar\",\"momentum\":{\"e\":5.0,\"px\":-5.0,\"py\":0.0,\"pz\":0.0},"
+        + "\"incoming\":false}]}";
+    var out: MimamsaBuf;
+    mimamsa_buf_init(&out, 0);
+    var e = mimamsa_tree_diagram_to_json(d, &out);
+    var same = e == MIMAMSA_ERR_NONE && out.len == strlen(want) && memeq(out.ptr, want, out.len) == 1;
+    mimamsa_buf_drop(&out);
+    return same;
+}
+
+# How many things `d` holds: its vertices, their particles and its lines.
+fn held(d: *MimamsaTreeDiagram): i64 {
+    var n = d.vertices.len + d.internal_lines.len + d.external_lines.len;
+    for (var k = 0; k < d.vertices.len; k = k + 1) {
+        var v: *MimamsaVertex = mimamsa_tree_diagram_vertex_at(d, k);
+        n = n + 100 * v.particles.len;
+    }
+    return n;
+}
+
+# Lists that grow, are copied and are dropped.
+fn owned() {
+    test_group("a diagram owns its lists");
+    var live = fl_live_count();
+    var v: MimamsaVertex;
+    var w: MimamsaVertex;
+    mimamsa_vertex_init(&v, 0);
+    assert(v.coupling == 0.0 && v.particles.len == 0, "a new vertex has nothing");
+    v.coupling = 0.5;
+    var e = MIMAMSA_ERR_NONE;
+    for (var k = 0; k < 100; k = k + 1) { e = e | mimamsa_vertex_add_particle(&v, k % 3); }
+    assert_eq(e == MIMAMSA_ERR_NONE && v.particles.len == 100, 1, "a hundred particles");
+    assert_eq(load64(v.particles.ptr + 8 * 98), PHOTON, "... each as it was added");
+    assert_eq(mimamsa_vertex_add_particle(&v, 3), MIMAMSA_ERR_COMPUTATION, "a kind that is none");
+    assert_eq(mimamsa_vertex_add_particle(&v, -1), MIMAMSA_ERR_COMPUTATION, "... nor below 0");
+    assert_eq(v.particles.len, 100, "... is not added");
+    e = mimamsa_vertex_clone(&w, &v);
+    assert_eq(e == MIMAMSA_ERR_NONE && memeq(w.particles.ptr, v.particles.ptr, 800) == 1, 1, "a copy is the same");
+    assert(w.coupling == 0.5 && w.particles.ptr != v.particles.ptr, "... with a list of its own");
+    mimamsa_vertex_drop(&v);
+    assert(v.coupling == 0.0 && v.particles.len == 0, "dropped, it is as a new one");
+    mimamsa_vertex_drop(&v);
+    assert_eq(load64(w.particles.ptr + 8 * 98), PHOTON, "... and the copy is as it was");
+    var d: MimamsaTreeDiagram;
+    var c: MimamsaTreeDiagram;
+    e = whole(&d, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && is_whole(&d) == 1, 1, "a diagram of two vertices and five lines");
+    e = mimamsa_tree_diagram_add_vertex(&d, &w);
+    var last: *MimamsaVertex = mimamsa_tree_diagram_vertex_at(&d, 2);
+    var both = last.particles.len + w.particles.len;
+    assert_eq(e == MIMAMSA_ERR_NONE && both == 200, 1, "a vertex goes in as a copy");
+    mimamsa_vertex_drop(&w);
+    for (var k = 0; k < 40; k = k + 1) {                                # each growth frees the block that they lie in
+        e = e | mimamsa_tree_diagram_add_vertex(&d, mimamsa_tree_diagram_vertex_at(&d, 2));
+        e = e | mimamsa_tree_diagram_add_internal_line(&d, mimamsa_tree_diagram_internal_line_at(&d, 0));
+        e = e | mimamsa_tree_diagram_add_external_line(&d, mimamsa_tree_diagram_external_line_at(&d, 3));
+    }
+    assert_eq(e == MIMAMSA_ERR_NONE && held(&d) == 128 + 41 * 10000 + 600, 1, "what is in it can be added again");
+    var same = 0;
+    for (var k = 1; k <= 40; k = k + 1) {
+        last = mimamsa_tree_diagram_vertex_at(&d, 2 + k);
+        same = same + (last.coupling == 0.5 && load64(last.particles.ptr + 8 * 98) == PHOTON);
+        var line = mimamsa_tree_diagram_internal_line_at(&d, k);
+        same = same + memeq(line, mimamsa_tree_diagram_internal_line_at(&d, 0), sizeof(MimamsaInternalLine));
+        line = mimamsa_tree_diagram_external_line_at(&d, 3 + k);
+        same = same + memeq(line, mimamsa_tree_diagram_external_line_at(&d, 3), sizeof(MimamsaExternalLine));
+    }
+    assert_eq(same, 120, "... and each is the same");
+    var none = mimamsa_tree_diagram_vertex_at(&d, 43) | mimamsa_tree_diagram_vertex_at(&d, -1);
+    none = none | mimamsa_tree_diagram_internal_line_at(&d, 41) | mimamsa_tree_diagram_internal_line_at(&d, -1);
+    none = none | mimamsa_tree_diagram_external_line_at(&d, 44) | mimamsa_tree_diagram_external_line_at(&d, -1);
+    assert_eq(none, 0, "there is nothing before the first or after the last");
+    e = mimamsa_tree_diagram_clone(&c, &d);
+    assert_eq(e == MIMAMSA_ERR_NONE && held(&c) == held(&d), 1, "a copy has as much");
+    mimamsa_tree_diagram_drop(&d);
+    assert_eq(held(&d), 0, "dropped, it has nothing");
+    mimamsa_tree_diagram_drop(&d);
+    last = mimamsa_tree_diagram_vertex_at(&c, 42);
+    assert_eq(load64(last.particles.ptr + 8 * 98), PHOTON, "... and the copy is as it was");
+    assert_eq(leg(&c, 3, 1.0, 0.0, 0.0, 0.0, 1), MIMAMSA_ERR_COMPUTATION, "a leg of no kind");
+    assert_eq(inner(&c, -1, 1.0), MIMAMSA_ERR_COMPUTATION, "... or a line");
+    assert_eq(c.internal_lines.len + c.external_lines.len, 85, "... is not added");
+    mimamsa_tree_diagram_drop(&c);
+    assert_eq(fl_live_count(), live, "every block was freed");
+    assert_eq(fl_poison_violations(), 0, "... and none was written to after that, or past its end");
+    return 0;
+}
+
+# Everything that an owner's diagram asks for comes from the owner: it is all gone with the owner's memory.
+fn from_an_owner() {
+    test_group("memory from an Allocator");
+    var live = fl_live_count();
+    var r: MimamsaRegion;
+    var d: MimamsaTreeDiagram;
+    var c: MimamsaTreeDiagram;
+    var w: MimamsaVertex;
+    var out: MimamsaBuf;
+    mimamsa_buf_init(&out, 0);
+    _mimamsa_region_init(&r);
+    var e = whole(&d, &r) | mimamsa_tree_diagram_clone(&c, &d) | mimamsa_tree_diagram_to_json(&d, &out);
+    e = e | mimamsa_tree_diagram_from_json(&c, out.ptr, out.len, 0);
+    e = e | mimamsa_vertex_clone(&w, mimamsa_tree_diagram_vertex_at(&c, 1)) | mimamsa_vertex_add_particle(&w, SCALAR);
+    out.len = 0;
+    e = e | mimamsa_vertex_to_json(&w, &out) | mimamsa_vertex_from_json(&w, out.ptr, out.len, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && is_whole(&c) == 1 && w.particles.len == 4, 1, "built, copied, written and read");
+    mimamsa_buf_drop(&out);
+    _mimamsa_region_drop(&r);
+    assert_eq(fl_live_count(), live, "nothing of them came from elsewhere");
+    return 0;
+}
+
+# What one of the functions that ask for memory does when the allocation after `step` more is refused. Returns 1 for a
+# success, 0 for MIMAMSA_ERR_OUT_OF_MEMORY that left everything as it was, or −1.
+fn starved(which, step, d: *MimamsaTreeDiagram, text: *MimamsaBuf): i64 {
+    var c: MimamsaTreeDiagram;
+    var out: MimamsaBuf;
+    mimamsa_tree_diagram_init(&c, 0);
+    mimamsa_buf_init(&out, 0);
+    var e = MIMAMSA_ERR_NONE;
+    fl_fail_after(step);
+    match which {
+        0 => { e = mimamsa_tree_diagram_clone(&c, d); }
+        1 => { e = mimamsa_tree_diagram_from_json(&c, text.ptr, text.len, 0); }
+        2 => { e = mimamsa_tree_diagram_to_json(d, &out); }
+        3 => { e = mimamsa_tree_diagram_add_vertex(&c, mimamsa_tree_diagram_vertex_at(d, 1)); }
+        4 => { e = mimamsa_tree_diagram_add_internal_line(&c, mimamsa_tree_diagram_internal_line_at(d, 0)); }
+        5 => { e = mimamsa_tree_diagram_add_external_line(&c, mimamsa_tree_diagram_external_line_at(d, 0)); }
+        6 => { e = mimamsa_vertex_to_json(mimamsa_tree_diagram_vertex_at(d, 0), &out); }
+        _ => { e = mimamsa_external_line_to_json(mimamsa_tree_diagram_external_line_at(d, 0), &out); }
+    }
+    fl_fail_after(-1);
+    var left = held(&c) + out.len;
+    var good = left > 0;
+    if (which < 2) { good = is_whole(&c); }
+    mimamsa_tree_diagram_drop(&c);
+    mimamsa_buf_drop(&out);
+    if (e == MIMAMSA_ERR_NONE) { return 2 * good - 1; }
+    if (e != MIMAMSA_ERR_OUT_OF_MEMORY || left != 0) { return -1; }
+    return 0;
+}
+
+# Each function with memory refused at every one of its allocations.
+fn refused_memory() {
+    test_group("refused memory");
+    var live = fl_live_count();
+    var d: MimamsaTreeDiagram;
+    var text: MimamsaBuf;
+    mimamsa_buf_init(&text, 0);
+    var e = whole(&d, 0) | mimamsa_tree_diagram_to_json(&d, &text);
+    var refusals = 0;
+    var broken = 0;
+    for (var which = 0; which < 8; which = which + 1) {
+        var got_one = 0;
+        for (var step = 0; step < 40 && got_one == 0; step = step + 1) {
+            var r = starved(which, step, &d, &text);
+            broken = broken + (r < 0);
+            refusals = refusals + (r == 0);
+            got_one = r == 1;
+        }
+        if (got_one == 0) { broken = broken + 100; }
+    }
+    assert_eq(broken, 0, "each leaves everything as it was, at whatever allocation, and then does its work");
+    assert_eq(e == MIMAMSA_ERR_NONE && refusals > 20, 1, "... of which there are more than twenty");
+    fl_fail_after(0);
+    e = mimamsa_tree_diagram_from_json(&d, text.ptr, text.len, 0);
+    fl_fail_after(-1);
+    assert_eq(e == MIMAMSA_ERR_OUT_OF_MEMORY && is_whole(&d) == 1, 1, "a read without memory leaves the old diagram");
+    mimamsa_buf_drop(&text);
+    mimamsa_tree_diagram_drop(&d);
+    assert_eq(fl_live_count(), live, "nothing is left behind");
+    return 0;
+}
+
+# Reads `text` into `d`: the code.
+fn read(d: *MimamsaTreeDiagram, text: cstring, err: *MimamsaError): i64 {
+    return mimamsa_tree_diagram_from_json(d, text, strlen(text), err);
+}
+
+# What a read does to the record it fills, and what cannot be written.
+fn json() {
+    test_group("JSON");
+    var live = fl_live_count();
+    var d: MimamsaTreeDiagram;
+    var err: MimamsaError;
+    mimamsa_error_init(&err, 0);
+    var e = whole(&d, 0);
+    e = e | read(&d, "{\"vertices\":[],\"internal_lines\":[],\"external_lines\":[]}", 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && held(&d) == 0, 1, "a read takes the place of what was there");
+    mimamsa_tree_diagram_drop(&d);
+    e = whole(&d, 0);
+    e = read(&d, "[[[0.5,[\"Photon\"]],[1.0,[\"Gluon\"]]],[],[]]", &err);
+    var want = "particles: no variant has that name";
+    var same = err.msg.len == strlen(want) && memeq(err.msg.ptr, want, err.msg.len) == 1;
+    assert_eq(e == MIMAMSA_ERR_DESERIALIZE && same == 1, 1, "a particle that 1.0.1 has not");
+    assert_eq(is_whole(&d), 1, "... leaves the diagram as it was");
+    var line: *MimamsaExternalLine = mimamsa_tree_diagram_external_line_at(&d, 1);
+    line.particle_type = 3;
+    var out: MimamsaBuf;
+    mimamsa_buf_init(&out, 0);
+    e = _mimamsa_buf_cstr(&out, "kept");
+    assert_eq(mimamsa_tree_diagram_to_json(&d, &out), MIMAMSA_ERR_COMPUTATION, "a particle there is none of");
+    assert_eq(mimamsa_external_line_to_json(line, &out), MIMAMSA_ERR_COMPUTATION, "... in its line alone");
+    assert_eq(e == MIMAMSA_ERR_NONE && out.len == 4, 1, "... writes nothing");
+    var v: *MimamsaVertex = mimamsa_tree_diagram_vertex_at(&d, 0);
+    want = "[-1.5,[\"Scalar\"]]";
+    e = mimamsa_vertex_from_json(v, want, strlen(want), 0);
+    assert(e == MIMAMSA_ERR_NONE && v.coupling == -1.5 && v.particles.len == 1, "a vertex is read over another");
+    want = "[-2.5,[\"Photon\",\"Photon\",0]]";
+    e = mimamsa_vertex_from_json(v, want, strlen(want), 0);
+    assert(e == MIMAMSA_ERR_DESERIALIZE && v.coupling == -1.5 && v.particles.len == 1, "... or refused, and it stays");
+    var some: MimamsaBuf;
+    var codes = 0;
+    for (var step = 0; step < 6; step = step + 1) {
+        mimamsa_buf_init(&some, 0);
+        fl_fail_after(step);
+        e = mimamsa_tree_diagram_to_json(&d, &some);
+        fl_fail_after(-1);
+        codes = codes + (e == MIMAMSA_ERR_COMPUTATION || e == MIMAMSA_ERR_OUT_OF_MEMORY);
+        mimamsa_buf_drop(&some);
+    }
+    assert_eq(codes, 6, "... and when memory runs out too, the code is one of the two");
+    mimamsa_buf_drop(&out);
+    mimamsa_error_drop(&err);
+    mimamsa_tree_diagram_drop(&d);
+    assert_eq(fl_live_count(), live, "nothing is left behind");
+    assert_eq(fl_poison_violations(), 0, "... or written where it should not be");
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    fl_poison_enable();                                  # so that fl_live_count counts
+    conservation();
+    amplitudes();
+    kinematics();
+    cross_sections();
+    owned();
+    from_an_owner();
+    refused_memory();
+    json();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);
