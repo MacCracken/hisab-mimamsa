@@ -415,3 +415,5 @@ about seven times Rust's whole call. hisab records 6.4 µs for 100 steps of
   [ADR 007](../adr/007-port-divergences.md) has six more rows, 17 to 22. M2, M3 and M4 can each start now; M2 is next.
 - **2026-12-23**: M2 part 1 is done ("Committed, start M2"): `lorentz` and `metric`, the first physics. Part 2 has `black_hole`, `geodesic` and
   `lensing`, and closes M2. No decision changed, and ADR 007 has no new row.
+- **2026-12-23**: M2 part 2 is done ("Committed, go on"), and with it M2: `black_hole`, `geodesic` and `lensing`. No decision changed.
+  [ADR 007](../adr/007-port-divergences.md) has one more row, 23: a function that 1.0.1 marks `ret` logs its result on a success only. M3 is next.

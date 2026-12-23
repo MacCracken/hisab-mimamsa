@@ -47,6 +47,9 @@ def same(a, b):
 
 SR = "relativity::lorentz::"
 GR = "relativity::metric::"
+BH = "relativity::black_hole::"
+GE = "relativity::geodesic::"
+LE = "relativity::lensing::"
 FNS = [
     Fn(SR + "lorentz_factor", "mimamsa_lorentz_factor", "lorentz", "f", "!f", "B", RE.lorentz_factor),
     Fn(SR + "beta", "mimamsa_beta", "lorentz", "f", "!f", "B", RE.beta),
@@ -73,7 +76,21 @@ FNS = [
     Fn(GR + "photon_sphere_radius", "mimamsa_photon_sphere_radius", "metric", "f", "!f", "B", RE.photon_sphere_radius),
     Fn(GR + "schwarzschild_orbital_velocity", "mimamsa_schwarzschild_orbital_velocity", "metric", "ff", "!f", "B",
        RE.schwarzschild_orbital_velocity),
+    Fn(BH + "hawking_temperature", "mimamsa_hawking_temperature", "black_hole", "f", "!f", "C", RE.hawking_temperature),
+    Fn(BH + "bekenstein_hawking_entropy", "mimamsa_bekenstein_hawking_entropy", "black_hole", "f", "!f", "C", RE.bekenstein_hawking_entropy),
+    Fn(BH + "evaporation_time", "mimamsa_evaporation_time", "black_hole", "f", "!f", "C", RE.evaporation_time),
+    Fn(BH + "surface_gravity", "mimamsa_surface_gravity", "black_hole", "f", "!f", "C", RE.surface_gravity),
+    Fn(BH + "BlackHoleProperties::from_mass", "mimamsa_black_hole_properties_from_mass", "black_hole", "f", "!ffffff", "C", RE.from_mass,
+       "black_hole.from_mass"),
+    Fn(GE + "schwarzschild_effective_potential", "mimamsa_schwarzschild_effective_potential", "geodesic", "fffi", "!f", "B",
+       lambda rs, r, l, k: RE.schwarzschild_effective_potential(rs, r, l, KINDS[k] if 0 <= k < len(KINDS) else k)),
+    Fn(GE + "light_deflection_weak_field", "mimamsa_light_deflection_weak_field", "geodesic", "ff", "!f", "B", RE.light_deflection_weak_field),
+    Fn(GE + "shapiro_delay", "mimamsa_shapiro_delay", "geodesic", "ffff", "!f", "C", RE.shapiro_delay),
+    Fn(LE + "einstein_ring_radius", "mimamsa_einstein_ring_radius", "lensing", "fff", "!f", "B", RE.einstein_ring_radius),
+    Fn(LE + "point_lens_magnification", "mimamsa_point_lens_magnification", "lensing", "f", "!f", "B", RE.point_lens_magnification),
+    Fn(LE + "critical_surface_density", "mimamsa_critical_surface_density", "lensing", "ff", "!f", "B", RE.critical_surface_density),
 ]
+KINDS = JR.J.ENUMS["GeodesicType"]
 RECORDS = {"V": (4, RE.FourVector, "MimamsaFourVector")}          # a record argument: its cells, the model's type and the port's
 
 
@@ -119,6 +136,19 @@ def orbits(*multiples):
     return out + [(m, r) for m in (M_SUN, 5.972e24, 1.0, 1e-30) for k in multiples for r in about(k * RE.schwarzschild_radius(m))]
 
 
+def each_wild(base, *others):
+    """`base` with each argument in turn wild, one of `others`' values, or both of two neighbours wild."""
+    out = [(*base[:i], x, *base[i + 1:]) for i in range(len(base)) for x in [*WILD, *others]]
+    return out + [(*base[:i], x, y, *base[i + 2:]) for i in range(len(base) - 1) for x in WILD for y in WILD]
+
+
+def kinds(rows):
+    """Each row with each GeodesicType after it, and two numbers that are none."""
+    return [(*row, k) for row in rows for k in range(-1, len(KINDS) + 1)]
+
+
+MASSES = product([*WILD, M_SUN, *(10.0 ** k for k in range(-320, 309, 8))])
+KPC, AU = 3.086e19, 1.496e11
 PAIRS = product(WILD, SPEEDS)
 EDGES = {
     "lorentz_factor": product(SPEEDS), "beta": product(SPEEDS), "doppler_factor": product(SPEEDS), "rest_energy": product(WILD),
@@ -135,6 +165,18 @@ EDGES = {
     "photon_sphere_radius": product([*WILD, M_SUN]),
     "gravitational_time_dilation": orbits(1.0, 1.5, 3.0), "gravitational_redshift": orbits(1.0, 1.5, 3.0),
     "schwarzschild_orbital_velocity": orbits(1.0, 1.2, 1.5, 3.0),
+    **{f: MASSES for f in ("hawking_temperature", "bekenstein_hawking_entropy", "evaporation_time", "surface_gravity",
+                           "BlackHoleProperties::from_mass")},
+    "schwarzschild_effective_potential": kinds([*each_wild((2953.0, 1e10, 1e5)), *((2953.0, r, 1e4) for k in (1.0, 1.5) for r in about(k * 2953.0)),
+                                                (0.0, 1e155, 1e150), (0.0, 1e-170, 1e-170), (1.0, 1e-200, 1e200), (0.0, 7.0, 7.0)]),
+    "light_deflection_weak_field": [*each_wild((M_SUN, 6.957e8)), (1e300, 1e292), (M_SUN, -6.957e8), (-M_SUN, 6.957e8)],
+    "shapiro_delay": [*each_wild((M_SUN, AU, AU, 6.957e8)), *((M_SUN, a, b, x) for a, b in ((1e9, 1e12), (1e12, 1e9)) for x in about(1e9)),
+                      (M_SUN, 1e300, 1e300, 1e-300), (M_SUN, 1e9, 1e12, 5e9), (M_SUN, 1e-200, 1e-200, 1e-200)],
+    "einstein_ring_radius": [*each_wild((M_SUN, 10.0 * KPC, 20.0 * KPC), *about(10.0 * KPC), *about(20.0 * KPC)),
+                             (M_SUN, 20.0 * KPC, 10.0 * KPC), (1.0, 1e300, 1.5e300), (1.0, 1e-300, 1.5e-300)],
+    "point_lens_magnification": product([*WILD, *about(1.0), *about(1.0 / MOST), 1e-320, 1e-309, 1e-160, 1e155, 1e200, 100.0, 1e-10, -0.5]),
+    "critical_surface_density": [*each_wild((10.0 * KPC, 20.0 * KPC), *about(10.0 * KPC), *about(20.0 * KPC)), (20.0 * KPC, 10.0 * KPC),
+                                 (1e300, 1.5e300), (1e-300, 1.5e-300)],
 }
 
 
@@ -155,7 +197,7 @@ def sample(fn, rng):
     """One set of flat arguments as the truth gate draws them."""
     name = fn.draw or ".".join(fn.rust.split("::")[1:]).replace("FourVector.", "")
     x = SAMPLES[name](rng) if name in SAMPLES else CASES[name].sample(rng)
-    return x if isinstance(x, tuple) else (x,)
+    return tuple(KINDS.index(y) if isinstance(y, str) else y for y in (x if isinstance(x, tuple) else (x,)))
 
 
 # ── rows ────────────────────────────────────────────────────────────────────────────────────────────────────────────

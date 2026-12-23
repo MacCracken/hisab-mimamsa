@@ -11,6 +11,9 @@ include "src/logging.cyr"
 include "src/json.cyr"
 include "src/lorentz.cyr"
 include "src/metric.cyr"
+include "src/black_hole.cyr"
+include "src/geodesic.cyr"
+include "src/lensing.cyr"
 
 const CALLS = 65536;      # calls a window
 const WINDOWS = 15;       # the least of these is the figure to read on a busy host
@@ -32,12 +35,16 @@ fn call(which): i64 {
         3 => { return mimamsa_kinetic_energy(&out, mass, speed, 0); }
         # rust benches/benchmarks.rs: four_vector_boost_x
         4 => { return mimamsa_four_vector_boost_x(&out, &event, speed, 0); }
+        # rust benches/benchmarks.rs: hawking_temperature
+        5 => { return mimamsa_hawking_temperature(&out, mass, 0); }
+        # rust benches/benchmarks.rs: light_deflection_weak_field
+        6 => { return mimamsa_light_deflection_weak_field(&out, mass, speed, 0); }
         _ => { return 0; }
     }
     return 0;
 }
 
-# Times WINDOWS windows of CALLS calls of bench `which`, whose arguments are `m` and `v`.
+# Times WINDOWS windows of CALLS calls of bench `which`, whose arguments are `m` and `v` (a speed, or a length).
 fn measure(name, which, m: f64, v: f64): i64 {
     var b = bench_new(name);
     mass = m;
@@ -63,6 +70,8 @@ fn main(): i64 {
     measure("schwarzschild_radius", 2, 1989000000000000000000000000000.0, 0.0);
     measure("kinetic_energy", 3, 1.0, 0.5 * c);
     measure("four_vector_boost_x", 4, 1.0, 0.5 * c);
+    measure("hawking_temperature", 5, 1989000000000000000000000000000.0, 0.0);
+    measure("light_deflection_weak_field", 6, 1989000000000000000000000000000.0, 695700000.0);
     return sink != 0;
 }
 

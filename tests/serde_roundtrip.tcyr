@@ -40,7 +40,39 @@ fn four_vector() {
     return 0;
 }
 
+# rust tests/serde_roundtrip.rs: roundtrip_geodesic_point, roundtrip_black_hole_properties
+fn records() {
+    test_group("GeodesicPoint and BlackHoleProperties");
+    var p: MimamsaGeodesicPoint;
+    var q: MimamsaGeodesicPoint;
+    var out: MimamsaBuf;
+    mimamsa_buf_init(&out, 0);
+    p.t = 1.0;
+    p.r = 1000000.0;
+    p.theta = 1.5707963267948966;
+    p.phi = 0.0;
+    var e = mimamsa_geodesic_point_to_json(&p, &out);
+    var want = "{\"t\":1.0,\"r\":1000000.0,\"theta\":1.5707963267948966,\"phi\":0.0}";
+    assert_eq(e == MIMAMSA_ERR_NONE && out.len == strlen(want) && memeq(out.ptr, want, out.len) == 1, 1, want);
+    e = mimamsa_geodesic_point_from_json(&q, out.ptr, out.len, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && memeq(&p, &q, sizeof(MimamsaGeodesicPoint)) == 1, 1, "... reads back the same");
+    var b: MimamsaBlackHoleProperties;
+    var c: MimamsaBlackHoleProperties;
+    out.len = 0;
+    e = mimamsa_black_hole_properties_from_mass(&b, 1989000000000000000000000000000.0, 0);
+    e = e | mimamsa_black_hole_properties_to_json(&b, &out);
+    want = "{\"mass_kg\":1.989e+30,\"radius_m\":2954.126555055405,\"temperature_k\":6.168429716410343e-8,"
+        + "\"entropy_j_per_k\":1.4490106337369607e+54,\"evaporation_time_s\":6.618760365213426e+74,"
+        + "\"surface_gravity_m_s2\":15211859783034.268}";
+    assert_eq(e == MIMAMSA_ERR_NONE && out.len == strlen(want) && memeq(out.ptr, want, out.len) == 1, 1, want);
+    e = mimamsa_black_hole_properties_from_json(&c, out.ptr, out.len, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && memeq(&b, &c, sizeof(MimamsaBlackHoleProperties)) == 1, 1, "... the same");
+    mimamsa_buf_drop(&out);
+    return 0;
+}
+
 # rust tests/serde_roundtrip.rs: roundtrip_interval_type, roundtrip_metric_signature, roundtrip_spacetime_metric
+# rust tests/serde_roundtrip.rs: roundtrip_geodesic_type
 fn enums() {
     test_group("the enums of relativity");
     var interval = "Timelike\0Lightlike\0Spacelike\0";
@@ -49,6 +81,8 @@ fn enums() {
     each_variant(&mimamsa_metric_signature_to_json, &mimamsa_metric_signature_from_json, signature, 2);
     var known = "Minkowski\0Schwarzschild\0Kerr\0FLRW\0ReissnerNordstrom\0";
     each_variant(&mimamsa_spacetime_metric_to_json, &mimamsa_spacetime_metric_from_json, known, 5);
+    var kinds = "Timelike\0Null\0Spacelike\0";
+    each_variant(&mimamsa_geodesic_type_to_json, &mimamsa_geodesic_type_from_json, kinds, 3);
     return 0;
 }
 
@@ -56,6 +90,7 @@ fn enums() {
 fn main(): i64 {
     alloc_init();
     four_vector();
+    records();
     enums();
     return assert_summary();
 }

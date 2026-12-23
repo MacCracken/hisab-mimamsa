@@ -1,5 +1,5 @@
-# relativity.fcyr — the functions of lorentz.cyr and metric.cyr on random numbers, under `cyrius fuzz --poison=ab
-# --bounds`: any bits at all, sizes over the whole range, and speeds and radii beside the edges.
+# relativity.fcyr — the functions of relativity on random numbers, under `cyrius fuzz --poison=ab --bounds`: any bits at
+# all, sizes over the whole range, and speeds, radii and distances beside the edges.
 #
 # A success is finite, and a refusal has one of 1.0.1's codes, a text, and has written nothing. The answer is the same
 # without a record for the error. Where the exact function is odd, even or bounded, so is what it gives. Values are the
@@ -15,10 +15,13 @@ include "src/logging.cyr"
 include "src/json.cyr"
 include "src/lorentz.cyr"
 include "src/metric.cyr"
+include "src/black_hole.cyr"
+include "src/geodesic.cyr"
+include "src/lensing.cyr"
 
-const ROUNDS = 40000;
-const FUNCTIONS = 16;
-const CELLS = 4;
+const ROUNDS = 80000;
+const FUNCTIONS = 27;
+const CELLS = 6;
 
 var state = 0x2545F4914F6CDD1D;
 var bad = 0;
@@ -71,6 +74,9 @@ fn argument(): f64 {
     return 0.0;
 }
 
+# 0 or 1, by v's last bit.
+fn below_of(v: f64): i64 { return load64(&v) & 1; }
+
 # Function `which` on (a, b, c, d, v), writing to `out`: its code, and how many cells it fills.
 fn call(which, out, a: f64, b: f64, c: f64, d: f64, v: f64, err: *MimamsaError): (i64, i64) {
     match which {
@@ -94,9 +100,34 @@ fn call(which, out, a: f64, b: f64, c: f64, d: f64, v: f64, err: *MimamsaError):
         12 => { return (mimamsa_gravitational_time_dilation(out, a, b, err), 1); }
         13 => { return (mimamsa_gravitational_redshift(out, a, b, err), 1); }
         14 => { return (mimamsa_schwarzschild_isco(out, a, err), 1); }
-        _ => { return (mimamsa_schwarzschild_orbital_velocity(out, a, b, err), 1); }
+        15 => { return (mimamsa_schwarzschild_orbital_velocity(out, a, b, err), 1); }
+        16 => { return (mimamsa_photon_sphere_radius(out, a, err), 1); }
+        17 => { return (mimamsa_hawking_temperature(out, a, err), 1); }
+        18 => { return (mimamsa_bekenstein_hawking_entropy(out, a, err), 1); }
+        19 => { return (mimamsa_evaporation_time(out, a, err), 1); }
+        20 => { return (mimamsa_surface_gravity(out, a, err), 1); }
+        21 => { return (mimamsa_black_hole_properties_from_mass(out, a, err), 6); }
+        22 => {
+            var kind = load64(&v) & 3;                  # a kind that is none one time in four
+            return (mimamsa_schwarzschild_effective_potential(out, a, b, c, kind, err), 1);
+        }
+        23 => { return (mimamsa_light_deflection_weak_field(out, a, b, err), 1); }
+        24 => { return (mimamsa_shapiro_delay(out, a, b, c, d, err), 1); }
+        25 => { return (mimamsa_einstein_ring_radius(out, a, b, c, err), 1); }
+        _ => {
+            if (below_of(v) == 0) { return (mimamsa_critical_surface_density(out, a, b, err), 1); }
+            return (mimamsa_point_lens_magnification(out, a, err), 1);
+        }
     }
     return (MIMAMSA_ERR_NONE, 0);
+}
+
+# 1 for a code that relativity's functions have.
+#must_use
+#pure
+fn code_known(e): i64 {
+    if (e == MIMAMSA_ERR_SINGULARITY || e == MIMAMSA_ERR_SUPERLUMINAL) { return 1; }
+    return e == MIMAMSA_ERR_DIVERGENCE || e == MIMAMSA_ERR_COMPUTATION || e == MIMAMSA_ERR_NON_FINITE;
 }
 
 # What a value has to be, whatever the arguments: the bounds that the exact functions have.
@@ -110,7 +141,9 @@ fn bounded(which, x: f64): i64 {
         13 => { return x >= 1.0; }
         14 => { return x >= 0.0; }
         15 => { return x >= 0.0 && x < MIMAMSA_C; }
-        _ => { return 1; }
+        22 => { return 1; }
+        26 => { return x >= 0.0; }
+        _ => { return which < 11 || x >= 0.0; }
     }
     return 1;
 }
@@ -129,6 +162,14 @@ fn round(which, err: *MimamsaError): i64 {
     var c: f64 = argument();
     var d: f64 = argument();
     var v: f64 = argument();
+    if (which >= 22 && below(16) != 0) {              # distances: above 0, and the second one's edge is the first
+        b = f64_abs(b);
+        c = f64_abs(c);
+        d = f64_abs(d);
+        if (which == 24 && below(2) == 0) { d = beside(_mimamsa_min(b, c)); }
+        if (which == 25 && below(2) == 0) { c = beside(b * (1.0 + f64_from(below(3)))); }
+        if (which == 26 && below(2) == 0) { b = beside(a * (1.0 + f64_from(below(3)))); }
+    }
     var own: f64[CELLS];
     var again: f64[CELLS];
     for (var i = 0; i < CELLS; i = i + 1) {
@@ -148,8 +189,7 @@ fn round(which, err: *MimamsaError): i64 {
         return n;
     }
     refusals = refusals + 1;
-    expect(e == MIMAMSA_ERR_SINGULARITY || e == MIMAMSA_ERR_SUPERLUMINAL || e >= MIMAMSA_ERR_COMPUTATION, "a code");
-    expect(e <= MIMAMSA_ERR_NON_FINITE, "... of 1.0.1's");
+    expect(code_known(e), "a code");
     for (var i = 0; i < CELLS; i = i + 1) { expect(own[i] == 7.0, "a refusal writes nothing"); }
     var text: MimamsaBuf;
     mimamsa_buf_init(&text, 0);

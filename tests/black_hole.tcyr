@@ -1,0 +1,86 @@
+# black_hole.tcyr — 1.0.1's seven tests of relativity/black_hole.rs, each held at least as tightly. Every value is the
+# golden module `black_hole`'s.
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/metric.cyr"
+include "src/black_hole.cyr"
+include "tests/check.cyr"
+
+const M_SUN = 1989000000000000000000000000000.0;       # 1.0.1's 1.989e30 kg
+
+# rust src/relativity/black_hole.rs: test_hawking_temperature_solar_mass, test_hawking_temperature_reference_value
+# rust src/relativity/black_hole.rs: test_hawking_temperature_inversely_proportional
+fn temperature() {
+    test_group("Hawking's temperature");
+    var x: f64 = 0.0;
+    var t: f64 = got(mimamsa_hawking_temperature(&x, M_SUN, 0), &x);
+    assert(off(t, 0.00000006168429716410343) < 0.000000000000001, "6.17e-8 K for the sun's mass");
+    assert(got(mimamsa_hawking_temperature(&x, 0.5 * M_SUN, 0), &x) == 2.0 * t, "half the mass is twice as hot");
+    var gravity: f64 = got(mimamsa_surface_gravity(&x, M_SUN, 0), &x);
+    var same: f64 = MIMAMSA_HBAR * gravity / (2.0 * _MIMAMSA_PI * MIMAMSA_C * MIMAMSA_K_B);
+    assert(off(t, same) < 0.000000000000001, "it is ħκ/(2πck_B), with the surface gravity κ");
+    return 0;
+}
+
+# rust src/relativity/black_hole.rs: test_evaporation_time_solar_mass, test_entropy_increases_with_mass
+# rust src/relativity/black_hole.rs: test_properties_bundle
+fn others() {
+    test_group("the entropy, the lifetime, and all together");
+    var x: f64 = 0.0;
+    var life: f64 = got(mimamsa_evaporation_time(&x, M_SUN, 0), &x);
+    var years: f64 = life / 31557600.0 / 1000000000000000000000000000000.0;         # in units of 1e30
+    assert(off(years, 20973586981064420000000000000000000000.0) < 0.000001, "2.1e67 years for the sun's mass");
+    var one: f64 = got(mimamsa_bekenstein_hawking_entropy(&x, M_SUN, 0), &x);
+    var two: f64 = got(mimamsa_bekenstein_hawking_entropy(&x, 2.0 * M_SUN, 0), &x);
+    assert(two == 4.0 * one, "twice the mass has four times the entropy");
+    var p: MimamsaBlackHoleProperties;
+    assert_eq(mimamsa_black_hole_properties_from_mass(&p, M_SUN, 0), MIMAMSA_ERR_NONE, "all of them");
+    assert(p.mass_kg == M_SUN && p.entropy_j_per_k == one && p.evaporation_time_s == life, "... are the same numbers");
+    assert(p.radius_m == got(mimamsa_schwarzschild_radius(&x, M_SUN, 0), &x), "... the radius");
+    assert(p.temperature_k == got(mimamsa_hawking_temperature(&x, M_SUN, 0), &x), "... the temperature");
+    assert(p.surface_gravity_m_s2 == got(mimamsa_surface_gravity(&x, M_SUN, 0), &x), "... the surface gravity");
+    return 0;
+}
+
+# rust src/relativity/black_hole.rs: test_non_positive_mass_rejected
+fn no_mass() {
+    test_group("a mass that is not above 0");
+    var k = 0;
+    while (k < 3) {
+        var m: f64 = 0.0;
+        if (k == 1) { m = -m; }
+        if (k == 2) { m = -M_SUN; }
+        var e = mimamsa_hawking_temperature(fresh(), m, 0);
+        assert_eq(e == MIMAMSA_ERR_COMPUTATION && sound(e, 1) == 1, 1, "no temperature");
+        e = mimamsa_bekenstein_hawking_entropy(fresh(), m, 0);
+        assert_eq(e == MIMAMSA_ERR_COMPUTATION && sound(e, 1) == 1, 1, "no entropy");
+        e = mimamsa_evaporation_time(fresh(), m, 0);
+        assert_eq(e == MIMAMSA_ERR_COMPUTATION && sound(e, 1) == 1, 1, "no lifetime");
+        e = mimamsa_surface_gravity(fresh(), m, 0);
+        assert_eq(e == MIMAMSA_ERR_COMPUTATION && sound(e, 1) == 1, 1, "no surface gravity");
+        e = mimamsa_black_hole_properties_from_mass(fresh(), m, 0);
+        assert_eq(e == MIMAMSA_ERR_COMPUTATION && sound(e, 6) == 1, 1, "and no properties, not even the mass");
+        k = k + 1;
+    }
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    temperature();
+    others();
+    no_mass();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

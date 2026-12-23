@@ -226,6 +226,8 @@ def schwarzschild_effective_potential(rs, r, angular_momentum, geodesic_type):
     require_positive(r, "r", context)
     factor = 1.0 - rs / r
     q = angular_momentum / r
+    if geodesic_type not in EPSILON_OF:                                                   # the port's integers (ADR 007 row 6)
+        raise computation(f"{context}: {geodesic_type} is no geodesic type")
     if geodesic_type == "Null":
         return ensure_finite(factor * q * q, context)
     return ensure_finite(factor * (EPSILON_OF[geodesic_type] + q * q), context)

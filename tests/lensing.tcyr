@@ -1,0 +1,96 @@
+# lensing.tcyr — 1.0.1's nine tests of relativity/lensing.rs, each held at least as tightly. Every value is the golden
+# module `lensing`'s.
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/lensing.cyr"
+include "tests/check.cyr"
+
+const M_SUN = 1989000000000000000000000000000.0;       # 1.0.1's 1.989e30 kg
+const NEAR = 308600000000000000000.0;                   # its 10 kpc
+const FAR = 617200000000000000000.0;                    # and 20
+
+# The magnification at u ring radii, or a NaN where it is refused.
+fn magnified(u: f64): f64 {
+    var x: f64 = 0.0;
+    return got(mimamsa_point_lens_magnification(&x, u, 0), &x);
+}
+
+# rust src/relativity/lensing.rs: test_einstein_ring_positive, test_einstein_ring_invalid_geometry
+# rust src/relativity/lensing.rs: test_einstein_ring_negative_mass_rejected
+fn ring() {
+    test_group("Einstein's ring");
+    var x: f64 = 0.0;
+    var theta: f64 = got(mimamsa_einstein_ring_radius(&x, M_SUN, NEAR, FAR, 0), &x);
+    assert(off(theta, 0.000000003093973484333838) < 0.000000000000001, "0.64 mas, for a sun at 10 kpc");
+    assert(got(mimamsa_einstein_ring_radius(&x, 4.0 * M_SUN, NEAR, FAR, 0), &x) == 2.0 * theta, "... it goes as √M");
+    assert(got(mimamsa_einstein_ring_radius(&x, 0.0, NEAR, FAR, 0), &x) == 0.0, "... and is 0 for no mass");
+    x = 7.0;
+    assert_eq(mimamsa_einstein_ring_radius(&x, M_SUN, FAR, NEAR, 0), MIMAMSA_ERR_COMPUTATION, "a nearer source");
+    assert_eq(mimamsa_einstein_ring_radius(&x, M_SUN, NEAR, NEAR, 0), MIMAMSA_ERR_COMPUTATION, "... or beside it");
+    assert_eq(mimamsa_einstein_ring_radius(&x, M_SUN, -1.0, FAR, 0), MIMAMSA_ERR_COMPUTATION, "a distance below 0");
+    assert_eq(mimamsa_einstein_ring_radius(&x, -M_SUN, NEAR, FAR, 0), MIMAMSA_ERR_COMPUTATION, "a mass below 0");
+    assert(x == 7.0, "... with nothing written");
+    return 0;
+}
+
+# rust src/relativity/lensing.rs: test_magnification_far_from_lens, test_magnification_near_einstein_ring
+# rust src/relativity/lensing.rs: test_magnification_branches_agree_and_limits, test_magnification_invalid_rejected
+fn magnification() {
+    test_group("the magnification of a point source");
+    assert(off(magnified(1.0), 3.0 / f64_sqrt(5.0)) < 0.000000000000001, "3/√5 on the ring");
+    assert(off(magnified(100.0), 1.0000000199920032) < 0.000000000000001, "1 + 2/u⁴ far from it");
+    var below: f64 = magnified(1.0 - 0.000000000001);
+    assert(f64_abs(below - magnified(1.0)) < 0.000000000001, "the two forms meet at u = 1");
+    var bits = 0x7FEFFFFFFFFFFFFF;
+    assert(magnified(load64(&bits)) == 1.0, "1 at the end of the range, where u² overflows");
+    assert(off(magnified(0.0000000001), 10000000000.0) < 0.000000000000001, "1/u near the line of sight");
+    var x: f64 = 7.0;
+    assert_eq(mimamsa_point_lens_magnification(&x, 0.0, 0), MIMAMSA_ERR_DIVERGENCE, "it diverges at u = 0");
+    bits = 2024;                                                            # the bits of 1e-320
+    assert_eq(mimamsa_point_lens_magnification(&x, load64(&bits), 0), MIMAMSA_ERR_DIVERGENCE, "... or 1e-320");
+    assert_eq(mimamsa_point_lens_magnification(&x, -0.5, 0), MIMAMSA_ERR_COMPUTATION, "u < 0 is refused");
+    assert(x == 7.0, "... with nothing written");
+    var falling = 0;
+    var before: f64 = magnified(0.01);
+    var i = 2;
+    while (i <= 1000) {
+        var mu: f64 = magnified(0.01 * f64_from(i));
+        if (mu < before && mu > 1.0) { falling = falling + 1; }
+        before = mu;
+        i = i + 1;
+    }
+    assert_eq(falling, 999, "it falls towards 1 all the way");
+    return 0;
+}
+
+# rust src/relativity/lensing.rs: test_critical_density_positive, test_critical_density_invalid_geometry
+fn density() {
+    test_group("the critical surface density");
+    var x: f64 = 0.0;
+    var sigma: f64 = got(mimamsa_critical_surface_density(&x, NEAR, FAR, 0), &x);
+    assert(off(sigma, 694480.2381056796) < 0.000000000000001, "694 t/m² for 10 and 20 kpc");
+    x = 7.0;
+    assert_eq(mimamsa_critical_surface_density(&x, FAR, NEAR, 0), MIMAMSA_ERR_COMPUTATION, "a source before the lens");
+    assert(x == 7.0, "... with nothing written");
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    ring();
+    magnification();
+    density();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

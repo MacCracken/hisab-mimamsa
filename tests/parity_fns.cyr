@@ -6,11 +6,11 @@
 # function. One that can fail starts with 7.0 in each cell of its output, which a refusal has to leave, and refuses the
 # same without a record for its error. One that fills a record is called again with that record laid over its argument.
 fn _par_fn(p, n, err: *MimamsaError, text: *MimamsaBuf): i64 {
-    var out: f64[4];
-    var again: f64[4];
+    var out: f64[6];
+    var again: f64[6];
     var in_at = _par_in_val;
     var k = 0;
-    while (k < 4) {
+    while (k < 6) {
         out[k] = 7.0;
         again[k] = 7.0;
         k = k + 1;
@@ -133,6 +133,62 @@ fn _par_fn(p, n, err: *MimamsaError, text: *MimamsaBuf): i64 {
     if (_par_eq(p, n, "relativity::metric::schwarzschild_orbital_velocity") == 1) {
         var code = mimamsa_schwarzschild_orbital_velocity(&out, x0, x1, err);
         _par_silent(code, mimamsa_schwarzschild_orbital_velocity(&again, x0, x1, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "relativity::black_hole::hawking_temperature") == 1) {
+        var code = mimamsa_hawking_temperature(&out, x0, err);
+        _par_silent(code, mimamsa_hawking_temperature(&again, x0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "relativity::black_hole::bekenstein_hawking_entropy") == 1) {
+        var code = mimamsa_bekenstein_hawking_entropy(&out, x0, err);
+        _par_silent(code, mimamsa_bekenstein_hawking_entropy(&again, x0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "relativity::black_hole::evaporation_time") == 1) {
+        var code = mimamsa_evaporation_time(&out, x0, err);
+        _par_silent(code, mimamsa_evaporation_time(&again, x0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "relativity::black_hole::surface_gravity") == 1) {
+        var code = mimamsa_surface_gravity(&out, x0, err);
+        _par_silent(code, mimamsa_surface_gravity(&again, x0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "relativity::black_hole::BlackHoleProperties::from_mass") == 1) {
+        var code = mimamsa_black_hole_properties_from_mass(&out, x0, err);
+        _par_silent(code, mimamsa_black_hole_properties_from_mass(&again, x0, 0), &out, &again, 6);
+        return 1 + _par_got_code(code, &out, "ffffff", err, text);
+    }
+    if (_par_eq(p, n, "relativity::geodesic::schwarzschild_effective_potential") == 1) {
+        var code = mimamsa_schwarzschild_effective_potential(&out, x0, x1, x2, load64(in_at + 24), err);
+        _par_silent(code, mimamsa_schwarzschild_effective_potential(&again, x0, x1, x2, load64(in_at + 24), 0), &out,
+          &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "relativity::geodesic::light_deflection_weak_field") == 1) {
+        var code = mimamsa_light_deflection_weak_field(&out, x0, x1, err);
+        _par_silent(code, mimamsa_light_deflection_weak_field(&again, x0, x1, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "relativity::geodesic::shapiro_delay") == 1) {
+        var code = mimamsa_shapiro_delay(&out, x0, x1, x2, x3, err);
+        _par_silent(code, mimamsa_shapiro_delay(&again, x0, x1, x2, x3, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "relativity::lensing::einstein_ring_radius") == 1) {
+        var code = mimamsa_einstein_ring_radius(&out, x0, x1, x2, err);
+        _par_silent(code, mimamsa_einstein_ring_radius(&again, x0, x1, x2, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "relativity::lensing::point_lens_magnification") == 1) {
+        var code = mimamsa_point_lens_magnification(&out, x0, err);
+        _par_silent(code, mimamsa_point_lens_magnification(&again, x0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "relativity::lensing::critical_surface_density") == 1) {
+        var code = mimamsa_critical_surface_density(&out, x0, x1, err);
+        _par_silent(code, mimamsa_critical_surface_density(&again, x0, x1, 0), &out, &again, 1);
         return 1 + _par_got_code(code, &out, "f", err, text);
     }
     return 0;

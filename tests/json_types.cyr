@@ -17,11 +17,8 @@ fn _jt_name(which, k): cstring {
         11 => { return "Fermion"; }
         12 => { return "GaugeBoson"; }
         20 => { return "Feynman"; }
-        30 => { return "Timelike"; }
-        31 => { return "Null"; }
-        32 => { return "Spacelike"; }
-        40 => { return "RadiationDominated"; }
-        41 => { return "MatterDominated"; }
+        30 => { return "RadiationDominated"; }
+        31 => { return "MatterDominated"; }
         _ => { return "DarkEnergyDominated"; }
     }
     return "DarkEnergyDominated";
@@ -30,15 +27,13 @@ fn _jt_name(which, k): cstring {
 fn _jt_particle(k): cstring { return _jt_name(0, k); }                                # ParticleType's names
 fn _jt_field(k): cstring { return _jt_name(1, k); }                                   # FieldType's
 fn _jt_gauge(k): cstring { return _jt_name(2, k); }                                   # GaugeChoice's
-fn _jt_geodesic(k): cstring { return _jt_name(3, k); }                                # GeodesicType's
-fn _jt_phase(k): cstring { return _jt_name(4, k); }                                   # CosmicPhase's
+fn _jt_phase(k): cstring { return _jt_name(3, k); }                                   # CosmicPhase's
 
 # The names function of the unit enum that the `n` bytes at `p` name, and its count of variants; (0, 0) for none.
 fn _jt_enum(p, n): (i64, i64) {
     if (_jt_is(p, n, "ParticleType") == 1) { return (&_jt_particle, 3); }
     if (_jt_is(p, n, "FieldType") == 1) { return (&_jt_field, 3); }
     if (_jt_is(p, n, "GaugeChoice") == 1) { return (&_jt_gauge, 1); }
-    if (_jt_is(p, n, "GeodesicType") == 1) { return (&_jt_geodesic, 3); }
     if (_jt_is(p, n, "CosmicPhase") == 1) { return (&_jt_phase, 3); }
     return (0, 0);
 }
@@ -59,10 +54,6 @@ fn _jt_shape(p, n): i64 {
         return "1alpha_at_scale\01beta_value\01scale_gev\0tis_asymptotically_free\0";
     }
     if (_jt_is(p, n, "FourMomentum") == 1) { return _JT_MOMENTUM; }
-    if (_jt_is(p, n, "BlackHoleProperties") == 1) {
-        return "1mass_kg\01radius_m\01temperature_k\01entropy_j_per_k\01evaporation_time_s\01surface_gravity_m_s2\0";
-    }
-    if (_jt_is(p, n, "GeodesicPoint") == 1) { return "1t\01r\01theta\01phi\0"; }
     if (_jt_is(p, n, "BridgeOutput") == 1) { return "1intensity\01phase\01unity_param\01convergence_rate\0"; }
     if (_jt_is(p, n, "PlanetaryField") == 1) {
         return "4element_balance\03modality_balance\01aspect_tension\01aspect_harmony\0chouse_emphasis\0"
@@ -224,30 +215,44 @@ fn _jt_drop_vertices(b: *MimamsaBuf): i64 {
 
 # json_type_through of a type whose module has landed, through the library's own codec.
 fn _jt_landed(ty, n, p, len, err: *MimamsaError, out: *MimamsaBuf): (i64, i64) {
-    var e = MIMAMSA_ERR_NONE;
-    var k = 0;
+    var read = 0;
+    var write = 0;
+    var record = 1;
     if (_jt_is(ty, n, "FourVector") == 1) {
-        var v: MimamsaFourVector;
-        e = mimamsa_four_vector_from_json(&v, p, len, err);
-        if (e == MIMAMSA_ERR_NONE) { e = mimamsa_four_vector_to_json(&v, out); }
-        return (1, e);
+        read = &mimamsa_four_vector_from_json;
+        write = &mimamsa_four_vector_to_json;
     }
+    if (_jt_is(ty, n, "BlackHoleProperties") == 1) {
+        read = &mimamsa_black_hole_properties_from_json;
+        write = &mimamsa_black_hole_properties_to_json;
+    }
+    if (_jt_is(ty, n, "GeodesicPoint") == 1) {
+        read = &mimamsa_geodesic_point_from_json;
+        write = &mimamsa_geodesic_point_to_json;
+    }
+    if (read == 0) { record = 0; }                         # an enum's codec takes its number, and not its address
     if (_jt_is(ty, n, "IntervalType") == 1) {
-        e = mimamsa_interval_type_from_json(&k, p, len, err);
-        if (e == MIMAMSA_ERR_NONE) { e = mimamsa_interval_type_to_json(k, out); }
-        return (1, e);
+        read = &mimamsa_interval_type_from_json;
+        write = &mimamsa_interval_type_to_json;
     }
     if (_jt_is(ty, n, "MetricSignature") == 1) {
-        e = mimamsa_metric_signature_from_json(&k, p, len, err);
-        if (e == MIMAMSA_ERR_NONE) { e = mimamsa_metric_signature_to_json(k, out); }
-        return (1, e);
+        read = &mimamsa_metric_signature_from_json;
+        write = &mimamsa_metric_signature_to_json;
     }
     if (_jt_is(ty, n, "SpacetimeMetric") == 1) {
-        e = mimamsa_spacetime_metric_from_json(&k, p, len, err);
-        if (e == MIMAMSA_ERR_NONE) { e = mimamsa_spacetime_metric_to_json(k, out); }
-        return (1, e);
+        read = &mimamsa_spacetime_metric_from_json;
+        write = &mimamsa_spacetime_metric_to_json;
     }
-    return (0, e);
+    if (_jt_is(ty, n, "GeodesicType") == 1) {
+        read = &mimamsa_geodesic_type_from_json;
+        write = &mimamsa_geodesic_type_to_json;
+    }
+    if (read == 0) { return (0, 0); }
+    var rec: i64[_MIMAMSA_JSON_CELLS];
+    var e = fncall4(read, &rec, p, len, err);
+    if (e != MIMAMSA_ERR_NONE) { return (1, e); }
+    if (record == 1) { return (1, fncall2(write, &rec, out)); }
+    return (1, fncall2(write, rec[0], out));
 }
 
 # Reads the `len` bytes at `p` as the type that the `n` bytes at `ty` name, and appends its JSON to `out`: (1, the

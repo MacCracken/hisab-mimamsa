@@ -18,6 +18,8 @@ The spec is read from its recorded facts, so this runs without rust-old/. D8's n
 - `pub const X`                           -> `MIMAMSA_X`
 - an `#[instrument]` span                 -> `_mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lorentz::beta");` (D16), with
                                              1.0.1's module path, and on the next line the `defer` that closes it
+- its `ret`                               -> an event at the span's level, `SK_DEBUG, "hisab_mimamsa::…", "return=Ok(…`, on a
+                                             success (ADR 007 row 23)
 - a tracing event                         -> the same level, target and message: `SK_WARN, "hisab_mimamsa::error", "…"`; a message
                                              with a field in it, up to the field
 
@@ -84,6 +86,8 @@ def items():
         target = "hisab_mimamsa::" + f.removesuffix(".rs").removesuffix("/mod").replace("/", "::")
         out += [(f"span {f}::{fn}", f, fn, f'_mimamsa_span(SK_{level.upper()}, "{target}::{fn.rpartition("::")[2]}");')
                 for fn, level, *_ in R.spans(f)]
+        out += [(f"return of {f}::{fn}", f, fn, f'SK_{level.upper()}, "{target}", "return=Ok({fn.partition("::")[0]} {{')
+                for fn, level, _, ret in R.spans(f) if ret]
         out += [(f"event {f}::{fn}: {msg}", f, fn, f'SK_{level.upper()}, "{target}", "{msg.split("{")[0]}' + ("" if "{" in msg else '"')) for fn, level, msg, *_ in R.events(f)]
     return [(what, f, owner, None if what in NOT_CARRIED else RENAMED.get(what, want)) for what, f, owner, want in out]
 
@@ -96,7 +100,7 @@ def check(src, landed, complete=False):
     flat = re.sub(r"\s+", " ", code)
 
     def has(what, want):
-        if not what.startswith(("event ", "span ")):
+        if not what.startswith(("event ", "span ", "return ")):
             return re.search(r"(?m)^\s*(?:public |pub )?(?:const )?" + re.escape(want.rstrip(" (")) + r"(?=[\s(<{=;])", src)
         taken[want] = taken.get(want, 0) + 1                # two spans of one name each need their own
         return flat.count(want) >= taken[want]
@@ -120,7 +124,7 @@ def check(src, landed, complete=False):
             problems.append(f"NOT CLOSED: the span {m[2]} has no `defer {{ sakshi_span_exit_at({m[1]}); }}` on the next line")
     whats = {w for w, *_ in every}
     problems += [f"STALE: {k} names no item of the spec" for k in (*RENAMED, *NOT_CARRIED) if k not in whats]
-    names = [w for what, _, _, w in every if w and not what.startswith(("event ", "span "))]
+    names = [w for what, _, _, w in every if w and not what.startswith(("event ", "span ", "return "))]
     problems += [f"CLASH: two items want `{n.strip()}`" for n in sorted({n for n in names if names.count(n) > 1})]
     return problems, tally
 
@@ -137,7 +141,8 @@ def self_test():
                  "fn mimamsa_black_hole_properties_from_mass(", "fn mimamsa_cosmological_parameters_default(", "fn mimamsa_four_vector_eq(",
                  '_mimamsa_span(SK_DEBUG, "hisab_mimamsa::unified::fixed_point::at_redshift");',
                  'SK_WARN, "hisab_mimamsa::relativity::lensing", "invalid lensing geometry for ',
-                 'SK_WARN, "hisab_mimamsa::quantum_field", "FourMomentum component magnitude too large"'):
+                 'SK_WARN, "hisab_mimamsa::quantum_field", "FourMomentum component magnitude too large"',
+                 'SK_DEBUG, "hisab_mimamsa::relativity::black_hole", "return=Ok(BlackHoleProperties {'):
         assert drop in full, drop
         line = next(ln for ln in full.split("\n") if ln.startswith(drop))
         got = check(full.replace(line + "\n", "", 1), lambda m: True)[0]

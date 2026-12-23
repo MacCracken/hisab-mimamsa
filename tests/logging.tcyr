@@ -18,6 +18,9 @@ include "src/logging.cyr"
 include "src/json.cyr"
 include "src/lorentz.cyr"
 include "src/metric.cyr"
+include "src/black_hole.cyr"
+include "src/geodesic.cyr"
+include "src/lensing.cyr"
 include "tests/parity_core.cyr"
 
 # What sakshi passed on since the last forget(): how many, the last one's level and text, and the text of all, each
@@ -173,11 +176,20 @@ fn spans() {
     return 0;
 }
 
-# Asserts that a call sent the span `name` of relativity's file `file` and inside it the spans that `inner` names, each
-# ended by a 0, one inside another, and nothing else.
-fn nested(file: cstring, name: cstring, inner): i64 {
+# Appends relativity's span `name`, opened (10) or closed (11), to the text at `want`; returns its length.
+fn one_span(want, n, mark: cstring, name): i64 {
+    memcpy(want + n, mark, 30);
+    memcpy(want + n + 30, name, strlen(name));
+    n = n + 30 + strlen(name);
+    store8(want + n, 32);
+    store8(want + n + 1, 0);
+    return n + 1;
+}
+
+# Asserts that a call sent relativity's span `name` and inside it the spans that `inner` names, each ended by a 0, one
+# inside another, and nothing else. A name is its module's and its own.
+fn nested(name: cstring, inner): i64 {
     var want[1600];
-    var n = 0;
     var names: i64[4];
     names[0] = name;
     var count = 1;
@@ -186,27 +198,9 @@ fn nested(file: cstring, name: cstring, inner): i64 {
         inner = inner + strlen(inner) + 1;
         count = count + 1;
     }
-    var k = 0;
-    while (k < 2 * count) {
-        var at = k;
-        var mark = "10:hisab_mimamsa::relativity::";
-        if (k >= count) {
-            at = 2 * count - 1 - k;
-            mark = "11:hisab_mimamsa::relativity::";
-        }
-        memcpy(&want + n, mark, 30);
-        n = n + 30;
-        memcpy(&want + n, file, strlen(file));
-        n = n + strlen(file);
-        memcpy(&want + n, "::", 2);
-        n = n + 2;
-        memcpy(&want + n, names[at], strlen(names[at]));
-        n = n + strlen(names[at]);
-        store8(&want + n, 32);
-        n = n + 1;
-        k = k + 1;
-    }
-    store8(&want + n, 0);
+    var n = 0;
+    for (var k = 0; k < count; k = k + 1) { n = one_span(&want, n, "10:hisab_mimamsa::relativity::", names[k]); }
+    for (var k = count - 1; k >= 0; k = k - 1) { n = one_span(&want, n, "11:hisab_mimamsa::relativity::", names[k]); }
     assert_streq(&trail, &want, name);
     return forget(SK_TRACE);
 }
@@ -214,53 +208,73 @@ fn nested(file: cstring, name: cstring, inner): i64 {
 # Each of relativity's functions, at trace: the span 1.0.1 gives it around those of what it calls, closed whether it
 # gives a value or an error; and the four of lorentz.rs that 1.0.1 left without one send none.
 fn relativity_spans() {
-    test_group("the spans of lorentz.cyr and metric.cyr");
+    test_group("the spans of relativity");
     var out: f64[4];
     var p: MimamsaFourVector;
     var m: f64 = 1989000000000000000000000000000.0;
     var v: f64 = 1000.0;
-    var gamma = "lorentz_factor\0\0";
-    var rs = "schwarzschild_radius\0\0";
+    var gamma = "lorentz::lorentz_factor\0\0";
+    var rs = "metric::schwarzschild_radius\0\0";
     forget(SK_TRACE);
     mimamsa_lorentz_factor(&out, v, 0);
-    nested("lorentz", "lorentz_factor", "\0");
+    nested("lorentz::lorentz_factor", "\0");
     mimamsa_lorentz_factor(&out, 1.0 / 0.0, 0);
-    nested("lorentz", "lorentz_factor", "\0");
+    nested("lorentz::lorentz_factor", "\0");
     mimamsa_time_dilation(&out, 1.0, v, 0);
-    nested("lorentz", "time_dilation", gamma);
+    nested("lorentz::time_dilation", gamma);
     mimamsa_time_dilation(&out, 1.0 / 0.0, v, 0);
-    nested("lorentz", "time_dilation", "\0");
+    nested("lorentz::time_dilation", "\0");
     mimamsa_length_contraction(&out, 1.0, v, 0);
-    nested("lorentz", "length_contraction", gamma);
+    nested("lorentz::length_contraction", gamma);
     mimamsa_kinetic_energy(&out, 1.0, v, 0);
-    nested("lorentz", "kinetic_energy", gamma);
+    nested("lorentz::kinetic_energy", gamma);
     mimamsa_total_energy(&out, 1.0, v, 0);
-    nested("lorentz", "total_energy", gamma);
+    nested("lorentz::total_energy", gamma);
     mimamsa_relativistic_momentum(&out, 1.0, v, 0);
-    nested("lorentz", "relativistic_momentum", gamma);
+    nested("lorentz::relativistic_momentum", gamma);
     mimamsa_velocity_addition(&out, v, v, 0);
-    nested("lorentz", "velocity_addition", "\0");
+    nested("lorentz::velocity_addition", "\0");
     mimamsa_doppler_factor(&out, v, 0);
-    nested("lorentz", "doppler_factor", "\0");
+    nested("lorentz::doppler_factor", "\0");
     mimamsa_beta(&out, v, 0);
     mimamsa_rest_energy(&out, 1.0, 0);
     mimamsa_four_vector_new(&p, 3.0, 2.0, 1.0, 0.0, 0);
     assert_eq(mimamsa_four_vector_interval_type(&p), MIMAMSA_INTERVAL_TYPE_TIMELIKE, "(3, 2, 1, 0) is timelike");
     assert_eq(seen, 0, "beta, rest_energy, FourVector::new and interval_type have none");
     mimamsa_four_vector_boost_x(&p, &p, v, 0);
-    nested("lorentz", "boost_x", gamma);
+    nested("lorentz::boost_x", gamma);
     mimamsa_schwarzschild_radius(&out, m, 0);
-    nested("metric", "schwarzschild_radius", "\0");
+    nested("metric::schwarzschild_radius", "\0");
     mimamsa_gravitational_time_dilation(&out, m, 1000000.0, 0);
-    nested("metric", "gravitational_time_dilation", rs);
+    nested("metric::gravitational_time_dilation", rs);
     mimamsa_gravitational_redshift(&out, m, 1000000.0, 0);
-    nested("metric", "gravitational_redshift", "gravitational_time_dilation\0schwarzschild_radius\0\0");
+    nested("metric::gravitational_redshift", "metric::gravitational_time_dilation\0metric::schwarzschild_radius\0\0");
     mimamsa_schwarzschild_isco(&out, m, 0);
-    nested("metric", "schwarzschild_isco", rs);
+    nested("metric::schwarzschild_isco", rs);
     mimamsa_photon_sphere_radius(&out, m, 0);
-    nested("metric", "photon_sphere_radius", rs);
+    nested("metric::photon_sphere_radius", rs);
     mimamsa_schwarzschild_orbital_velocity(&out, m, 1000000.0, 0);
-    nested("metric", "schwarzschild_orbital_velocity", rs);
+    nested("metric::schwarzschild_orbital_velocity", rs);
+    mimamsa_hawking_temperature(&out, m, 0);
+    nested("black_hole::hawking_temperature", "\0");
+    mimamsa_bekenstein_hawking_entropy(&out, m, 0);
+    nested("black_hole::bekenstein_hawking_entropy", rs);
+    mimamsa_evaporation_time(&out, m, 0);
+    nested("black_hole::evaporation_time", "\0");
+    mimamsa_surface_gravity(&out, m, 0);
+    nested("black_hole::surface_gravity", "\0");
+    mimamsa_schwarzschild_effective_potential(&out, 1.0, 3.0, 1.0, MIMAMSA_GEODESIC_TYPE_NULL, 0);
+    nested("geodesic::schwarzschild_effective_potential", "\0");
+    mimamsa_light_deflection_weak_field(&out, m, 695700000.0, 0);
+    nested("geodesic::light_deflection_weak_field", "\0");
+    mimamsa_shapiro_delay(&out, m, 1.0, 1.0, 1.0, 0);
+    nested("geodesic::shapiro_delay", "\0");
+    mimamsa_einstein_ring_radius(&out, m, 1.0, 2.0, 0);
+    nested("lensing::einstein_ring_radius", "\0");
+    mimamsa_point_lens_magnification(&out, 1.0, 0);
+    nested("lensing::point_lens_magnification", "\0");
+    mimamsa_critical_surface_density(&out, 1.0, 2.0, 0);
+    nested("lensing::critical_surface_density", "\0");
     assert_eq(sakshi_span_depth(), 0, "every span was closed");
     # They are trace spans, so none is sent at debug.
     forget(SK_DEBUG);
@@ -271,8 +285,48 @@ fn relativity_spans() {
     e = e | mimamsa_four_vector_boost_x(&p, &p, v, 0) | mimamsa_schwarzschild_radius(&out, m, 0);
     e = e | mimamsa_gravitational_redshift(&out, m, 1000000.0, 0) | mimamsa_schwarzschild_isco(&out, m, 0);
     e = e | mimamsa_photon_sphere_radius(&out, m, 0);
-    e = e | mimamsa_schwarzschild_orbital_velocity(&out, m, 1000000.0, 0);
+    e = e | mimamsa_schwarzschild_orbital_velocity(&out, m, 1000000.0, 0) | mimamsa_hawking_temperature(&out, m, 0);
+    e = e | mimamsa_bekenstein_hawking_entropy(&out, m, 0) | mimamsa_evaporation_time(&out, m, 0);
+    e = e | mimamsa_surface_gravity(&out, m, 0) | mimamsa_light_deflection_weak_field(&out, m, 695700000.0, 0);
+    e = e | mimamsa_schwarzschild_effective_potential(&out, 1.0, 3.0, 1.0, MIMAMSA_GEODESIC_TYPE_NULL, 0);
+    e = e | mimamsa_shapiro_delay(&out, m, 1.0, 1.0, 1.0, 0) | mimamsa_einstein_ring_radius(&out, m, 1.0, 2.0, 0);
+    e = e | mimamsa_point_lens_magnification(&out, 1.0, 0) | mimamsa_critical_surface_density(&out, 1.0, 2.0, 0);
     assert_eq(e == MIMAMSA_ERR_NONE && seen == 0, 1, "at debug there is none");
+    return 0;
+}
+
+# BlackHoleProperties::from_mass, whose span is one at debug and which sends what it returns (1.0.1's `ret`): the event
+# inside the span, after the five functions it calls, and on a refusal none (ADR 007 row 23).
+fn returned() {
+    test_group("a function that logs what it returns");
+    var p: MimamsaBlackHoleProperties;
+    var m: f64 = 1989000000000000000000000000000.0;
+    var open = "10:hisab_mimamsa::relativity::black_hole::from_mass ";
+    var close = "11:hisab_mimamsa::relativity::black_hole::from_mass ";
+    var text = "hisab_mimamsa::relativity::black_hole: return=Ok(BlackHoleProperties { mass_kg: 1.989e30, "
+        + "radius_m: 2954.126555055405, temperature_k: 6.168429716410343e-8, entropy_j_per_k: 1.4490106337369607e54, "
+        + "evaporation_time_s: 6.618760365213426e74, surface_gravity_m_s2: 15211859783034.268 })";
+    var want: MimamsaBuf;
+    mimamsa_buf_init(&want, 0);
+    var e = _mimamsa_buf_cstr(&want, open) | _mimamsa_buf_cstr(&want, "4:") | _mimamsa_buf_cstr(&want, text);
+    e = e | _mimamsa_buf_cstr(&want, " ") | _mimamsa_buf_cstr(&want, close) | _mimamsa_buf_append(&want, "\0", 1, 1);
+    forget(SK_DEBUG);
+    assert_eq(mimamsa_black_hole_properties_from_mass(&p, m, 0), MIMAMSA_ERR_NONE, "the sun's");
+    assert_streq(&trail, want.ptr, text);
+    forget(SK_INFO);
+    assert_eq(mimamsa_black_hole_properties_from_mass(&p, m, 0), MIMAMSA_ERR_NONE, "again at info");
+    assert_eq(seen, 0, "... sends nothing");
+    forget(SK_TRACE);
+    assert_eq(mimamsa_black_hole_properties_from_mass(&p, m, 0), MIMAMSA_ERR_NONE, "and at trace");
+    assert_eq(seen, 15, "... seven spans, open and closed, and the event");
+    want.len = 0;
+    e = e | _mimamsa_buf_cstr(&want, open) | _mimamsa_buf_cstr(&want, close) | _mimamsa_buf_append(&want, "\0", 1, 1);
+    assert_eq(e, MIMAMSA_ERR_NONE, "the texts to expect");
+    forget(SK_DEBUG);
+    assert_eq(mimamsa_black_hole_properties_from_mass(&p, 1.0 / 0.0, 0), MIMAMSA_ERR_NON_FINITE, "a refusal");
+    assert_streq(&trail, want.ptr, "... has its span alone");
+    mimamsa_buf_drop(&want);
+    assert_eq(sakshi_span_depth(), 0, "every span was closed");
     return 0;
 }
 
@@ -297,8 +351,8 @@ fn spans_balance() {
     return 0;
 }
 
-# One of 1.0.1's events: error.rs's two and relativity's seven through the functions that send them, then one with a
-# field of each kind that a module will give, made as it will make it. Returns the function's code.
+# One of 1.0.1's events: error.rs's two and relativity's twelve through the functions that send them, and two with
+# a field of each kind that a module will give, made as it will make them. Returns the function's code.
 fn raise(which): i64 {
     var err: MimamsaError;
     mimamsa_error_init(&err, 0);
@@ -326,14 +380,14 @@ fn raise(which): i64 {
         10 => { e = mimamsa_gravitational_time_dilation(&out, m, 1000.0, &err); }
         11 => { e = mimamsa_schwarzschild_orbital_velocity(&out, m, 1000.0, &err); }
         12 => { e = mimamsa_schwarzschild_orbital_velocity(&out, m, 3000.0, &err); }
-        4 => {
-            _mimamsa_event(SK_WARN, "hisab_mimamsa::relativity::lensing", "invalid lensing geometry for {s}",
-              "d_lens={:?} d_source={:?} d_ls={:?}", "einstein_ring_radius", 2.0, 1.0, -1.0);
+        4 => { e = mimamsa_einstein_ring_radius(&out, 1.0, 2.0, 1.0, &err); }
+        5 => { e = mimamsa_point_lens_magnification(&out, 0.0, &err); }
+        13 => {
+            var tiny = 2024;                            # the bits of 1e-320
+            e = mimamsa_point_lens_magnification(&out, load64(&tiny), &err);
         }
-        _ => {
-            _mimamsa_event(SK_WARN, "hisab_mimamsa::relativity::lensing",
-              "point_lens_magnification: perfect alignment, magnification diverges");
-        }
+        14 => { e = mimamsa_critical_surface_density(&out, -1.5, 1.0, &err); }
+        _ => { e = mimamsa_shapiro_delay(&out, m, 1000.0, 0.5, 2.0, &err); }
     }
     mimamsa_error_drop(&err);
     return e;
@@ -387,12 +441,24 @@ fn said(which): cstring {
                 + "r_ph=4431.189832583107";
         }
         4 => {
-            return "hisab_mimamsa::relativity::lensing: invalid lensing geometry for einstein_ring_radius "
+            return "hisab_mimamsa::relativity::lensing: invalid lensing geometry for Einstein ring "
                 + "d_lens=2.0 d_source=1.0 d_ls=-1.0";
         }
-        _ => {
+        5 => {
             return "hisab_mimamsa::relativity::lensing: point_lens_magnification: perfect alignment, "
                 + "magnification diverges";
+        }
+        13 => {
+            return "hisab_mimamsa::relativity::lensing: point_lens_magnification: magnification overflows "
+                + "u=1e-320";
+        }
+        14 => {
+            return "hisab_mimamsa::relativity::lensing: invalid lensing geometry for critical density "
+                + "d_lens=-1.5 d_source=1.0 d_ls=2.5";
+        }
+        _ => {
+            return "hisab_mimamsa::relativity::geodesic: shapiro_delay: impact parameter exceeds endpoint distance "
+                + "r1=1000.0 r2=0.5 impact_parameter=2.0";
         }
     }
     return "";
@@ -403,17 +469,18 @@ fn said(which): cstring {
 #pure
 fn code_of(which): i64 {
     if (which >= 6 && which <= 8) { return MIMAMSA_ERR_SUPERLUMINAL; }
-    if (which >= 10) { return MIMAMSA_ERR_SINGULARITY; }
+    if (which >= 10 && which <= 12) { return MIMAMSA_ERR_SINGULARITY; }
+    if (which == 5 || which == 13) { return MIMAMSA_ERR_DIVERGENCE; }
     return MIMAMSA_ERR_COMPUTATION;
 }
 
-# Each of the thirteen, at its level, with its text; filtered out below it; and sent with no text when memory runs out.
+# Each of the sixteen, at its level, with its text; filtered out below it; and sent with no text when memory runs out.
 fn events() {
     test_group("events");
     fl_poison_enable();
     var live = fl_live_count();
     var k = 0;
-    while (k < 13) {
+    while (k < 16) {
         var level = SK_WARN;
         if (k == 3) { level = SK_ERROR; }
         forget(level);
@@ -469,6 +536,7 @@ fn main(): i64 {
     spans();
     spans_balance();
     relativity_spans();
+    returned();
     events();
     test_group("golden levels");
     assert_eq(_par_file("tests/golden/logging.tsv") > 0, 1, "tests/golden/logging.tsv");

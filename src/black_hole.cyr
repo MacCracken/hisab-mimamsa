@@ -1,0 +1,127 @@
+# black_hole.cyr — the thermodynamics of a black hole without spin or charge: its temperature, entropy, lifetime and
+# surface gravity (relativity/black_hole.rs).
+# spec: relativity/black_hole.rs
+#
+# SI units. Each function takes the mass in kg, which must be above 0.
+
+# Hawking's temperature ħc³/(8πGMk_B) (K) at `out`. The constants come first, so that a small mass does not underflow
+# their product (ADR 007 row A7).
+fn mimamsa_hawking_temperature(out, mass_kg: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::black_hole::hawking_temperature");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = _mimamsa_require_positive(mass_kg, "mass_kg", "hawking_temperature", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var top: f64 = MIMAMSA_HBAR * _mimamsa_powi(MIMAMSA_C, 3);
+    var t: f64 = top / (8.0 * _MIMAMSA_PI * MIMAMSA_G * MIMAMSA_K_B) / mass_kg;
+    return mimamsa_ensure_finite(out, t, "hawking_temperature", err);
+}
+
+# πk_B/l_P², with Planck's length squared l_P² = ħG/c³: a horizon's entropy over its radius squared (J/(K m²)).
+#must_use
+fn _mimamsa_entropy_per_rs2(): f64 {
+    var lp2: f64 = MIMAMSA_HBAR * MIMAMSA_G / _mimamsa_powi(MIMAMSA_C, 3);
+    return _MIMAMSA_PI * MIMAMSA_K_B / lp2;
+}
+
+# Bekenstein and Hawking's entropy k_B A/(4l_P²) (J/K) at `out`, A = 4πr_s² being the horizon's area. Multiplied by r_s
+# twice, so that r_s² does not underflow (ADR 007 row A7).
+fn mimamsa_bekenstein_hawking_entropy(out, mass_kg: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::black_hole::bekenstein_hawking_entropy");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var rs: f64 = 0.0;     # lit: the out-pointer's start
+    var e = _mimamsa_require_positive(mass_kg, "mass_kg", "bekenstein_hawking_entropy", err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_schwarzschild_radius(&rs, mass_kg, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_ensure_finite(out, _mimamsa_entropy_per_rs2() * rs * rs, "bekenstein_hawking_entropy", err);
+}
+
+# The time 5120πG²M³/(ħc⁴) (s) at `out` in which Hawking's radiation takes all of the mass. Multiplied by the mass three
+# times, so that M³ does not overflow (ADR 007 row A7).
+fn mimamsa_evaporation_time(out, mass_kg: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::black_hole::evaporation_time");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = _mimamsa_require_positive(mass_kg, "mass_kg", "evaporation_time", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var k: f64 = 5120.0 * _MIMAMSA_PI * MIMAMSA_G * MIMAMSA_G / (MIMAMSA_HBAR * _mimamsa_powi(MIMAMSA_C, 4));
+    return mimamsa_ensure_finite(out, k * mass_kg * mass_kg * mass_kg, "evaporation_time", err);
+}
+
+# The surface gravity c⁴/(4GM) (m/s²) at `out`.
+fn mimamsa_surface_gravity(out, mass_kg: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::black_hole::surface_gravity");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = _mimamsa_require_positive(mass_kg, "mass_kg", "surface_gravity", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var g: f64 = _mimamsa_powi(MIMAMSA_C, 4) / (4.0 * MIMAMSA_G * mass_kg);
+    return mimamsa_ensure_finite(out, g, "surface_gravity", err);
+}
+
+# What the functions above, and mimamsa_schwarzschild_radius, give for one mass.
+struct MimamsaBlackHoleProperties {
+    mass_kg: f64;
+    radius_m: f64;
+    temperature_k: f64;
+    entropy_j_per_k: f64;
+    evaporation_time_s: f64;
+    surface_gravity_m_s2: f64;
+}
+
+# Makes `out` the properties of a black hole of this mass. When one of them is refused, so is the whole, with that one's
+# error, and `out` is as it was.
+fn mimamsa_black_hole_properties_from_mass(out: *MimamsaBlackHoleProperties, mass_kg: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_DEBUG, "hisab_mimamsa::relativity::black_hole::from_mass");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var e = _mimamsa_require_positive(mass_kg, "mass_kg", "BlackHoleProperties::from_mass", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var made: MimamsaBlackHoleProperties;
+    var at = &made;
+    made.mass_kg = mass_kg;
+    e = mimamsa_schwarzschild_radius(at + offsetof(MimamsaBlackHoleProperties, radius_m), mass_kg, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    e = mimamsa_hawking_temperature(at + offsetof(MimamsaBlackHoleProperties, temperature_k), mass_kg, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    e = mimamsa_bekenstein_hawking_entropy(at + offsetof(MimamsaBlackHoleProperties, entropy_j_per_k), mass_kg, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    e = mimamsa_evaporation_time(at + offsetof(MimamsaBlackHoleProperties, evaporation_time_s), mass_kg, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    e = mimamsa_surface_gravity(at + offsetof(MimamsaBlackHoleProperties, surface_gravity_m_s2), mass_kg, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    #ifdef MIMAMSA_LOGGING
+    var fields = "mass_kg: {:?}, radius_m: {:?}, temperature_k: {:?}, entropy_j_per_k: {:?}, "
+        + "evaporation_time_s: {:?}, surface_gravity_m_s2: {:?} })";
+    _mimamsa_event(SK_DEBUG, "hisab_mimamsa::relativity::black_hole", "return=Ok(BlackHoleProperties {", fields,
+      made.mass_kg, made.radius_m, made.temperature_k, made.entropy_j_per_k, made.evaporation_time_s,
+      made.surface_gravity_m_s2);
+    #endif
+    memcpy(out, &made, sizeof(MimamsaBlackHoleProperties));
+    return MIMAMSA_ERR_NONE;
+}
+
+# ── JSON ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# BlackHoleProperties' six fields, in order (src/json.cyr's records of numbers).
+const _MIMAMSA_BLACK_HOLE_SHAPE = "1mass_kg\01radius_m\01temperature_k\01entropy_j_per_k\01evaporation_time_s\0"
+    + "1surface_gravity_m_s2\0";
+
+# Appends `p` as serde_json writes 1.0.1's BlackHoleProperties. Returns MIMAMSA_ERR_NONE or MIMAMSA_ERR_OUT_OF_MEMORY,
+# with `out` as it was.
+fn mimamsa_black_hole_properties_to_json(p: *MimamsaBlackHoleProperties, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_put_record(out, p, _MIMAMSA_BLACK_HOLE_SHAPE);
+}
+
+# Reads the `n` bytes at `p` as 1.0.1 reads a BlackHoleProperties, by name or by position. Whether its numbers belong to
+# one mass is not checked, as in 1.0.1. Anything else is MIMAMSA_ERR_DESERIALIZE with the reason, and `out` is then as
+# it was.
+fn mimamsa_black_hole_properties_from_json(out: *MimamsaBlackHoleProperties, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_record(out, _MIMAMSA_BLACK_HOLE_SHAPE, p, n, err);
+}

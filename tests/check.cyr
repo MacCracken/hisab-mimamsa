@@ -35,13 +35,13 @@ fn hostile(k): f64 {
     return load64(&bits);
 }
 
-const SOUND_CELLS = 4;
+const SOUND_CELLS = 6;
 var _cells: f64[SOUND_CELLS];       # where a call under test writes
 var _calls = 0;
 var _values = 0;
 var _broken = 0;
 
-# Where the next call writes: up to four cells, each 7.
+# Where the next call writes: up to six cells, each 7.
 fn fresh(): i64 {
     var k = 0;
     while (k < SOUND_CELLS) {

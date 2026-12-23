@@ -39,6 +39,7 @@ the surface gate. `docs/guides/migration-2.0.md` (M7) is written from this regis
 | 20 | `HISAB_MIMAMSA_LOG` is an `EnvFilter` list: a level for each module, any crate or span, by prefix | one level for the whole library: a list of levels and `hisab_mimamsa[=level]` items gives the level that Rust gives. Any other item, `hisab=debug` included, refuses the list with a warning, and the default stands. In `mimamsa_log_init_with_level`'s default such an item is passed over, and with none left the level is error, where Rust is off if the list named another target | golden rows |
 | 21 | an event is a line that tracing-subscriber's formatter writes; without a subscriber it goes nowhere | the same target, message and fields after sakshi's own prefix, once `mimamsa_log_init` or `mimamsa_log_init_with_level` was called; before that, nothing | tests |
 | 22 | `require_all_finite(&[f64], …)` | a pointer and a count. A negative count is `Computation` | tests |
+| 23 | a function marked `ret` logs what it returns, `return=Ok(…)` or `return=Err(…)`, as `Debug` text | `return=Ok(…)` with the same text, on a success only. A refusal has its code, its message and, where 1.0.1 has one, its event | tests |
 
 ### Accuracy
 

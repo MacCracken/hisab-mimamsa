@@ -1,0 +1,116 @@
+# geodesic.tcyr — 1.0.1's ten tests of relativity/geodesic.rs, each held at least as tightly. Every value is the golden
+# module `geodesic`'s.
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/geodesic.cyr"
+include "tests/check.cyr"
+
+const M_SUN = 1989000000000000000000000000000.0;       # 1.0.1's 1.989e30 kg
+const R_SUN = 695700000.0;                              # its 6.957e8 m
+const AU = 149600000000.0;                              # its 1.496e11 m
+
+# The potential at r of a mass of Schwarzschild radius rs, or a NaN where it is refused.
+fn potential(rs: f64, r: f64, l: f64, kind): f64 {
+    var x: f64 = 0.0;
+    return got(mimamsa_schwarzschild_effective_potential(&x, rs, r, l, kind, 0), &x);
+}
+
+# rust src/relativity/geodesic.rs: test_light_deflection_sun, test_light_deflection_invalid_rejected
+fn deflection() {
+    test_group("the bending of light");
+    var x: f64 = 0.0;
+    var angle: f64 = got(mimamsa_light_deflection_weak_field(&x, M_SUN, R_SUN, 0), &x);
+    var seconds: f64 = angle * 180.0 / _MIMAMSA_PI * 3600.0;
+    assert(f64_abs(seconds - 1.7517100517691688) < 0.00000000000001, "1.75 arcseconds at the sun's edge");
+    assert(got(mimamsa_light_deflection_weak_field(&x, 0.0, R_SUN, 0), &x) == 0.0, "none for no mass");
+    x = 7.0;
+    assert_eq(mimamsa_light_deflection_weak_field(&x, M_SUN, 0.0, 0), MIMAMSA_ERR_COMPUTATION, "b = 0 is refused");
+    assert_eq(mimamsa_light_deflection_weak_field(&x, M_SUN, -R_SUN, 0), MIMAMSA_ERR_COMPUTATION, "... and b < 0");
+    assert_eq(mimamsa_light_deflection_weak_field(&x, -M_SUN, R_SUN, 0), MIMAMSA_ERR_COMPUTATION, "... and M < 0");
+    assert(x == 7.0, "... with nothing written");
+    return 0;
+}
+
+# rust src/relativity/geodesic.rs: test_shapiro_delay_positive, test_shapiro_delay_reference_value
+# rust src/relativity/geodesic.rs: test_shapiro_delay_invalid_geometry_rejected
+fn delay() {
+    test_group("Shapiro's delay");
+    var x: f64 = 0.0;
+    var echo: f64 = got(mimamsa_shapiro_delay(&x, M_SUN, AU, AU, R_SUN, 0), &x);
+    assert(off(echo, 0.00023901432165074994) < 0.000000000000001, "239 µs for an echo past the sun from 1 au to 1 au");
+    var size: f64 = 4.0 * MIMAMSA_G * M_SUN / _mimamsa_powi(MIMAMSA_C, 3);
+    var plain: f64 = size * _mimamsa_ln(4.0 * AU * AU / (R_SUN * R_SUN));
+    assert(off(echo, plain) < 0.000000000000001, "... as 1.0.1's formula has it");
+    var least: f64 = got(mimamsa_shapiro_delay(&x, M_SUN, AU, AU, AU, 0), &x);
+    assert(off(least, size * _mimamsa_ln(4.0)) < 0.000000000000001, "b may be as large as r₁ and r₂");
+    x = 7.0;
+    var b: f64 = 5000000000.0;
+    assert_eq(mimamsa_shapiro_delay(&x, M_SUN, 0.2 * b, 200.0 * b, b, 0), MIMAMSA_ERR_COMPUTATION, "b > r₁");
+    assert_eq(mimamsa_shapiro_delay(&x, M_SUN, 200.0 * b, 0.2 * b, b, 0), MIMAMSA_ERR_COMPUTATION, "b > r₂");
+    assert_eq(mimamsa_shapiro_delay(&x, M_SUN, AU, AU, 0.0, 0), MIMAMSA_ERR_COMPUTATION, "b = 0");
+    assert_eq(mimamsa_shapiro_delay(&x, M_SUN, -AU, AU, R_SUN, 0), MIMAMSA_ERR_COMPUTATION, "r₁ < 0");
+    assert_eq(mimamsa_shapiro_delay(&x, -M_SUN, AU, AU, R_SUN, 0), MIMAMSA_ERR_COMPUTATION, "M < 0");
+    assert(x == 7.0, "... with nothing written");
+    return 0;
+}
+
+# rust src/relativity/geodesic.rs: test_effective_potential_at_infinity, test_effective_potential_null_geodesic
+# rust src/relativity/geodesic.rs: test_effective_potential_spacelike_geodesic
+# rust src/relativity/geodesic.rs: test_effective_potential_photon_sphere_peak
+# rust src/relativity/geodesic.rs: test_effective_potential_invalid_radius_rejected
+fn potentials() {
+    test_group("the effective potential");
+    var far: f64 = potential(2953.0, 1000000000000000.0, 1.0, MIMAMSA_GEODESIC_TYPE_TIMELIKE);
+    assert(f64_abs(far - 1.0) < 0.000000000003, "a body's goes to 1 far away");
+    var light: f64 = potential(2953.0, 10000000000.0, 100000.0, MIMAMSA_GEODESIC_TYPE_NULL);
+    assert(off(light, 0.00000000009999997047) < 0.000000000000001, "light's, (1 − r_s/r) ℓ²/r²");
+    var fast: f64 = potential(2953.0, 10000000000.0, 100000000.0, MIMAMSA_GEODESIC_TYPE_SPACELIKE);
+    assert(off(fast, -0.99989970472953) < 0.000000000000001, "a tachyon's");
+    var peak: f64 = potential(1.0, 1.5, 1.0, MIMAMSA_GEODESIC_TYPE_NULL);
+    var higher = 0;
+    var i = 1;
+    while (i <= 100) {
+        var d: f64 = 0.001 * f64_from(i);
+        if (potential(1.0, 1.5 - d, 1.0, MIMAMSA_GEODESIC_TYPE_NULL) >= peak) { higher = higher + 1; }
+        if (potential(1.0, 1.5 + d, 1.0, MIMAMSA_GEODESIC_TYPE_NULL) >= peak) { higher = higher + 1; }
+        i = i + 1;
+    }
+    assert(higher == 0 && off(peak, 4.0 / 27.0) < 0.000000000000001, "light's peaks at the photon sphere, at 4/27");
+    assert(potential(1.0, 1.0, 5.0, MIMAMSA_GEODESIC_TYPE_TIMELIKE) == 0.0, "each is 0 at the horizon");
+    var x: f64 = 7.0;
+    var e = mimamsa_schwarzschild_effective_potential(&x, 2953.0, 0.0, 1.0, MIMAMSA_GEODESIC_TYPE_TIMELIKE, 0);
+    assert_eq(e, MIMAMSA_ERR_COMPUTATION, "r = 0 is refused");
+    e = mimamsa_schwarzschild_effective_potential(&x, 2953.0, -10000000000.0, 1.0, MIMAMSA_GEODESIC_TYPE_TIMELIKE, 0);
+    assert_eq(e, MIMAMSA_ERR_COMPUTATION, "... and r < 0");
+    e = mimamsa_schwarzschild_effective_potential(&x, -1.0, 10000000000.0, 1.0, MIMAMSA_GEODESIC_TYPE_NULL, 0);
+    assert_eq(e, MIMAMSA_ERR_COMPUTATION, "... and r_s < 0");
+    e = mimamsa_schwarzschild_effective_potential(&x, 1.0, 2.0, 1.0, 3, 0);
+    assert_eq(e, MIMAMSA_ERR_COMPUTATION, "... and a kind that is none");
+    assert(x == 7.0, "... with nothing written");
+    var out: MimamsaBuf;
+    mimamsa_buf_init(&out, 0);
+    assert_eq(mimamsa_geodesic_type_to_json(3, &out), MIMAMSA_ERR_COMPUTATION, "which has no JSON either");
+    assert_eq(out.len, 0, "... and nothing is written");
+    mimamsa_buf_drop(&out);
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    deflection();
+    delay();
+    potentials();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

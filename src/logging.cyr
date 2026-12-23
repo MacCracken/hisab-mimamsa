@@ -149,24 +149,26 @@ fn _mimamsa_span(level, name: cstring): i64 {
 
 # One of 1.0.1's events: "<target>: <message> <fields>", as tracing-subscriber's formatter writes them, at `level` when
 # the level lets it through, and only once mimamsa_log_init or mimamsa_log_init_with_level has been called: 1.0.1's
-# events go nowhere until a subscriber is installed. The words a to e fill the message's placeholders and then the
+# events go nowhere until a subscriber is installed. The words a to f fill the message's placeholders and then the
 # fields' (_mimamsa_buf_format). A field is `name={:?}` for an f64, `name={i}` for an integer, `name={q}` for a `&str`,
 # and `name={s}` for tracing's `%name`, with one space between two of them. Text that memory refuses is left out.
-fn _mimamsa_event(level, target: cstring, message: cstring, fields: cstring = "", a = 0, b = 0, c = 0, d = 0, e = 0) {
+fn _mimamsa_event(level, target: cstring, message: cstring, fields: cstring = "", a = 0, b = 0, c = 0, d = 0, e = 0,
+  f = 0) {
     if (_mimamsa_log_level < 0 || level > sakshi_get_level()) { return 0; }          # no subscriber, no event
-    var words: i64[5];
+    var words: i64[6];
     words[0] = a;
     words[1] = b;
     words[2] = c;
     words[3] = d;
     words[4] = e;
+    words[5] = f;
     var ev: MimamsaBuf;
     mimamsa_buf_init(&ev, 0);
     var refused = _mimamsa_buf_cstr(&ev, target) | _mimamsa_buf_cstr(&ev, ": ");
-    var used = _mimamsa_buf_format(&ev, message, &words, 5);
+    var used = _mimamsa_buf_format(&ev, message, &words, 6);
     if (used >= 0 && load8(fields) != 0) {
         refused = refused | _mimamsa_buf_cstr(&ev, " ");
-        used = _mimamsa_buf_format(&ev, fields, &words + 8 * used, 5 - used);
+        used = _mimamsa_buf_format(&ev, fields, &words + 8 * used, 6 - used);
     }
     if (used < 0 || refused != MIMAMSA_ERR_NONE) { ev.len = 0; }
     match level {

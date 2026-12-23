@@ -18,6 +18,9 @@ include "src/logging.cyr"
 include "src/json.cyr"
 include "src/lorentz.cyr"
 include "src/metric.cyr"
+include "src/black_hole.cyr"
+include "src/geodesic.cyr"
+include "src/lensing.cyr"
 include "tests/json_types.cyr"
 
 const ROUNDS = 60000;

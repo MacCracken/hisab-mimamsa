@@ -1,0 +1,94 @@
+# lensing.cyr — a mass as a lens: Einstein's ring, how much brighter a point source looks, and the critical surface
+# density (relativity/lensing.rs).
+# spec: relativity/lensing.rs
+#
+# SI units. The distances are from the observer to the lens and to the source, which is farther.
+
+# The distance d_source − d_lens from the lens to the source at `out`. Both of the others must be above 0, and the
+# source behind the lens. `what` is the caller's name for itself, for the event.
+fn _mimamsa_lens_to_source(out, d_lens: f64, d_source: f64, what: cstring, err: *MimamsaError): i64 {
+    var d_ls: f64 = d_source - d_lens;
+    if (d_lens <= 0.0 || d_source <= 0.0 || d_ls <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::relativity::lensing", "invalid lensing geometry for {s}",
+          "d_lens={:?} d_source={:?} d_ls={:?}", what, d_lens, d_source, d_ls);
+        #endif
+        var text = "invalid lensing geometry: d_lens={:.3e}, d_source={:.3e}";
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, text, d_lens, d_source);
+    }
+    store64(out, load64(&d_ls));
+    return MIMAMSA_ERR_NONE;
+}
+
+# θ_E = √(4GM d_ls/(c² d_l d_s)) (radians) at `out`, the angular radius of the ring that a source behind the mass is
+# seen as. The roots are taken apart, so that no product of two distances leaves the range of an f64 (ADR 007 row A7).
+fn mimamsa_einstein_ring_radius(out, mass_kg: f64, d_lens: f64, d_source: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lensing::einstein_ring_radius");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var context = "einstein_ring_radius";
+    var d_ls: f64 = 0.0;     # lit: the out-pointer's start
+    var e = _mimamsa_require_both_finite(mass_kg, d_lens, context, err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_require_finite(d_source, context, err); }
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_non_negative(mass_kg, "mass_kg", context, err); }
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_lens_to_source(&d_ls, d_lens, d_source, "Einstein ring", err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var size: f64 = f64_sqrt(4.0 * MIMAMSA_G) / MIMAMSA_C * (f64_sqrt(mass_kg) / f64_sqrt(d_lens));
+    return mimamsa_ensure_finite(out, size * f64_sqrt(d_ls / d_source), context, err);
+}
+
+# μ = (u² + 2)/(u√(u² + 4)) at `out`, how many times brighter a mass makes a point source at `u` ring radii from the
+# line of sight. It goes to 1 far from it, as 1 + 2/u⁴, and to 1/u near it: u = 0 is MIMAMSA_ERR_DIVERGENCE, and so is a
+# u so small that 1/u overflows. A u below 0 is refused.
+fn mimamsa_point_lens_magnification(out, u: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lensing::point_lens_magnification");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = _mimamsa_require_non_negative(u, "u", "point_lens_magnification", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (u == 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::relativity::lensing",
+          "point_lens_magnification: perfect alignment, magnification diverges");
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_DIVERGENCE,
+          "point_lens_magnification: u = 0 (perfect alignment): point-source magnification diverges");
+    }
+    var mu: f64 = 1.0;
+    if (u < 1.0) {
+        var u2: f64 = u * u;
+        mu = (u2 + 2.0) / (u * f64_sqrt(u2 + 4.0));
+    } else {
+        # The same in w = 1/u², which does not overflow for a large u.
+        var w: f64 = 1.0 / (u * u);
+        mu = (1.0 + 2.0 * w) / f64_sqrt(1.0 + 4.0 * w);
+    }
+    if (_mimamsa_is_finite(mu) == 0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::relativity::lensing",
+          "point_lens_magnification: magnification overflows", "u={:?}", u);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_DIVERGENCE,
+          "point_lens_magnification: u = {:e} is too small: magnification overflows", u);
+    }
+    store64(out, load64(&mu));
+    return MIMAMSA_ERR_NONE;
+}
+
+# Σ_cr = c² d_s/(4πG d_l d_ls) (kg/m²) at `out`: the surface density from which a lens shows a source more than once.
+# The constants and the quotient of two distances come first, so that no product of distances leaves the range of an f64
+# (ADR 007 row A7).
+fn mimamsa_critical_surface_density(out, d_lens: f64, d_source: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lensing::critical_surface_density");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var d_ls: f64 = 0.0;     # lit: the out-pointer's start
+    var e = _mimamsa_require_both_finite(d_lens, d_source, "critical_surface_density", err);
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_lens_to_source(&d_ls, d_lens, d_source, "critical density", err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var k: f64 = MIMAMSA_C * MIMAMSA_C / (4.0 * _MIMAMSA_PI * MIMAMSA_G);
+    return mimamsa_ensure_finite(out, k * (d_source / d_ls) / d_lens, "critical_surface_density", err);
+}

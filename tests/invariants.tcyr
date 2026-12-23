@@ -132,6 +132,64 @@ fn schwarzschild() {
     return 0;
 }
 
+# rust tests/invariants.rs: temperature_mass_inverse_law, entropy_mass_squared_law, evaporation_time_mass_cubed_law
+# rust tests/invariants.rs: entropy_monotonically_increases_with_mass
+# rust tests/integration.rs: test_black_hole_thermodynamics_laws
+fn thermodynamics() {
+    test_group("the thermodynamics of black holes");
+    var p: MimamsaBlackHoleProperties;
+    var q: MimamsaBlackHoleProperties;
+    var e = mimamsa_black_hole_properties_from_mass(&p, M_SUN, 0);
+    var laws = 0;
+    var energy = 0;
+    var rising = 0;
+    var before: f64 = 0.0;
+    var factor: f64 = 1.0;
+    var i = 0;
+    while (i < 100) {
+        e = e | mimamsa_black_hole_properties_from_mass(&q, factor * M_SUN, 0);
+        var one = off(p.temperature_k / q.temperature_k, factor) < 0.000000000000001;
+        var two = off(q.entropy_j_per_k / p.entropy_j_per_k, factor * factor) < 0.000000000000002;
+        var three = off(q.evaporation_time_s / p.evaporation_time_s, factor * factor * factor) < 0.000000000000002;
+        if (one == 1 && two == 1 && three == 1) { laws = laws + 1; }
+        # Smarr's formula: Mc² = 2TS.
+        var rest: f64 = q.mass_kg * MIMAMSA_C2;
+        if (off(2.0 * q.temperature_k * q.entropy_j_per_k, rest) < 0.000000000000003) { energy = energy + 1; }
+        if (q.entropy_j_per_k > before) { rising = rising + 1; }
+        before = q.entropy_j_per_k;
+        factor = factor + 1.0;
+        i = i + 1;
+    }
+    assert_eq(e, MIMAMSA_ERR_NONE, "a hundred masses");
+    assert_eq(laws, 100, "T goes as 1/M, S as M² and the lifetime as M³");
+    assert_eq(energy, 100, "Mc² = 2TS");
+    assert_eq(rising, 100, "the entropy rises with the mass");
+    e = mimamsa_black_hole_properties_from_mass(&q, 1000000.0 * M_SUN, 0);
+    assert(e == MIMAMSA_ERR_NONE && q.temperature_k < p.temperature_k, "... and a million suns are colder than one");
+    return 0;
+}
+
+# rust tests/integration.rs: test_eddington_deflection_doubles_weak_field
+fn light() {
+    test_group("light past a mass");
+    var x: f64 = 0.0;
+    var b: f64 = 695700000.0;
+    var once: f64 = got(mimamsa_light_deflection_weak_field(&x, M_SUN, b, 0), &x);
+    var twice: f64 = got(mimamsa_light_deflection_weak_field(&x, 2.0 * M_SUN, b, 0), &x);
+    assert(twice == 2.0 * once, "twice the mass, twice the angle");
+    var rs: f64 = got(mimamsa_schwarzschild_radius(&x, M_SUN, 0), &x);
+    assert(off(once, 2.0 * rs / b) < 0.000000000000001, "... which is 2r_s/b");
+    # A ray that passes the lens at the ring's edge is bent onto the line of sight: the angle there is θ_E d_s/d_ls.
+    var near: f64 = 308600000000000000000.0;
+    var ring: f64 = got(mimamsa_einstein_ring_radius(&x, M_SUN, near, 3.0 * near, 0), &x);
+    var bent: f64 = got(mimamsa_light_deflection_weak_field(&x, M_SUN, ring * near, 0), &x);
+    assert(off(bent, 1.5 * ring) < 0.000000000000002, "the ring is where the light of the source is bent to us");
+    var surface: f64 = got(mimamsa_critical_surface_density(&x, near, 3.0 * near, 0), &x);
+    var inside: f64 = M_SUN / (3.141592653589793 * (ring * near) * (ring * near));
+    assert(off(inside, surface) < 0.000000000000002, "... and the mean density inside it is the critical one");
+    return 0;
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
@@ -139,6 +197,8 @@ fn main(): i64 {
     speeds();
     energies();
     schwarzschild();
+    thermodynamics();
+    light();
     return assert_summary();
 }
 

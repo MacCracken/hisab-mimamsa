@@ -5,6 +5,9 @@
 include "dist/hisab-mimamsa.cyr"
 include "tests/check.cyr"
 
+const M_SUN = 1989000000000000000000000000000.0;       # 1.0.1's 1.989e30 kg
+const FAR = 100000000000.0;                             # its 1e11 m
+
 # Judges `f(out, x, err)` on each input.
 fn each_one(f, what: cstring): i64 {
     var i = 0;
@@ -88,12 +91,84 @@ fn metric() {
     return 0;
 }
 
+# rust tests/adversarial.rs: fuzz_hawking_temperature, fuzz_bekenstein_hawking_entropy, fuzz_evaporation_time
+# rust tests/adversarial.rs: fuzz_surface_gravity, fuzz_black_hole_properties
+fn black_hole() {
+    test_group("black holes");
+    each_one(&mimamsa_hawking_temperature, "mimamsa_hawking_temperature");
+    each_one(&mimamsa_bekenstein_hawking_entropy, "mimamsa_bekenstein_hawking_entropy");
+    each_one(&mimamsa_evaporation_time, "mimamsa_evaporation_time");
+    each_one(&mimamsa_surface_gravity, "mimamsa_surface_gravity");
+    var i = 0;
+    while (i < HOSTILE) {
+        sound(mimamsa_black_hole_properties_from_mass(fresh(), hostile(i), 0), 6);
+        i = i + 1;
+    }
+    sound(mimamsa_black_hole_properties_from_mass(fresh(), M_SUN, 0), 6);       # each hostile mass is refused
+    return verdict(HOSTILE + 1, "mimamsa_black_hole_properties_from_mass");
+}
+
+# rust tests/adversarial.rs: fuzz_light_deflection, fuzz_shapiro_delay, fuzz_effective_potential
+fn geodesic() {
+    test_group("geodesics");
+    each_pair(&mimamsa_light_deflection_weak_field, "mimamsa_light_deflection_weak_field");
+    var i = 0;
+    while (i < HOSTILE) {
+        var x: f64 = hostile(i);
+        sound(mimamsa_shapiro_delay(fresh(), x, FAR, FAR, 700000000.0, 0), 1);
+        sound(mimamsa_shapiro_delay(fresh(), M_SUN, FAR, FAR, x, 0), 1);
+        sound(mimamsa_shapiro_delay(fresh(), M_SUN, x, FAR, 700000000.0, 0), 1);
+        sound(mimamsa_shapiro_delay(fresh(), M_SUN, FAR, x, 700000000.0, 0), 1);
+        i = i + 1;
+    }
+    verdict(4 * HOSTILE, "mimamsa_shapiro_delay");
+    i = 0;
+    while (i < 5 * HOSTILE * HOSTILE) {
+        var r: f64 = hostile(i / 5 / HOSTILE);
+        var l: f64 = hostile(i / 5 % HOSTILE);
+        var kind = i % 5 - 1;                                     # the three, and two numbers that are none
+        var e = mimamsa_schwarzschild_effective_potential(fresh(), 2953.0, r, l, kind, 0);
+        sound(e, 1);
+        if (e == MIMAMSA_ERR_NONE && (kind < 0 || kind > 2)) { _broken = _broken + 1; }
+        i = i + 1;
+    }
+    return verdict(5 * HOSTILE * HOSTILE, "mimamsa_schwarzschild_effective_potential");
+}
+
+# rust tests/adversarial.rs: fuzz_einstein_ring, fuzz_point_lens_magnification, fuzz_critical_surface_density
+fn lensing() {
+    test_group("lensing");
+    var near: f64 = 10000000000000000000000.0;
+    var i = 0;
+    while (i < HOSTILE) {
+        var x: f64 = hostile(i);
+        sound(mimamsa_einstein_ring_radius(fresh(), x, near, 2.0 * near, 0), 1);
+        sound(mimamsa_einstein_ring_radius(fresh(), M_SUN, x, 2.0 * near, 0), 1);
+        sound(mimamsa_einstein_ring_radius(fresh(), M_SUN, near, x, 0), 1);
+        i = i + 1;
+    }
+    verdict(3 * HOSTILE, "mimamsa_einstein_ring_radius");
+    each_one(&mimamsa_point_lens_magnification, "mimamsa_point_lens_magnification");
+    each_pair(&mimamsa_critical_surface_density, "mimamsa_critical_surface_density");
+    i = 0;
+    while (i < HOSTILE) {
+        var x: f64 = hostile(i);
+        sound(mimamsa_critical_surface_density(fresh(), x, 2.0 * near, 0), 1);
+        sound(mimamsa_critical_surface_density(fresh(), near, x, 0), 1);
+        i = i + 1;
+    }
+    return verdict(2 * HOSTILE, "... and with the other distance an ordinary one");
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
     lorentz();
     four_vectors();
     metric();
+    black_hole();
+    geodesic();
+    lensing();
     return assert_summary();
 }
 

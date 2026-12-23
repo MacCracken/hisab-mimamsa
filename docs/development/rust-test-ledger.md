@@ -5,12 +5,12 @@
 > bench gets a twin named the same way, and every example a counterpart in `docs/examples/`. Each is due when its
 > milestone lands; a test that calls a later milestone's functions waits for that one.
 
-**68 of 360 tests, 4 of 20 benches, 0 of 4 examples accounted for**.
+**114 of 360 tests, 6 of 20 benches, 0 of 4 examples accounted for**.
 
 | Milestone | Tests | Benches | Examples |
 |---|---:|---:|---:|
 | M1 | 11 of 11 |  |  |
-| M2 | 57 of 103 | 4 of 6 |  |
+| M2 | 103 of 103 | 6 of 6 |  |
 | M3 | 0 of 50 | 0 of 3 |  |
 | M4 | 0 of 103 | 0 of 7 |  |
 | M5 | 0 of 35 | 0 of 3 |  |
@@ -48,15 +48,15 @@
 | `src/cosmology/friedmann.rs` | `test_hubble_parameter_de_sitter_limit` | M3 | — |
 | `src/cosmology/friedmann.rs` | `test_hubble_parameter_bounce_rejected` | M3 | — |
 | `src/cosmology/friedmann.rs` | `test_critical_density_today` | M3 | — |
-| `src/error.rs` | `test_ensure_finite_nan` | M1 | `tests/foundation.tcyr:33` |
-| `src/error.rs` | `test_ensure_finite_inf` | M1 | `tests/foundation.tcyr:33` |
-| `src/error.rs` | `test_require_finite_complex_nan_re` | M1 | `tests/foundation.tcyr:33` |
-| `src/error.rs` | `test_require_finite_complex_nan_im` | M1 | `tests/foundation.tcyr:34` |
-| `src/error.rs` | `test_require_positive` | M1 | `tests/foundation.tcyr:34` |
-| `src/error.rs` | `test_require_non_negative` | M1 | `tests/foundation.tcyr:34` |
-| `src/error.rs` | `test_ensure_finite_complex_nan` | M1 | `tests/foundation.tcyr:35` |
-| `src/logging.rs` | `test_init` | M1 | `tests/logging.tcyr:81` |
-| `src/logging.rs` | `test_init_with_level` | M1 | `tests/logging.tcyr:81` |
+| `src/error.rs` | `test_ensure_finite_nan` | M1 | `tests/foundation.tcyr:36` |
+| `src/error.rs` | `test_ensure_finite_inf` | M1 | `tests/foundation.tcyr:36` |
+| `src/error.rs` | `test_require_finite_complex_nan_re` | M1 | `tests/foundation.tcyr:36` |
+| `src/error.rs` | `test_require_finite_complex_nan_im` | M1 | `tests/foundation.tcyr:37` |
+| `src/error.rs` | `test_require_positive` | M1 | `tests/foundation.tcyr:37` |
+| `src/error.rs` | `test_require_non_negative` | M1 | `tests/foundation.tcyr:37` |
+| `src/error.rs` | `test_ensure_finite_complex_nan` | M1 | `tests/foundation.tcyr:38` |
+| `src/logging.rs` | `test_init` | M1 | `tests/logging.tcyr:84` |
+| `src/logging.rs` | `test_init_with_level` | M1 | `tests/logging.tcyr:84` |
 | `src/quantum_field/coupling.rs` | `test_beta_qed_positive` | M4 | — |
 | `src/quantum_field/coupling.rs` | `test_beta_qcd_negative` | M4 | — |
 | `src/quantum_field/coupling.rs` | `test_asymptotic_freedom` | M4 | — |
@@ -127,32 +127,32 @@
 | `src/quantum_field/vacuum.rs` | `test_zero_point_sum_negative_box_rejected` | M4 | — |
 | `src/quantum_field/vacuum.rs` | `test_casimir_energy_negative_separation_rejected` | M4 | — |
 | `src/quantum_field/vacuum.rs` | `test_regularized_vacuum_negative_cutoff_rejected` | M4 | — |
-| `src/relativity/black_hole.rs` | `test_hawking_temperature_solar_mass` | M2 | — |
-| `src/relativity/black_hole.rs` | `test_hawking_temperature_inversely_proportional` | M2 | — |
-| `src/relativity/black_hole.rs` | `test_evaporation_time_solar_mass` | M2 | — |
-| `src/relativity/black_hole.rs` | `test_entropy_increases_with_mass` | M2 | — |
-| `src/relativity/black_hole.rs` | `test_non_positive_mass_rejected` | M2 | — |
-| `src/relativity/black_hole.rs` | `test_hawking_temperature_reference_value` | M2 | — |
-| `src/relativity/black_hole.rs` | `test_properties_bundle` | M2 | — |
-| `src/relativity/geodesic.rs` | `test_light_deflection_sun` | M2 | — |
-| `src/relativity/geodesic.rs` | `test_effective_potential_at_infinity` | M2 | — |
-| `src/relativity/geodesic.rs` | `test_shapiro_delay_positive` | M2 | — |
-| `src/relativity/geodesic.rs` | `test_shapiro_delay_reference_value` | M2 | — |
-| `src/relativity/geodesic.rs` | `test_shapiro_delay_invalid_geometry_rejected` | M2 | — |
-| `src/relativity/geodesic.rs` | `test_light_deflection_invalid_rejected` | M2 | — |
-| `src/relativity/geodesic.rs` | `test_effective_potential_invalid_radius_rejected` | M2 | — |
-| `src/relativity/geodesic.rs` | `test_effective_potential_photon_sphere_peak` | M2 | — |
-| `src/relativity/geodesic.rs` | `test_effective_potential_null_geodesic` | M2 | — |
-| `src/relativity/geodesic.rs` | `test_effective_potential_spacelike_geodesic` | M2 | — |
-| `src/relativity/lensing.rs` | `test_einstein_ring_positive` | M2 | — |
-| `src/relativity/lensing.rs` | `test_einstein_ring_invalid_geometry` | M2 | — |
-| `src/relativity/lensing.rs` | `test_magnification_far_from_lens` | M2 | — |
-| `src/relativity/lensing.rs` | `test_magnification_near_einstein_ring` | M2 | — |
-| `src/relativity/lensing.rs` | `test_magnification_branches_agree_and_limits` | M2 | — |
-| `src/relativity/lensing.rs` | `test_magnification_invalid_rejected` | M2 | — |
-| `src/relativity/lensing.rs` | `test_einstein_ring_negative_mass_rejected` | M2 | — |
-| `src/relativity/lensing.rs` | `test_critical_density_positive` | M2 | — |
-| `src/relativity/lensing.rs` | `test_critical_density_invalid_geometry` | M2 | — |
+| `src/relativity/black_hole.rs` | `test_hawking_temperature_solar_mass` | M2 | `tests/black_hole.tcyr:18` |
+| `src/relativity/black_hole.rs` | `test_hawking_temperature_inversely_proportional` | M2 | `tests/black_hole.tcyr:19` |
+| `src/relativity/black_hole.rs` | `test_evaporation_time_solar_mass` | M2 | `tests/black_hole.tcyr:32` |
+| `src/relativity/black_hole.rs` | `test_entropy_increases_with_mass` | M2 | `tests/black_hole.tcyr:32` |
+| `src/relativity/black_hole.rs` | `test_non_positive_mass_rejected` | M2 | `tests/black_hole.tcyr:52` |
+| `src/relativity/black_hole.rs` | `test_hawking_temperature_reference_value` | M2 | `tests/black_hole.tcyr:18` |
+| `src/relativity/black_hole.rs` | `test_properties_bundle` | M2 | `tests/black_hole.tcyr:33` |
+| `src/relativity/geodesic.rs` | `test_light_deflection_sun` | M2 | `tests/geodesic.tcyr:25` |
+| `src/relativity/geodesic.rs` | `test_effective_potential_at_infinity` | M2 | `tests/geodesic.tcyr:64` |
+| `src/relativity/geodesic.rs` | `test_shapiro_delay_positive` | M2 | `tests/geodesic.tcyr:41` |
+| `src/relativity/geodesic.rs` | `test_shapiro_delay_reference_value` | M2 | `tests/geodesic.tcyr:41` |
+| `src/relativity/geodesic.rs` | `test_shapiro_delay_invalid_geometry_rejected` | M2 | `tests/geodesic.tcyr:42` |
+| `src/relativity/geodesic.rs` | `test_light_deflection_invalid_rejected` | M2 | `tests/geodesic.tcyr:25` |
+| `src/relativity/geodesic.rs` | `test_effective_potential_invalid_radius_rejected` | M2 | `tests/geodesic.tcyr:67` |
+| `src/relativity/geodesic.rs` | `test_effective_potential_photon_sphere_peak` | M2 | `tests/geodesic.tcyr:66` |
+| `src/relativity/geodesic.rs` | `test_effective_potential_null_geodesic` | M2 | `tests/geodesic.tcyr:64` |
+| `src/relativity/geodesic.rs` | `test_effective_potential_spacelike_geodesic` | M2 | `tests/geodesic.tcyr:65` |
+| `src/relativity/lensing.rs` | `test_einstein_ring_positive` | M2 | `tests/lensing.tcyr:25` |
+| `src/relativity/lensing.rs` | `test_einstein_ring_invalid_geometry` | M2 | `tests/lensing.tcyr:25` |
+| `src/relativity/lensing.rs` | `test_magnification_far_from_lens` | M2 | `tests/lensing.tcyr:43` |
+| `src/relativity/lensing.rs` | `test_magnification_near_einstein_ring` | M2 | `tests/lensing.tcyr:43` |
+| `src/relativity/lensing.rs` | `test_magnification_branches_agree_and_limits` | M2 | `tests/lensing.tcyr:44` |
+| `src/relativity/lensing.rs` | `test_magnification_invalid_rejected` | M2 | `tests/lensing.tcyr:44` |
+| `src/relativity/lensing.rs` | `test_einstein_ring_negative_mass_rejected` | M2 | `tests/lensing.tcyr:26` |
+| `src/relativity/lensing.rs` | `test_critical_density_positive` | M2 | `tests/lensing.tcyr:73` |
+| `src/relativity/lensing.rs` | `test_critical_density_invalid_geometry` | M2 | `tests/lensing.tcyr:73` |
 | `src/relativity/lorentz.rs` | `test_lorentz_factor_zero` | M2 | `tests/lorentz.tcyr:21` |
 | `src/relativity/lorentz.rs` | `test_lorentz_factor_high_v` | M2 | `tests/lorentz.tcyr:21` |
 | `src/relativity/lorentz.rs` | `test_superluminal_rejected` | M2 | `tests/lorentz.tcyr:21` |
@@ -241,32 +241,32 @@
 | `src/unified/scale_bridge.rs` | `test_bridge_output_convergence_rate_exact` | M6 | — |
 | `src/unified/scale_bridge.rs` | `test_qcd_bridge_reference_value` | M6 | — |
 | `src/unified/scale_bridge.rs` | `test_negative_scale_rejected` | M6 | — |
-| `tests/adversarial.rs` | `fuzz_lorentz_factor` | M2 | `tests/adversarial.tcyr:31` |
-| `tests/adversarial.rs` | `fuzz_time_dilation` | M2 | `tests/adversarial.tcyr:31` |
-| `tests/adversarial.rs` | `fuzz_length_contraction` | M2 | `tests/adversarial.tcyr:31` |
-| `tests/adversarial.rs` | `fuzz_kinetic_energy` | M2 | `tests/adversarial.tcyr:31` |
-| `tests/adversarial.rs` | `fuzz_total_energy` | M2 | `tests/adversarial.tcyr:32` |
-| `tests/adversarial.rs` | `fuzz_relativistic_momentum` | M2 | `tests/adversarial.tcyr:32` |
-| `tests/adversarial.rs` | `fuzz_velocity_addition` | M2 | `tests/adversarial.tcyr:32` |
-| `tests/adversarial.rs` | `fuzz_doppler_factor` | M2 | `tests/adversarial.tcyr:32` |
-| `tests/adversarial.rs` | `fuzz_four_vector_boost` | M2 | `tests/adversarial.tcyr:49` |
-| `tests/adversarial.rs` | `fuzz_beta` | M2 | `tests/adversarial.tcyr:33` |
-| `tests/adversarial.rs` | `fuzz_rest_energy` | M2 | `tests/adversarial.tcyr:33` |
-| `tests/adversarial.rs` | `fuzz_schwarzschild_radius` | M2 | `tests/adversarial.tcyr:78` |
-| `tests/adversarial.rs` | `fuzz_gravitational_time_dilation` | M2 | `tests/adversarial.tcyr:78` |
-| `tests/adversarial.rs` | `fuzz_gravitational_redshift` | M2 | `tests/adversarial.tcyr:78` |
-| `tests/adversarial.rs` | `fuzz_schwarzschild_orbital_velocity` | M2 | `tests/adversarial.tcyr:79` |
-| `tests/adversarial.rs` | `fuzz_light_deflection` | M2 | — |
-| `tests/adversarial.rs` | `fuzz_shapiro_delay` | M2 | — |
-| `tests/adversarial.rs` | `fuzz_effective_potential` | M2 | — |
-| `tests/adversarial.rs` | `fuzz_hawking_temperature` | M2 | — |
-| `tests/adversarial.rs` | `fuzz_bekenstein_hawking_entropy` | M2 | — |
-| `tests/adversarial.rs` | `fuzz_evaporation_time` | M2 | — |
-| `tests/adversarial.rs` | `fuzz_surface_gravity` | M2 | — |
-| `tests/adversarial.rs` | `fuzz_black_hole_properties` | M2 | — |
-| `tests/adversarial.rs` | `fuzz_einstein_ring` | M2 | — |
-| `tests/adversarial.rs` | `fuzz_point_lens_magnification` | M2 | — |
-| `tests/adversarial.rs` | `fuzz_critical_surface_density` | M2 | — |
+| `tests/adversarial.rs` | `fuzz_lorentz_factor` | M2 | `tests/adversarial.tcyr:34` |
+| `tests/adversarial.rs` | `fuzz_time_dilation` | M2 | `tests/adversarial.tcyr:34` |
+| `tests/adversarial.rs` | `fuzz_length_contraction` | M2 | `tests/adversarial.tcyr:34` |
+| `tests/adversarial.rs` | `fuzz_kinetic_energy` | M2 | `tests/adversarial.tcyr:34` |
+| `tests/adversarial.rs` | `fuzz_total_energy` | M2 | `tests/adversarial.tcyr:35` |
+| `tests/adversarial.rs` | `fuzz_relativistic_momentum` | M2 | `tests/adversarial.tcyr:35` |
+| `tests/adversarial.rs` | `fuzz_velocity_addition` | M2 | `tests/adversarial.tcyr:35` |
+| `tests/adversarial.rs` | `fuzz_doppler_factor` | M2 | `tests/adversarial.tcyr:35` |
+| `tests/adversarial.rs` | `fuzz_four_vector_boost` | M2 | `tests/adversarial.tcyr:52` |
+| `tests/adversarial.rs` | `fuzz_beta` | M2 | `tests/adversarial.tcyr:36` |
+| `tests/adversarial.rs` | `fuzz_rest_energy` | M2 | `tests/adversarial.tcyr:36` |
+| `tests/adversarial.rs` | `fuzz_schwarzschild_radius` | M2 | `tests/adversarial.tcyr:81` |
+| `tests/adversarial.rs` | `fuzz_gravitational_time_dilation` | M2 | `tests/adversarial.tcyr:81` |
+| `tests/adversarial.rs` | `fuzz_gravitational_redshift` | M2 | `tests/adversarial.tcyr:81` |
+| `tests/adversarial.rs` | `fuzz_schwarzschild_orbital_velocity` | M2 | `tests/adversarial.tcyr:82` |
+| `tests/adversarial.rs` | `fuzz_light_deflection` | M2 | `tests/adversarial.tcyr:111` |
+| `tests/adversarial.rs` | `fuzz_shapiro_delay` | M2 | `tests/adversarial.tcyr:111` |
+| `tests/adversarial.rs` | `fuzz_effective_potential` | M2 | `tests/adversarial.tcyr:111` |
+| `tests/adversarial.rs` | `fuzz_hawking_temperature` | M2 | `tests/adversarial.tcyr:94` |
+| `tests/adversarial.rs` | `fuzz_bekenstein_hawking_entropy` | M2 | `tests/adversarial.tcyr:94` |
+| `tests/adversarial.rs` | `fuzz_evaporation_time` | M2 | `tests/adversarial.tcyr:94` |
+| `tests/adversarial.rs` | `fuzz_surface_gravity` | M2 | `tests/adversarial.tcyr:95` |
+| `tests/adversarial.rs` | `fuzz_black_hole_properties` | M2 | `tests/adversarial.tcyr:95` |
+| `tests/adversarial.rs` | `fuzz_einstein_ring` | M2 | `tests/adversarial.tcyr:138` |
+| `tests/adversarial.rs` | `fuzz_point_lens_magnification` | M2 | `tests/adversarial.tcyr:138` |
+| `tests/adversarial.rs` | `fuzz_critical_surface_density` | M2 | `tests/adversarial.tcyr:138` |
 | `tests/adversarial.rs` | `fuzz_hubble_parameter` | M3 | — |
 | `tests/adversarial.rs` | `fuzz_critical_density` | M3 | — |
 | `tests/adversarial.rs` | `fuzz_deceleration_parameter` | M3 | — |
@@ -317,17 +317,17 @@
 | `tests/adversarial.rs` | `fuzz_bridge_scale_7` | M6 | — |
 | `tests/integration.rs` | `test_sr_and_gr_consistency` | M2 | `tests/invariants.tcyr:95` |
 | `tests/integration.rs` | `test_schwarzschild_properties_consistent` | M2 | `tests/invariants.tcyr:95` |
-| `tests/integration.rs` | `test_black_hole_thermodynamics_laws` | M2 | — |
-| `tests/integration.rs` | `test_eddington_deflection_doubles_weak_field` | M2 | — |
+| `tests/integration.rs` | `test_black_hole_thermodynamics_laws` | M2 | `tests/invariants.tcyr:137` |
+| `tests/integration.rs` | `test_eddington_deflection_doubles_weak_field` | M2 | `tests/invariants.tcyr:172` |
 | `tests/invariants.rs` | `boost_then_inverse_preserves_four_vector` | M2 | `tests/invariants.tcyr:28` |
 | `tests/invariants.rs` | `boost_preserves_interval_at_multiple_velocities` | M2 | `tests/invariants.tcyr:28` |
 | `tests/invariants.rs` | `velocity_addition_never_exceeds_c` | M2 | `tests/invariants.tcyr:51` |
 | `tests/invariants.rs` | `velocity_addition_with_c_returns_c` | M2 | `tests/invariants.tcyr:51` |
 | `tests/invariants.rs` | `kinetic_plus_rest_energy_equals_total` | M2 | `tests/invariants.tcyr:70` |
-| `tests/invariants.rs` | `temperature_mass_inverse_law` | M2 | — |
-| `tests/invariants.rs` | `entropy_mass_squared_law` | M2 | — |
-| `tests/invariants.rs` | `evaporation_time_mass_cubed_law` | M2 | — |
-| `tests/invariants.rs` | `entropy_monotonically_increases_with_mass` | M2 | — |
+| `tests/invariants.rs` | `temperature_mass_inverse_law` | M2 | `tests/invariants.tcyr:135` |
+| `tests/invariants.rs` | `entropy_mass_squared_law` | M2 | `tests/invariants.tcyr:135` |
+| `tests/invariants.rs` | `evaporation_time_mass_cubed_law` | M2 | `tests/invariants.tcyr:135` |
+| `tests/invariants.rs` | `entropy_monotonically_increases_with_mass` | M2 | `tests/invariants.tcyr:136` |
 | `tests/invariants.rs` | `schwarzschild_hierarchy` | M2 | `tests/invariants.tcyr:93` |
 | `tests/invariants.rs` | `schwarzschild_radius_scales_linearly` | M2 | `tests/invariants.tcyr:93` |
 | `tests/invariants.rs` | `time_dilation_approaches_unity_at_infinity` | M2 | `tests/invariants.tcyr:94` |
@@ -354,12 +354,12 @@
 | `tests/invariants.rs` | `bridge_scale_6_bounded` | M6 | — |
 | `tests/invariants.rs` | `bridge_intensity_plus_unity_equals_one` | M5 | — |
 | `tests/serde_roundtrip.rs` | `roundtrip_four_vector` | M2 | `tests/serde_roundtrip.tcyr:27` |
-| `tests/serde_roundtrip.rs` | `roundtrip_interval_type` | M2 | `tests/serde_roundtrip.tcyr:43` |
-| `tests/serde_roundtrip.rs` | `roundtrip_geodesic_point` | M2 | — |
-| `tests/serde_roundtrip.rs` | `roundtrip_geodesic_type` | M2 | — |
-| `tests/serde_roundtrip.rs` | `roundtrip_metric_signature` | M2 | `tests/serde_roundtrip.tcyr:43` |
-| `tests/serde_roundtrip.rs` | `roundtrip_spacetime_metric` | M2 | `tests/serde_roundtrip.tcyr:43` |
-| `tests/serde_roundtrip.rs` | `roundtrip_black_hole_properties` | M2 | — |
+| `tests/serde_roundtrip.rs` | `roundtrip_interval_type` | M2 | `tests/serde_roundtrip.tcyr:74` |
+| `tests/serde_roundtrip.rs` | `roundtrip_geodesic_point` | M2 | `tests/serde_roundtrip.tcyr:43` |
+| `tests/serde_roundtrip.rs` | `roundtrip_geodesic_type` | M2 | `tests/serde_roundtrip.tcyr:75` |
+| `tests/serde_roundtrip.rs` | `roundtrip_metric_signature` | M2 | `tests/serde_roundtrip.tcyr:74` |
+| `tests/serde_roundtrip.rs` | `roundtrip_spacetime_metric` | M2 | `tests/serde_roundtrip.tcyr:74` |
+| `tests/serde_roundtrip.rs` | `roundtrip_black_hole_properties` | M2 | `tests/serde_roundtrip.tcyr:43` |
 | `tests/serde_roundtrip.rs` | `roundtrip_cosmological_parameters` | M3 | — |
 | `tests/serde_roundtrip.rs` | `roundtrip_four_momentum` | M4 | — |
 | `tests/serde_roundtrip.rs` | `roundtrip_field_type` | M4 | — |
@@ -379,12 +379,12 @@
 | `src/unified/mod.rs` | `doc 27` | M7 | — |
 | `src/unified/mod.rs` | `doc 42` | M7 | — |
 | `src/unified/mod.rs` | `doc 53` | M7 | — |
-| `benches/benchmarks.rs` | `lorentz_factor` | M2 | `tests/relativity.bcyr:27` |
-| `benches/benchmarks.rs` | `schwarzschild_radius` | M2 | `tests/relativity.bcyr:29` |
-| `benches/benchmarks.rs` | `hawking_temperature` | M2 | — |
-| `benches/benchmarks.rs` | `light_deflection_weak_field` | M2 | — |
-| `benches/benchmarks.rs` | `kinetic_energy` | M2 | `tests/relativity.bcyr:31` |
-| `benches/benchmarks.rs` | `four_vector_boost_x` | M2 | `tests/relativity.bcyr:33` |
+| `benches/benchmarks.rs` | `lorentz_factor` | M2 | `tests/relativity.bcyr:30` |
+| `benches/benchmarks.rs` | `schwarzschild_radius` | M2 | `tests/relativity.bcyr:32` |
+| `benches/benchmarks.rs` | `hawking_temperature` | M2 | `tests/relativity.bcyr:38` |
+| `benches/benchmarks.rs` | `light_deflection_weak_field` | M2 | `tests/relativity.bcyr:40` |
+| `benches/benchmarks.rs` | `kinetic_energy` | M2 | `tests/relativity.bcyr:34` |
+| `benches/benchmarks.rs` | `four_vector_boost_x` | M2 | `tests/relativity.bcyr:36` |
 | `benches/benchmarks.rs` | `age_of_universe_z1100_n100` | M3 | — |
 | `benches/benchmarks.rs` | `comoving_distance_z1_n100` | M3 | — |
 | `benches/benchmarks.rs` | `luminosity_distance_curved_z1_n100` | M3 | — |

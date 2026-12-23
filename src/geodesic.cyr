@@ -1,0 +1,137 @@
+# geodesic.cyr — paths past a mass: the potential of Schwarzschild's metric, the bending of light and Shapiro's delay
+# (relativity/geodesic.rs).
+# spec: relativity/geodesic.rs
+#
+# SI units: masses in kg, lengths in m, angles in radians, times in s.
+
+# A point in spacetime: the coordinate time, the radius, and the polar and azimuthal angles.
+struct MimamsaGeodesicPoint { t: f64; r: f64; theta: f64; phi: f64; }
+
+# What travels along a geodesic: 1.0.1's GeodesicType. Append-only, compared as integers.
+enum MimamsaGeodesicType {
+    # A body with mass.
+    MIMAMSA_GEODESIC_TYPE_TIMELIKE = 0;
+    # Light.
+    MIMAMSA_GEODESIC_TYPE_NULL = 1;
+    # A tachyon, in theory only.
+    MIMAMSA_GEODESIC_TYPE_SPACELIKE = 2;
+}
+
+# V(r) = (1 − r_s/r)(ε + ℓ²/r²) at `out`, the potential of the motion along r around a mass of Schwarzschild radius
+# `rs`: ε is 1, 0 and −1 for the three MIMAMSA_GEODESIC_TYPE_*. Any other number is MIMAMSA_ERR_COMPUTATION.
+#
+# `angular_momentum` is ℓ in m: for a body L/(mc), and for light any length, since the size of its potential is
+# arbitrary. For a body V goes to 1 far away. ℓ/r is squared, not ℓ and r, so that neither square leaves the range of an
+# f64 (ADR 007 row A7).
+fn mimamsa_schwarzschild_effective_potential(out, rs: f64, r: f64, angular_momentum: f64, geodesic_type,
+  err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::geodesic::schwarzschild_effective_potential");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var context = "schwarzschild_effective_potential";
+    var e = _mimamsa_require_both_finite(rs, r, context, err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_require_finite(angular_momentum, context, err); }
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_non_negative(rs, "rs", context, err); }
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_positive(r, "r", context, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var factor: f64 = 1.0 - rs / r;
+    var q: f64 = angular_momentum / r;
+    match geodesic_type {
+        MIMAMSA_GEODESIC_TYPE_TIMELIKE => { return mimamsa_ensure_finite(out, factor * (1.0 + q * q), context, err); }
+        MIMAMSA_GEODESIC_TYPE_NULL => { return mimamsa_ensure_finite(out, factor * q * q, context, err); }
+        MIMAMSA_GEODESIC_TYPE_SPACELIKE => {
+            return mimamsa_ensure_finite(out, factor * (-1.0 + q * q), context, err);
+        }
+        _ => { }
+    }
+    return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "{s}: {i} is no geodesic type", context, geodesic_type);
+}
+
+# The angle 4GM/(bc²) at `out` by which light that passes a mass at the impact parameter b, above 0, is bent. It is the
+# first order in r_s/b, for b far above r_s. The constants come first, so that bc² does not overflow (ADR 007 row A7).
+fn mimamsa_light_deflection_weak_field(out, mass_kg: f64, impact_parameter: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::geodesic::light_deflection_weak_field");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var context = "light_deflection_weak_field";
+    var e = _mimamsa_require_both_finite(mass_kg, impact_parameter, context, err);
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_non_negative(mass_kg, "mass_kg", context, err); }
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_positive(impact_parameter, "impact_parameter", context, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var angle: f64 = 4.0 * MIMAMSA_G / (MIMAMSA_C * MIMAMSA_C) * (mass_kg / impact_parameter);
+    return mimamsa_ensure_finite(out, angle, context, err);
+}
+
+# Shapiro's delay (4GM/c³) ln(4r₁r₂/b²) at `out`: how much later a radar echo comes back for the mass that it passed at
+# the impact parameter b. r₁ and r₂ are the distances of the transmitter and the reflector from the mass. One way is
+# half of it. It is an approximation for b far below r₁ and r₂; b must be above 0 and no more than either, since a
+# straight path comes no closer than b to the mass. r₁/b and r₂/b are taken apart, so that b² does not underflow (ADR
+# 007 row A7).
+fn mimamsa_shapiro_delay(out, mass_kg: f64, r1: f64, r2: f64, impact_parameter: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::geodesic::shapiro_delay");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var context = "shapiro_delay";
+    var e = _mimamsa_require_both_finite(mass_kg, r1, context, err);
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_both_finite(r2, impact_parameter, context, err); }
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_non_negative(mass_kg, "mass_kg", context, err); }
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_positive(impact_parameter, "impact_parameter", context, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var nearest: f64 = _mimamsa_min(r1, r2);
+    if (impact_parameter > nearest) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::relativity::geodesic",
+          "shapiro_delay: impact parameter exceeds endpoint distance", "r1={:?} r2={:?} impact_parameter={:?}", r1, r2,
+          impact_parameter);
+        #endif
+        var text = "shapiro_delay: impact parameter ({:.3e}) must not exceed min(r1, r2) ({:.3e})";
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, text, impact_parameter, nearest);
+    }
+    var log: f64 = _mimamsa_ln(4.0 * (r1 / impact_parameter) * (r2 / impact_parameter));
+    var delay: f64 = 4.0 * MIMAMSA_G * mass_kg * log / _mimamsa_powi(MIMAMSA_C, 3);
+    return mimamsa_ensure_finite(out, delay, context, err);
+}
+
+# ── JSON ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# GeodesicPoint's four fields, in order (src/json.cyr's records of numbers).
+const _MIMAMSA_GEODESIC_POINT_SHAPE = "1t\01r\01theta\01phi\0";
+
+# Appends `p` as serde_json writes 1.0.1's GeodesicPoint. Returns MIMAMSA_ERR_NONE or MIMAMSA_ERR_OUT_OF_MEMORY, with
+# `out` as it was.
+fn mimamsa_geodesic_point_to_json(p: *MimamsaGeodesicPoint, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_put_record(out, p, _MIMAMSA_GEODESIC_POINT_SHAPE);
+}
+
+# Reads the `n` bytes at `p` as 1.0.1 reads a GeodesicPoint, by name or by position. Anything else is
+# MIMAMSA_ERR_DESERIALIZE with the reason, and `out` is then as it was.
+fn mimamsa_geodesic_point_from_json(out: *MimamsaGeodesicPoint, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_record(out, _MIMAMSA_GEODESIC_POINT_SHAPE, p, n, err);
+}
+
+# The name serde gives a GeodesicType, or "" for a number that is none.
+#must_use
+#pure
+fn _mimamsa_geodesic_type_name(k): cstring {
+    match k {
+        MIMAMSA_GEODESIC_TYPE_TIMELIKE => { return "Timelike"; }
+        MIMAMSA_GEODESIC_TYPE_NULL => { return "Null"; }
+        MIMAMSA_GEODESIC_TYPE_SPACELIKE => { return "Spacelike"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# Appends the GeodesicType `k` as serde_json writes it. A number that is none is MIMAMSA_ERR_COMPUTATION, with nothing
+# written.
+fn mimamsa_geodesic_type_to_json(k, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_write_variant(k, &_mimamsa_geodesic_type_name, 3, out);
+}
+
+# Reads the `n` bytes at `p` as a GeodesicType into the word at `out`, as mimamsa_interval_type_from_json does.
+fn mimamsa_geodesic_type_from_json(out, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_variant(out, p, n, err, &_mimamsa_geodesic_type_name, 3);
+}

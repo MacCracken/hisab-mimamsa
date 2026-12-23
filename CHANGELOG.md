@@ -34,6 +34,12 @@ The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/hisab-mim
 - **metric** — Schwarzschild's radius, the innermost stable orbit and the photon sphere, a clock's rate, the redshift and a circular orbit's speed; `MIMAMSA_METRIC_SIGNATURE_*` and `MIMAMSA_SPACETIME_METRIC_*`.
 - JSON functions for `FourVector`, `IntervalType`, `MetricSignature` and `SpacetimeMetric`, and 1.0.1's spans and events for both modules under `-D MIMAMSA_LOGGING`.
 - 9,182 golden rows for these functions, 57 of 1.0.1's tests, a fuzz harness, and the twins of four of its benchmarks.
+- **M2 part 2, which closes M2.**
+- **black_hole** — the Hawking temperature, the Bekenstein-Hawking entropy, the evaporation time, the surface gravity, and `MimamsaBlackHoleProperties` with all of them for one mass.
+- **geodesic** — Schwarzschild's effective potential for the three `MIMAMSA_GEODESIC_TYPE_*`, light's deflection, Shapiro's delay, and `MimamsaGeodesicPoint`.
+- **lensing** — the Einstein ring's radius, a point source's magnification and the critical surface density.
+- In all three no product overflows or underflows on the way to an ordinary result ([ADR 007](docs/adr/007-port-divergences.md), row A7). `mimamsa_black_hole_properties_from_mass` logs what it returns at `debug`, on a success only (row 23).
+- JSON functions for `BlackHoleProperties`, `GeodesicPoint` and `GeodesicType`; 6,492 golden rows, the other 46 of M2's tests, and the last two of its benchmarks.
 - `CLAUDE.md`, and `docs/benchmarks-rust-v-cyrius.md`, holding 1.0.1's recorded 20 benchmarks as the Rust column.
 
 ### Changed

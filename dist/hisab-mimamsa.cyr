@@ -1207,24 +1207,26 @@ fn _mimamsa_span(level, name: cstring): i64 {
 
 # One of 1.0.1's events: "<target>: <message> <fields>", as tracing-subscriber's formatter writes them, at `level` when
 # the level lets it through, and only once mimamsa_log_init or mimamsa_log_init_with_level has been called: 1.0.1's
-# events go nowhere until a subscriber is installed. The words a to e fill the message's placeholders and then the
+# events go nowhere until a subscriber is installed. The words a to f fill the message's placeholders and then the
 # fields' (_mimamsa_buf_format). A field is `name={:?}` for an f64, `name={i}` for an integer, `name={q}` for a `&str`,
 # and `name={s}` for tracing's `%name`, with one space between two of them. Text that memory refuses is left out.
-fn _mimamsa_event(level, target: cstring, message: cstring, fields: cstring = "", a = 0, b = 0, c = 0, d = 0, e = 0) {
+fn _mimamsa_event(level, target: cstring, message: cstring, fields: cstring = "", a = 0, b = 0, c = 0, d = 0, e = 0,
+  f = 0) {
     if (_mimamsa_log_level < 0 || level > sakshi_get_level()) { return 0; }          # no subscriber, no event
-    var words: i64[5];
+    var words: i64[6];
     words[0] = a;
     words[1] = b;
     words[2] = c;
     words[3] = d;
     words[4] = e;
+    words[5] = f;
     var ev: MimamsaBuf;
     mimamsa_buf_init(&ev, 0);
     var refused = _mimamsa_buf_cstr(&ev, target) | _mimamsa_buf_cstr(&ev, ": ");
-    var used = _mimamsa_buf_format(&ev, message, &words, 5);
+    var used = _mimamsa_buf_format(&ev, message, &words, 6);
     if (used >= 0 && load8(fields) != 0) {
         refused = refused | _mimamsa_buf_cstr(&ev, " ");
-        used = _mimamsa_buf_format(&ev, fields, &words + 8 * used, 5 - used);
+        used = _mimamsa_buf_format(&ev, fields, &words + 8 * used, 6 - used);
     }
     if (used < 0 || refused != MIMAMSA_ERR_NONE) { ev.len = 0; }
     match level {
@@ -2079,4 +2081,371 @@ fn mimamsa_spacetime_metric_to_json(k, out: *MimamsaBuf): i64 {
 # Reads the `n` bytes at `p` as a SpacetimeMetric into the word at `out`, as mimamsa_interval_type_from_json does.
 fn mimamsa_spacetime_metric_from_json(out, p, n, err: *MimamsaError): i64 {
     return _mimamsa_json_read_variant(out, p, n, err, &_mimamsa_spacetime_metric_name, 5);
+}
+
+# --- black_hole.cyr ---
+
+# black_hole.cyr — the thermodynamics of a black hole without spin or charge: its temperature, entropy, lifetime and
+# surface gravity (relativity/black_hole.rs).
+# spec: relativity/black_hole.rs
+#
+# SI units. Each function takes the mass in kg, which must be above 0.
+
+# Hawking's temperature ħc³/(8πGMk_B) (K) at `out`. The constants come first, so that a small mass does not underflow
+# their product (ADR 007 row A7).
+fn mimamsa_hawking_temperature(out, mass_kg: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::black_hole::hawking_temperature");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = _mimamsa_require_positive(mass_kg, "mass_kg", "hawking_temperature", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var top: f64 = MIMAMSA_HBAR * _mimamsa_powi(MIMAMSA_C, 3);
+    var t: f64 = top / (8.0 * _MIMAMSA_PI * MIMAMSA_G * MIMAMSA_K_B) / mass_kg;
+    return mimamsa_ensure_finite(out, t, "hawking_temperature", err);
+}
+
+# πk_B/l_P², with Planck's length squared l_P² = ħG/c³: a horizon's entropy over its radius squared (J/(K m²)).
+#must_use
+fn _mimamsa_entropy_per_rs2(): f64 {
+    var lp2: f64 = MIMAMSA_HBAR * MIMAMSA_G / _mimamsa_powi(MIMAMSA_C, 3);
+    return _MIMAMSA_PI * MIMAMSA_K_B / lp2;
+}
+
+# Bekenstein and Hawking's entropy k_B A/(4l_P²) (J/K) at `out`, A = 4πr_s² being the horizon's area. Multiplied by r_s
+# twice, so that r_s² does not underflow (ADR 007 row A7).
+fn mimamsa_bekenstein_hawking_entropy(out, mass_kg: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::black_hole::bekenstein_hawking_entropy");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var rs: f64 = 0.0;     # lit: the out-pointer's start
+    var e = _mimamsa_require_positive(mass_kg, "mass_kg", "bekenstein_hawking_entropy", err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_schwarzschild_radius(&rs, mass_kg, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_ensure_finite(out, _mimamsa_entropy_per_rs2() * rs * rs, "bekenstein_hawking_entropy", err);
+}
+
+# The time 5120πG²M³/(ħc⁴) (s) at `out` in which Hawking's radiation takes all of the mass. Multiplied by the mass three
+# times, so that M³ does not overflow (ADR 007 row A7).
+fn mimamsa_evaporation_time(out, mass_kg: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::black_hole::evaporation_time");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = _mimamsa_require_positive(mass_kg, "mass_kg", "evaporation_time", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var k: f64 = 5120.0 * _MIMAMSA_PI * MIMAMSA_G * MIMAMSA_G / (MIMAMSA_HBAR * _mimamsa_powi(MIMAMSA_C, 4));
+    return mimamsa_ensure_finite(out, k * mass_kg * mass_kg * mass_kg, "evaporation_time", err);
+}
+
+# The surface gravity c⁴/(4GM) (m/s²) at `out`.
+fn mimamsa_surface_gravity(out, mass_kg: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::black_hole::surface_gravity");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = _mimamsa_require_positive(mass_kg, "mass_kg", "surface_gravity", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var g: f64 = _mimamsa_powi(MIMAMSA_C, 4) / (4.0 * MIMAMSA_G * mass_kg);
+    return mimamsa_ensure_finite(out, g, "surface_gravity", err);
+}
+
+# What the functions above, and mimamsa_schwarzschild_radius, give for one mass.
+struct MimamsaBlackHoleProperties {
+    mass_kg: f64;
+    radius_m: f64;
+    temperature_k: f64;
+    entropy_j_per_k: f64;
+    evaporation_time_s: f64;
+    surface_gravity_m_s2: f64;
+}
+
+# Makes `out` the properties of a black hole of this mass. When one of them is refused, so is the whole, with that one's
+# error, and `out` is as it was.
+fn mimamsa_black_hole_properties_from_mass(out: *MimamsaBlackHoleProperties, mass_kg: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_DEBUG, "hisab_mimamsa::relativity::black_hole::from_mass");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var e = _mimamsa_require_positive(mass_kg, "mass_kg", "BlackHoleProperties::from_mass", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var made: MimamsaBlackHoleProperties;
+    var at = &made;
+    made.mass_kg = mass_kg;
+    e = mimamsa_schwarzschild_radius(at + offsetof(MimamsaBlackHoleProperties, radius_m), mass_kg, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    e = mimamsa_hawking_temperature(at + offsetof(MimamsaBlackHoleProperties, temperature_k), mass_kg, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    e = mimamsa_bekenstein_hawking_entropy(at + offsetof(MimamsaBlackHoleProperties, entropy_j_per_k), mass_kg, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    e = mimamsa_evaporation_time(at + offsetof(MimamsaBlackHoleProperties, evaporation_time_s), mass_kg, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    e = mimamsa_surface_gravity(at + offsetof(MimamsaBlackHoleProperties, surface_gravity_m_s2), mass_kg, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    #ifdef MIMAMSA_LOGGING
+    var fields = "mass_kg: {:?}, radius_m: {:?}, temperature_k: {:?}, entropy_j_per_k: {:?}, "
+        + "evaporation_time_s: {:?}, surface_gravity_m_s2: {:?} })";
+    _mimamsa_event(SK_DEBUG, "hisab_mimamsa::relativity::black_hole", "return=Ok(BlackHoleProperties {", fields,
+      made.mass_kg, made.radius_m, made.temperature_k, made.entropy_j_per_k, made.evaporation_time_s,
+      made.surface_gravity_m_s2);
+    #endif
+    memcpy(out, &made, sizeof(MimamsaBlackHoleProperties));
+    return MIMAMSA_ERR_NONE;
+}
+
+# ── JSON ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# BlackHoleProperties' six fields, in order (src/json.cyr's records of numbers).
+const _MIMAMSA_BLACK_HOLE_SHAPE = "1mass_kg\01radius_m\01temperature_k\01entropy_j_per_k\01evaporation_time_s\0"
+    + "1surface_gravity_m_s2\0";
+
+# Appends `p` as serde_json writes 1.0.1's BlackHoleProperties. Returns MIMAMSA_ERR_NONE or MIMAMSA_ERR_OUT_OF_MEMORY,
+# with `out` as it was.
+fn mimamsa_black_hole_properties_to_json(p: *MimamsaBlackHoleProperties, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_put_record(out, p, _MIMAMSA_BLACK_HOLE_SHAPE);
+}
+
+# Reads the `n` bytes at `p` as 1.0.1 reads a BlackHoleProperties, by name or by position. Whether its numbers belong to
+# one mass is not checked, as in 1.0.1. Anything else is MIMAMSA_ERR_DESERIALIZE with the reason, and `out` is then as
+# it was.
+fn mimamsa_black_hole_properties_from_json(out: *MimamsaBlackHoleProperties, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_record(out, _MIMAMSA_BLACK_HOLE_SHAPE, p, n, err);
+}
+
+# --- geodesic.cyr ---
+
+# geodesic.cyr — paths past a mass: the potential of Schwarzschild's metric, the bending of light and Shapiro's delay
+# (relativity/geodesic.rs).
+# spec: relativity/geodesic.rs
+#
+# SI units: masses in kg, lengths in m, angles in radians, times in s.
+
+# A point in spacetime: the coordinate time, the radius, and the polar and azimuthal angles.
+struct MimamsaGeodesicPoint { t: f64; r: f64; theta: f64; phi: f64; }
+
+# What travels along a geodesic: 1.0.1's GeodesicType. Append-only, compared as integers.
+enum MimamsaGeodesicType {
+    # A body with mass.
+    MIMAMSA_GEODESIC_TYPE_TIMELIKE = 0;
+    # Light.
+    MIMAMSA_GEODESIC_TYPE_NULL = 1;
+    # A tachyon, in theory only.
+    MIMAMSA_GEODESIC_TYPE_SPACELIKE = 2;
+}
+
+# V(r) = (1 − r_s/r)(ε + ℓ²/r²) at `out`, the potential of the motion along r around a mass of Schwarzschild radius
+# `rs`: ε is 1, 0 and −1 for the three MIMAMSA_GEODESIC_TYPE_*. Any other number is MIMAMSA_ERR_COMPUTATION.
+#
+# `angular_momentum` is ℓ in m: for a body L/(mc), and for light any length, since the size of its potential is
+# arbitrary. For a body V goes to 1 far away. ℓ/r is squared, not ℓ and r, so that neither square leaves the range of an
+# f64 (ADR 007 row A7).
+fn mimamsa_schwarzschild_effective_potential(out, rs: f64, r: f64, angular_momentum: f64, geodesic_type,
+  err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::geodesic::schwarzschild_effective_potential");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var context = "schwarzschild_effective_potential";
+    var e = _mimamsa_require_both_finite(rs, r, context, err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_require_finite(angular_momentum, context, err); }
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_non_negative(rs, "rs", context, err); }
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_positive(r, "r", context, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var factor: f64 = 1.0 - rs / r;
+    var q: f64 = angular_momentum / r;
+    match geodesic_type {
+        MIMAMSA_GEODESIC_TYPE_TIMELIKE => { return mimamsa_ensure_finite(out, factor * (1.0 + q * q), context, err); }
+        MIMAMSA_GEODESIC_TYPE_NULL => { return mimamsa_ensure_finite(out, factor * q * q, context, err); }
+        MIMAMSA_GEODESIC_TYPE_SPACELIKE => {
+            return mimamsa_ensure_finite(out, factor * (-1.0 + q * q), context, err);
+        }
+        _ => { }
+    }
+    return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "{s}: {i} is no geodesic type", context, geodesic_type);
+}
+
+# The angle 4GM/(bc²) at `out` by which light that passes a mass at the impact parameter b, above 0, is bent. It is the
+# first order in r_s/b, for b far above r_s. The constants come first, so that bc² does not overflow (ADR 007 row A7).
+fn mimamsa_light_deflection_weak_field(out, mass_kg: f64, impact_parameter: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::geodesic::light_deflection_weak_field");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var context = "light_deflection_weak_field";
+    var e = _mimamsa_require_both_finite(mass_kg, impact_parameter, context, err);
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_non_negative(mass_kg, "mass_kg", context, err); }
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_positive(impact_parameter, "impact_parameter", context, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var angle: f64 = 4.0 * MIMAMSA_G / (MIMAMSA_C * MIMAMSA_C) * (mass_kg / impact_parameter);
+    return mimamsa_ensure_finite(out, angle, context, err);
+}
+
+# Shapiro's delay (4GM/c³) ln(4r₁r₂/b²) at `out`: how much later a radar echo comes back for the mass that it passed at
+# the impact parameter b. r₁ and r₂ are the distances of the transmitter and the reflector from the mass. One way is
+# half of it. It is an approximation for b far below r₁ and r₂; b must be above 0 and no more than either, since a
+# straight path comes no closer than b to the mass. r₁/b and r₂/b are taken apart, so that b² does not underflow (ADR
+# 007 row A7).
+fn mimamsa_shapiro_delay(out, mass_kg: f64, r1: f64, r2: f64, impact_parameter: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::geodesic::shapiro_delay");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var context = "shapiro_delay";
+    var e = _mimamsa_require_both_finite(mass_kg, r1, context, err);
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_both_finite(r2, impact_parameter, context, err); }
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_non_negative(mass_kg, "mass_kg", context, err); }
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_positive(impact_parameter, "impact_parameter", context, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var nearest: f64 = _mimamsa_min(r1, r2);
+    if (impact_parameter > nearest) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::relativity::geodesic",
+          "shapiro_delay: impact parameter exceeds endpoint distance", "r1={:?} r2={:?} impact_parameter={:?}", r1, r2,
+          impact_parameter);
+        #endif
+        var text = "shapiro_delay: impact parameter ({:.3e}) must not exceed min(r1, r2) ({:.3e})";
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, text, impact_parameter, nearest);
+    }
+    var log: f64 = _mimamsa_ln(4.0 * (r1 / impact_parameter) * (r2 / impact_parameter));
+    var delay: f64 = 4.0 * MIMAMSA_G * mass_kg * log / _mimamsa_powi(MIMAMSA_C, 3);
+    return mimamsa_ensure_finite(out, delay, context, err);
+}
+
+# ── JSON ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# GeodesicPoint's four fields, in order (src/json.cyr's records of numbers).
+const _MIMAMSA_GEODESIC_POINT_SHAPE = "1t\01r\01theta\01phi\0";
+
+# Appends `p` as serde_json writes 1.0.1's GeodesicPoint. Returns MIMAMSA_ERR_NONE or MIMAMSA_ERR_OUT_OF_MEMORY, with
+# `out` as it was.
+fn mimamsa_geodesic_point_to_json(p: *MimamsaGeodesicPoint, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_put_record(out, p, _MIMAMSA_GEODESIC_POINT_SHAPE);
+}
+
+# Reads the `n` bytes at `p` as 1.0.1 reads a GeodesicPoint, by name or by position. Anything else is
+# MIMAMSA_ERR_DESERIALIZE with the reason, and `out` is then as it was.
+fn mimamsa_geodesic_point_from_json(out: *MimamsaGeodesicPoint, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_record(out, _MIMAMSA_GEODESIC_POINT_SHAPE, p, n, err);
+}
+
+# The name serde gives a GeodesicType, or "" for a number that is none.
+#must_use
+#pure
+fn _mimamsa_geodesic_type_name(k): cstring {
+    match k {
+        MIMAMSA_GEODESIC_TYPE_TIMELIKE => { return "Timelike"; }
+        MIMAMSA_GEODESIC_TYPE_NULL => { return "Null"; }
+        MIMAMSA_GEODESIC_TYPE_SPACELIKE => { return "Spacelike"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# Appends the GeodesicType `k` as serde_json writes it. A number that is none is MIMAMSA_ERR_COMPUTATION, with nothing
+# written.
+fn mimamsa_geodesic_type_to_json(k, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_write_variant(k, &_mimamsa_geodesic_type_name, 3, out);
+}
+
+# Reads the `n` bytes at `p` as a GeodesicType into the word at `out`, as mimamsa_interval_type_from_json does.
+fn mimamsa_geodesic_type_from_json(out, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_variant(out, p, n, err, &_mimamsa_geodesic_type_name, 3);
+}
+
+# --- lensing.cyr ---
+
+# lensing.cyr — a mass as a lens: Einstein's ring, how much brighter a point source looks, and the critical surface
+# density (relativity/lensing.rs).
+# spec: relativity/lensing.rs
+#
+# SI units. The distances are from the observer to the lens and to the source, which is farther.
+
+# The distance d_source − d_lens from the lens to the source at `out`. Both of the others must be above 0, and the
+# source behind the lens. `what` is the caller's name for itself, for the event.
+fn _mimamsa_lens_to_source(out, d_lens: f64, d_source: f64, what: cstring, err: *MimamsaError): i64 {
+    var d_ls: f64 = d_source - d_lens;
+    if (d_lens <= 0.0 || d_source <= 0.0 || d_ls <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::relativity::lensing", "invalid lensing geometry for {s}",
+          "d_lens={:?} d_source={:?} d_ls={:?}", what, d_lens, d_source, d_ls);
+        #endif
+        var text = "invalid lensing geometry: d_lens={:.3e}, d_source={:.3e}";
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, text, d_lens, d_source);
+    }
+    store64(out, load64(&d_ls));
+    return MIMAMSA_ERR_NONE;
+}
+
+# θ_E = √(4GM d_ls/(c² d_l d_s)) (radians) at `out`, the angular radius of the ring that a source behind the mass is
+# seen as. The roots are taken apart, so that no product of two distances leaves the range of an f64 (ADR 007 row A7).
+fn mimamsa_einstein_ring_radius(out, mass_kg: f64, d_lens: f64, d_source: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lensing::einstein_ring_radius");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var context = "einstein_ring_radius";
+    var d_ls: f64 = 0.0;     # lit: the out-pointer's start
+    var e = _mimamsa_require_both_finite(mass_kg, d_lens, context, err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_require_finite(d_source, context, err); }
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_non_negative(mass_kg, "mass_kg", context, err); }
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_lens_to_source(&d_ls, d_lens, d_source, "Einstein ring", err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var size: f64 = f64_sqrt(4.0 * MIMAMSA_G) / MIMAMSA_C * (f64_sqrt(mass_kg) / f64_sqrt(d_lens));
+    return mimamsa_ensure_finite(out, size * f64_sqrt(d_ls / d_source), context, err);
+}
+
+# μ = (u² + 2)/(u√(u² + 4)) at `out`, how many times brighter a mass makes a point source at `u` ring radii from the
+# line of sight. It goes to 1 far from it, as 1 + 2/u⁴, and to 1/u near it: u = 0 is MIMAMSA_ERR_DIVERGENCE, and so is a
+# u so small that 1/u overflows. A u below 0 is refused.
+fn mimamsa_point_lens_magnification(out, u: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lensing::point_lens_magnification");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = _mimamsa_require_non_negative(u, "u", "point_lens_magnification", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (u == 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::relativity::lensing",
+          "point_lens_magnification: perfect alignment, magnification diverges");
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_DIVERGENCE,
+          "point_lens_magnification: u = 0 (perfect alignment): point-source magnification diverges");
+    }
+    var mu: f64 = 1.0;
+    if (u < 1.0) {
+        var u2: f64 = u * u;
+        mu = (u2 + 2.0) / (u * f64_sqrt(u2 + 4.0));
+    } else {
+        # The same in w = 1/u², which does not overflow for a large u.
+        var w: f64 = 1.0 / (u * u);
+        mu = (1.0 + 2.0 * w) / f64_sqrt(1.0 + 4.0 * w);
+    }
+    if (_mimamsa_is_finite(mu) == 0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::relativity::lensing",
+          "point_lens_magnification: magnification overflows", "u={:?}", u);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_DIVERGENCE,
+          "point_lens_magnification: u = {:e} is too small: magnification overflows", u);
+    }
+    store64(out, load64(&mu));
+    return MIMAMSA_ERR_NONE;
+}
+
+# Σ_cr = c² d_s/(4πG d_l d_ls) (kg/m²) at `out`: the surface density from which a lens shows a source more than once.
+# The constants and the quotient of two distances come first, so that no product of distances leaves the range of an f64
+# (ADR 007 row A7).
+fn mimamsa_critical_surface_density(out, d_lens: f64, d_source: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lensing::critical_surface_density");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var d_ls: f64 = 0.0;     # lit: the out-pointer's start
+    var e = _mimamsa_require_both_finite(d_lens, d_source, "critical_surface_density", err);
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_lens_to_source(&d_ls, d_lens, d_source, "critical density", err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var k: f64 = MIMAMSA_C * MIMAMSA_C / (4.0 * _MIMAMSA_PI * MIMAMSA_G);
+    return mimamsa_ensure_finite(out, k * (d_source / d_ls) / d_lens, "critical_surface_density", err);
 }

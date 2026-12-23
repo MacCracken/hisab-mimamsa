@@ -65,3 +65,6 @@ formula of them in the port's order; **C** with a correctly rounded operation of
 | `logging` | 560 | A | the level that a `HISAB_MIMAMSA_LOG` value and a default give. `tests/logging.tcyr` replays it |
 | `lorentz` | 7,145 | B, A | the sixteen functions of `src/lorentz.cyr`. A row holds the value, or the refusal's code and text |
 | `metric` | 2,037 | B | the six of `src/metric.cyr` |
+| `black_hole` | 1,470 | C | the four of `src/black_hole.cyr`, and `from_mass`, whose rows hold all six values |
+| `geodesic` | 3,700 | B, C | the three of `src/geodesic.cyr`; the potential also for two numbers that are no geodesic type |
+| `lensing` | 1,322 | B | the three of `src/lensing.cyr` |
