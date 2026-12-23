@@ -160,6 +160,75 @@ fn lensing() {
     return verdict(2 * HOSTILE, "... and with the other distance an ordinary one");
 }
 
+# Judges each of the nine functions of a universe: in `p`, at the redshift z, by n steps.
+fn each_of_cosmology(p: *MimamsaCosmologicalParameters, z: f64, n): i64 {
+    sound(mimamsa_hubble_parameter(fresh(), p, z, 0), 1);
+    sound(mimamsa_deceleration_parameter_now(fresh(), p, 0), 1);
+    sound(mimamsa_hubble_distance(fresh(), p, 0), 1);
+    sound(mimamsa_age_of_universe(fresh(), p, z, n, 0), 1);
+    sound(mimamsa_lookback_time(fresh(), p, z, n, 0), 1);
+    sound(mimamsa_comoving_distance(fresh(), p, z, n, 0), 1);
+    sound(mimamsa_transverse_comoving_distance(fresh(), p, z, n, 0), 1);
+    sound(mimamsa_luminosity_distance(fresh(), p, z, n, 0), 1);
+    return sound(mimamsa_angular_diameter_distance(fresh(), p, z, n, 0), 1);
+}
+const OF_COSMOLOGY = 9;
+
+# rust tests/adversarial.rs: fuzz_hubble_parameter, fuzz_critical_density, fuzz_deceleration_parameter
+# rust tests/adversarial.rs: fuzz_age_of_universe, fuzz_comoving_distance, fuzz_luminosity_distance
+# rust tests/adversarial.rs: fuzz_angular_diameter_distance, fuzz_lookback_time, fuzz_hubble_distance
+# rust tests/adversarial.rs: fuzz_scale_factor, fuzz_redshift_from_scale_factor, fuzz_transverse_comoving_distance
+# rust tests/adversarial.rs: fuzz_hostile_parameters, fuzz_cmb_temperature
+fn cosmology() {
+    test_group("cosmology");
+    each_one(&mimamsa_critical_density, "mimamsa_critical_density");
+    each_one(&mimamsa_scale_factor, "mimamsa_scale_factor");
+    each_one(&mimamsa_redshift_from_scale_factor, "mimamsa_redshift_from_scale_factor");
+    each_one(&mimamsa_cmb_temperature, "mimamsa_cmb_temperature");
+    var p: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    var i = 0;
+    while (i < HOSTILE) {
+        each_of_cosmology(&p, hostile(i), 10);
+        i = i + 1;
+    }
+    verdict(OF_COSMOLOGY * HOSTILE, "a hostile redshift");
+    i = 0;
+    while (i < 4 * HOSTILE) {
+        var k: f64 = 0.1;
+        if (i % 2 == 1) { k = 0.9; }
+        if (i % 4 > 1) { k = -k; }
+        mimamsa_cosmological_parameters_planck2018(&p);
+        p.omega_k = k;
+        p.omega_lambda = 1.0 - p.omega_m - p.omega_r - k;
+        each_of_cosmology(&p, hostile(i / 4), 10);
+        i = i + 1;
+    }
+    verdict(4 * OF_COSMOLOGY * HOSTILE, "... in curved space");
+    i = 0;
+    while (i < 5 * HOSTILE) {
+        mimamsa_cosmological_parameters_planck2018(&p);
+        var x: f64 = hostile(i / 5);
+        var fields = &p;
+        store64(fields + 8 * (i % 5), load64(&x));
+        each_of_cosmology(&p, 1.0, 20);
+        each_of_cosmology(&p, 1100.0, 20);
+        i = i + 1;
+    }
+    verdict(10 * OF_COSMOLOGY * HOSTILE, "a hostile value for each parameter");
+    mimamsa_cosmological_parameters_planck2018(&p);
+    i = -3;
+    while (i < 3) {
+        each_of_cosmology(&p, 1.0, i);
+        each_of_cosmology(&p, -10.0, i);
+        i = i + 1;
+    }
+    verdict(12 * OF_COSMOLOGY, "no step, fewer, and a redshift of −10");
+    each_of_cosmology(&p, 1.0, 1 << 63);                                      # the least integer there is
+    each_of_cosmology(&p, 0.0, 100);
+    return verdict(2 * OF_COSMOLOGY, "the least count, and no redshift");
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
@@ -169,6 +238,7 @@ fn main(): i64 {
     black_hole();
     geodesic();
     lensing();
+    cosmology();
     return assert_summary();
 }
 

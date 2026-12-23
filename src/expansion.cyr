@@ -1,0 +1,121 @@
+# expansion.cyr — distances and times by redshift, the scale factor, and the temperature of the cosmic microwave
+# background (cosmology/expansion.rs).
+# spec: cosmology/expansion.rs
+#
+# SI units: distances in m, times in s. A function with an `n` integrates by Simpson's rule in ln(1 + z) with n steps
+# (src/friedmann.cyr), n at least 1 and z above −1. The error falls as n⁻⁴, and more steps never cost digits. For Planck
+# 2018, 100 steps give the distance to z = 1100 to 7·10⁻⁹ of itself, and to z = 1 to 5·10⁻¹².
+
+# The distance c∫₀ᶻ dz/H (m) at `out` along the line of sight, as it is today: 1.0.1's d_C.
+fn mimamsa_comoving_distance(out, params: *MimamsaCosmologicalParameters, z: f64, n, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_DEBUG, "hisab_mimamsa::cosmology::expansion::comoving_distance");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var integral: f64 = 0.0;     # lit: the out-pointer's start
+    var e = _mimamsa_integrate_ln1pz(&integral, params, z, n, 1, "comoving_distance", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_ensure_finite(out, MIMAMSA_C * integral, "comoving_distance", err);
+}
+
+# The distance d_M (m) at `out` that turns an angle on the sky into a length across it, as it is today (Hogg 1999,
+# equation 16). With d_H = c/H₀ it is d_H/√Ω_k sinh(√Ω_k d_C/d_H) in an open universe, the same with sin and |Ω_k| in a
+# closed one, and d_C itself where Ω_k is 0.
+fn mimamsa_transverse_comoving_distance(out, params: *MimamsaCosmologicalParameters, z: f64, n,
+  err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_DEBUG, "hisab_mimamsa::cosmology::expansion::transverse_comoving_distance");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var d_c: f64 = 0.0;     # lit: the out-pointer's start
+    var d_h: f64 = 0.0;     # lit: the out-pointer's start
+    var e = mimamsa_comoving_distance(&d_c, params, z, n, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (params.omega_k == 0.0) {
+        store64(out, load64(&d_c));
+        return MIMAMSA_ERR_NONE;
+    }
+    e = mimamsa_hubble_distance(&d_h, params, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var k: f64 = f64_sqrt(f64_abs(params.omega_k));
+    var bent: f64 = k * d_c / d_h;
+    if (params.omega_k > 0.0) {
+        bent = _mimamsa_sinh(bent);
+    } else {
+        bent = _mimamsa_sin(bent);
+    }
+    return mimamsa_ensure_finite(out, d_h / k * bent, "transverse_comoving_distance", err);
+}
+
+# The luminosity distance (1+z)d_M (m) at `out`: a source of power L is seen with the flux L/(4πd²).
+fn mimamsa_luminosity_distance(out, params: *MimamsaCosmologicalParameters, z: f64, n, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_DEBUG, "hisab_mimamsa::cosmology::expansion::luminosity_distance");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var d_m: f64 = 0.0;     # lit: the out-pointer's start
+    var e = mimamsa_require_finite(z, "luminosity_distance", err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_transverse_comoving_distance(&d_m, params, z, n, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_ensure_finite(out, (1.0 + z) * d_m, "luminosity_distance", err);
+}
+
+# The angular diameter distance d_M/(1+z) (m) at `out`: a body of size s is seen at the angle s/d.
+fn mimamsa_angular_diameter_distance(out, params: *MimamsaCosmologicalParameters, z: f64, n, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_DEBUG, "hisab_mimamsa::cosmology::expansion::angular_diameter_distance");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var d_m: f64 = 0.0;     # lit: the out-pointer's start
+    var e = mimamsa_require_finite(z, "angular_diameter_distance", err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_transverse_comoving_distance(&d_m, params, z, n, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_ensure_finite(out, d_m / (1.0 + z), "angular_diameter_distance", err);
+}
+
+# How long ago ∫₀ᶻ dz/((1+z)H) (s) at `out` the light of redshift z set out: mimamsa_age_of_universe's integral.
+fn mimamsa_lookback_time(out, params: *MimamsaCosmologicalParameters, z: f64, n, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_DEBUG, "hisab_mimamsa::cosmology::expansion::lookback_time");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    return _mimamsa_integrate_ln1pz(out, params, z, n, 0, "lookback_time", err);
+}
+
+# The Hubble distance c/H₀ (m) at `out`.
+fn mimamsa_hubble_distance(out, params: *MimamsaCosmologicalParameters, err: *MimamsaError): i64 {
+    var e = mimamsa_require_finite(params.h0, "hubble_distance", err);
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_cosmology_validate(params, "hubble_distance", err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_ensure_finite(out, MIMAMSA_C / _mimamsa_h0_si(params), "hubble_distance", err);
+}
+
+# The scale factor a = 1/(1+z) at `out`, 1 today, for z above −1. At −1 it is infinite, which is refused.
+fn mimamsa_scale_factor(out, z: f64, err: *MimamsaError): i64 {
+    var e = _mimamsa_require_physical_redshift(z, "scale_factor", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_ensure_finite(out, 1.0 / (1.0 + z), "scale_factor", err);
+}
+
+# The redshift 1/a − 1 at `out` of a scale factor above 0.
+fn mimamsa_redshift_from_scale_factor(out, a: f64, err: *MimamsaError): i64 {
+    var e = mimamsa_require_finite(a, "redshift_from_scale_factor", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (a <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::cosmology::expansion",
+          "redshift_from_scale_factor: scale factor must be positive", "a={:?}", a);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_INVALID_COSMOLOGY,
+          "redshift_from_scale_factor: scale factor must be positive (got {})", a);
+    }
+    return mimamsa_ensure_finite(out, 1.0 / a - 1.0, "redshift_from_scale_factor", err);
+}
+
+# The temperature T₀(1+z) (K) at `out` of the cosmic microwave background, for z of −1 or more, with T₀ = 2.7255 K
+# (COBE/FIRAS, Fixsen 2009).
+fn mimamsa_cmb_temperature(out, z: f64, err: *MimamsaError): i64 {
+    var e = _mimamsa_require_physical_redshift(z, "cmb_temperature", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_ensure_finite(out, 2.7255 * (1.0 + z), "cmb_temperature", err);
+}

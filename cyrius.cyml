@@ -49,6 +49,8 @@ modules = [
     "src/black_hole.cyr",
     "src/geodesic.cyr",
     "src/lensing.cyr",
+    "src/friedmann.cyr",
+    "src/expansion.cyr",
 ]
 
 # [features]: none. The Rust crate's `cosmology`, `qft`, `unified`, `std` and `full` gate no dependency, so one bundle holds

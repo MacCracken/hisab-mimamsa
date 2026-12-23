@@ -68,3 +68,5 @@ formula of them in the port's order; **C** with a correctly rounded operation of
 | `black_hole` | 1,470 | C | the four of `src/black_hole.cyr`, and `from_mass`, whose rows hold all six values |
 | `geodesic` | 3,700 | B, C | the three of `src/geodesic.cyr`; the potential also for two numbers that are no geodesic type |
 | `lensing` | 1,322 | B | the three of `src/lensing.cyr` |
+| `friedmann` | 6,548 | C, B, A | the seven numeric functions of `src/friedmann.cyr`: the preset twice, `is_flat`, and four that can refuse |
+| `expansion` | 12,542 | C, B | the nine of `src/expansion.cyr`, with step counts about each 16th, where a node is taken afresh |

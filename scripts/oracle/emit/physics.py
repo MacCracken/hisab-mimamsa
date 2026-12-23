@@ -18,6 +18,7 @@ from typing import Callable, NamedTuple
 import golden as G
 from emit import error
 from emit import jsonread as JR
+from model import cosmology as CO
 from model import relativity as RE
 from model.consts import C
 from model.num import MimamsaError
@@ -50,6 +51,8 @@ GR = "relativity::metric::"
 BH = "relativity::black_hole::"
 GE = "relativity::geodesic::"
 LE = "relativity::lensing::"
+FR = "cosmology::friedmann::"
+EX = "cosmology::expansion::"
 FNS = [
     Fn(SR + "lorentz_factor", "mimamsa_lorentz_factor", "lorentz", "f", "!f", "B", RE.lorentz_factor),
     Fn(SR + "beta", "mimamsa_beta", "lorentz", "f", "!f", "B", RE.beta),
@@ -89,9 +92,27 @@ FNS = [
     Fn(LE + "einstein_ring_radius", "mimamsa_einstein_ring_radius", "lensing", "fff", "!f", "B", RE.einstein_ring_radius),
     Fn(LE + "point_lens_magnification", "mimamsa_point_lens_magnification", "lensing", "f", "!f", "B", RE.point_lens_magnification),
     Fn(LE + "critical_surface_density", "mimamsa_critical_surface_density", "lensing", "ff", "!f", "B", RE.critical_surface_density),
+    Fn(FR + "CosmologicalParameters::planck2018", "mimamsa_cosmological_parameters_planck2018", "friedmann", "", ">fffff", "A", CO.planck2018),
+    Fn(FR + "CosmologicalParameters::default", "mimamsa_cosmological_parameters_default", "friedmann", "", ">fffff", "A", CO.planck2018),
+    Fn(FR + "CosmologicalParameters::is_flat", "mimamsa_cosmological_parameters_is_flat", "friedmann", "P", "i", "B",
+       lambda p: int(CO.is_flat(p)), "friedmann.deceleration_parameter_now"),
+    Fn(FR + "hubble_parameter", "mimamsa_hubble_parameter", "friedmann", "Pf", "!f", "B", CO.hubble_parameter),
+    Fn(FR + "critical_density", "mimamsa_critical_density", "friedmann", "f", "!f", "B", CO.critical_density),
+    Fn(FR + "deceleration_parameter_now", "mimamsa_deceleration_parameter_now", "friedmann", "P", "!f", "B", CO.deceleration_parameter_now),
+    Fn(FR + "age_of_universe", "mimamsa_age_of_universe", "friedmann", "Pfi", "!f", "C", CO.age_of_universe),
+    Fn(EX + "comoving_distance", "mimamsa_comoving_distance", "expansion", "Pfi", "!f", "C", CO.comoving_distance),
+    Fn(EX + "transverse_comoving_distance", "mimamsa_transverse_comoving_distance", "expansion", "Pfi", "!f", "C", CO.transverse_comoving_distance),
+    Fn(EX + "luminosity_distance", "mimamsa_luminosity_distance", "expansion", "Pfi", "!f", "C", CO.luminosity_distance),
+    Fn(EX + "angular_diameter_distance", "mimamsa_angular_diameter_distance", "expansion", "Pfi", "!f", "C", CO.angular_diameter_distance),
+    Fn(EX + "lookback_time", "mimamsa_lookback_time", "expansion", "Pfi", "!f", "C", CO.lookback_time),
+    Fn(EX + "hubble_distance", "mimamsa_hubble_distance", "expansion", "P", "!f", "B", CO.hubble_distance),
+    Fn(EX + "scale_factor", "mimamsa_scale_factor", "expansion", "f", "!f", "B", CO.scale_factor),
+    Fn(EX + "redshift_from_scale_factor", "mimamsa_redshift_from_scale_factor", "expansion", "f", "!f", "B", CO.redshift_from_scale_factor),
+    Fn(EX + "cmb_temperature", "mimamsa_cmb_temperature", "expansion", "f", "!f", "B", CO.cmb_temperature),
 ]
 KINDS = JR.J.ENUMS["GeodesicType"]
-RECORDS = {"V": (4, RE.FourVector, "MimamsaFourVector")}          # a record argument: its cells, the model's type and the port's
+# a record argument: its cells, the model's type and the port's
+RECORDS = {"V": (4, RE.FourVector, "MimamsaFourVector"), "P": (5, CO.Params, "MimamsaCosmologicalParameters")}
 
 
 # ── arguments ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -147,6 +168,19 @@ def kinds(rows):
     return [(*row, k) for row in rows for k in range(-1, len(KINDS) + 1)]
 
 
+PLANCK, BOUNCE = tuple(CO.planck2018()), (70.0, 0.01, 0.0, 1.79, -0.8)                            # H² < 0 for z of 0.7 to 72
+# Planck's universe with each parameter wild; sums that overflow and refuse nothing, or h0 alone; and other universes.
+UNIVERSES = [*each_wild(PLANCK), (67.4, MOST, MOST, 0.0, 0.0), (67.4, MOST, MOST, -MOST, 1.0), (0.0, MOST, MOST, 0.0, 0.0), (-67.4, MOST, MOST, 0.0, 0.0),
+             (67.4, INF, -INF, 0.0, 0.0), (70.0, 1.0, 0.0, 0.0, 0.0), (70.0, 0.3, 0.0, 0.0, 0.7), (70.0, 1.3, 0.0, 0.0, -0.3), (70.0, 2.0, 0.0, 0.0, -1.0),
+             (70.0, 0.0, 0.0, 1.0, 0.0), (70.0, 0.0, 1.0, 0.0, 0.0), (70.0, 0.0, 0.0, 0.0, 1.0), (70.0, 0.0, 0.0, 0.0, 0.0), BOUNCE,
+             (70.0, 0.3, 0.0, 0.6, 0.1), *((70.0, 0.3, 0.0, 0.7 + s * 1e-6, 0.0) for s in (-1.5, -1.0, 1.0, 1.5)),
+             *((70.0, 0.3, 0.0, 0.7, x) for x in [*about(1e-6), *about(-1e-6)])]
+REDSHIFTS = [*WILD, *about(-1.0), -0.5, -0.999, 1e-9, 0.5, 2.0, 10.0, 1100.0, 1e75, 1e78, 1e155, -2.0]
+STEPS = [-2 ** 63, -1, 0, 1, 2, 3, 15, 16, 17, 31, 32, 33, 48, 49, 100, 1000]                       # about the 16 after which a node is afresh
+PATHS = [*((*p, z, 20) for p in UNIVERSES for z in (1.0, 1100.0)), *((*PLANCK, z, 10) for z in REDSHIFTS),
+         *((*p, z, n) for p in (PLANCK, (70.0, 0.3, 0.0, 0.0, 0.7), (70.0, 1.3, 0.0, 0.0, -0.3)) for z in (1100.0, 1.0, -0.5) for n in STEPS),
+         *((*p, z, n) for p in (BOUNCE, (NAN, 1.0, 1.0, 1.0, 1.0), (0.0, 1.0, 0.0, 0.0, 0.0)) for z in (NAN, -1.0, 2.0, 100.0) for n in (0, 10)),
+         (*PLANCK, 1100.0, 10000)]
 MASSES = product([*WILD, M_SUN, *(10.0 ** k for k in range(-320, 309, 8))])
 KPC, AU = 3.086e19, 1.496e11
 PAIRS = product(WILD, SPEEDS)
@@ -177,6 +211,12 @@ EDGES = {
     "point_lens_magnification": product([*WILD, *about(1.0), *about(1.0 / MOST), 1e-320, 1e-309, 1e-160, 1e155, 1e200, 100.0, 1e-10, -0.5]),
     "critical_surface_density": [*each_wild((10.0 * KPC, 20.0 * KPC), *about(10.0 * KPC), *about(20.0 * KPC)), (20.0 * KPC, 10.0 * KPC),
                                  (1e300, 1.5e300), (1e-300, 1.5e-300)],
+    "CosmologicalParameters::planck2018": [()], "CosmologicalParameters::default": [()], "CosmologicalParameters::is_flat": UNIVERSES,
+    "hubble_parameter": [*((*p, z) for p in UNIVERSES for z in (0.0, 1.0)), *((*p, z) for p in (PLANCK, BOUNCE) for z in REDSHIFTS), (NAN, 1.0, 0.0, 0.0, 0.0, -2.0)],
+    "critical_density": product([*WILD, 2.2e-18, 1e-158, 1e-170, 1e160]), "deceleration_parameter_now": UNIVERSES, "hubble_distance": UNIVERSES,
+    **{f: PATHS for f in ("age_of_universe", "comoving_distance", "transverse_comoving_distance", "luminosity_distance", "angular_diameter_distance",
+                          "lookback_time")},
+    "scale_factor": product(REDSHIFTS), "cmb_temperature": product(REDSHIFTS), "redshift_from_scale_factor": product([*REDSHIFTS, *about(1.0), 1e-309]),
 }
 
 
@@ -197,6 +237,8 @@ def sample(fn, rng):
     """One set of flat arguments as the truth gate draws them."""
     name = fn.draw or ".".join(fn.rust.split("::")[1:]).replace("FourVector.", "")
     x = SAMPLES[name](rng) if name in SAMPLES else CASES[name].sample(rng)
+    if fn.ins == "Pfi":                                                               # the truth gate has the step count first
+        x = (*x[1:], x[0])
     return tuple(KINDS.index(y) if isinstance(y, str) else y for y in (x if isinstance(x, tuple) else (x,)))
 
 
@@ -231,7 +273,7 @@ def module(name):
         rng = random.Random(fn.rust)
         kinds = "".join("f" * RECORDS[k][0] if k in RECORDS else k for k in fn.ins)
         outs = fn.outs.lstrip("!>")
-        for flat in [*EDGES[fn.rust.split("::", 2)[2]], *(sample(fn, rng) for _ in range(COUNT))]:
+        for flat in [*EDGES[fn.rust.split("::", 2)[2]], *(sample(fn, rng) for _ in range(COUNT if fn.ins else 0))]:
             ins = [token(k, x) for k, x in zip(kinds, flat, strict=True)]
             try:
                 got = call(fn, flat)

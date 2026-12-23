@@ -1,0 +1,142 @@
+# friedmann.tcyr — 1.0.1's fourteen tests of cosmology/friedmann.rs, each held at least as tightly. Every value is the
+# golden module `friedmann`'s.
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/friedmann.cyr"
+include "tests/check.cyr"
+
+const GYR = 31557600000000000.0;                        # 1.0.1's 10⁹ years of 365.25 days (s)
+
+# H(z) in p, or a NaN where it is refused.
+fn hubble(p: *MimamsaCosmologicalParameters, z: f64): f64 {
+    var x: f64 = 0.0;
+    return got(mimamsa_hubble_parameter(&x, p, z, 0), &x);
+}
+
+# The time since z in p (10⁹ years) by n steps, or a NaN where it is refused.
+fn age(p: *MimamsaCosmologicalParameters, z: f64, n): f64 {
+    var x: f64 = 0.0;
+    var t: f64 = got(mimamsa_age_of_universe(&x, p, z, n, 0), &x);
+    return t / GYR;
+}
+
+# rust src/cosmology/friedmann.rs: test_planck_is_flat, test_non_flat_universe
+# rust src/cosmology/friedmann.rs: test_is_flat_detects_consistent_curvature
+fn flat() {
+    test_group("what is flat");
+    var p: MimamsaCosmologicalParameters;
+    assert_eq(mimamsa_cosmological_parameters_planck2018(&p), MIMAMSA_ERR_NONE, "Planck 2018");
+    assert_eq(mimamsa_cosmological_parameters_is_flat(&p), 1, "... is flat");
+    assert(p.omega_m + p.omega_r + p.omega_lambda == 1.0 && p.omega_k == 0.0, "... its densities make 1 to the bit");
+    var q: MimamsaCosmologicalParameters;
+    assert_eq(mimamsa_cosmological_parameters_default(&q), MIMAMSA_ERR_NONE, "the default");
+    assert_eq(memeq(&p, &q, sizeof(MimamsaCosmologicalParameters)), 1, "... is the same");
+    p.omega_k = 0.1;
+    assert_eq(mimamsa_cosmological_parameters_is_flat(&p), 0, "with a curvature it is not");
+    cosmos(&p, 70.0, 0.3, 0.0, 0.6, 0.1);
+    assert_eq(mimamsa_cosmological_parameters_is_flat(&p), 0, "nor when the four make 1");
+    cosmos(&p, 70.0, 0.3, 0.0, 0.7, 0.0);
+    assert_eq(mimamsa_cosmological_parameters_is_flat(&p), 1, "0.3 and 0.7 are");
+    cosmos(&p, 70.0, 0.3, 0.0, 0.6, 0.0);
+    assert_eq(mimamsa_cosmological_parameters_is_flat(&p), 0, "0.3 and 0.6 are not");
+    return 0;
+}
+
+# rust src/cosmology/friedmann.rs: test_hubble_at_z0, test_hubble_increases_with_z
+# rust src/cosmology/friedmann.rs: test_hubble_parameter_de_sitter_limit, test_hubble_parameter_bounce_rejected
+fn expansion_rate() {
+    test_group("the Hubble parameter");
+    var p: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    var now: f64 = p.h0 / MIMAMSA_MPC_IN_KM;
+    assert(hubble(&p, 0.0) == now && off(now, MIMAMSA_H0) < 0.0000000000000003, "H(0) is H₀");
+    assert(hubble(&p, 1.0) > hubble(&p, 0.0) && hubble(&p, 10.0) > hubble(&p, 1.0), "it was larger in the past");
+    assert(hubble(&p, -1.0) == now * f64_sqrt(p.omega_lambda), "at z = −1 it is H₀√Ω_Λ");
+    cosmos(&p, 70.0, 0.01, 0.0, 1.79, -0.8);
+    var x: f64 = 7.0;
+    assert_eq(mimamsa_hubble_parameter(&x, &p, 2.0, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "a bounce: no z of 2");
+    assert(x == 7.0 && hubble(&p, 0.5) > 0.0, "... but one of 0.5");
+    return 0;
+}
+
+# rust src/cosmology/friedmann.rs: test_deceleration_parameter, test_critical_density_today
+fn today() {
+    test_group("today");
+    var p: MimamsaCosmologicalParameters;
+    var x: f64 = 0.0;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    var q: f64 = got(mimamsa_deceleration_parameter_now(&x, &p, 0), &x);
+    assert(off(q, -0.5273158078909805) < 0.000000000000001, "the expansion speeds up: q₀ = −0.527");
+    cosmos(&p, 70.0, 1.0, 0.0, 0.0, 0.0);
+    assert(got(mimamsa_deceleration_parameter_now(&x, &p, 0), &x) == 0.5, "with matter alone q₀ is 1/2");
+    var rho: f64 = got(mimamsa_critical_density(&x, MIMAMSA_H0, 0), &x);
+    assert(off(rho, 0.000000000000000000000000008532855163739318) < 0.000000000000001, "8.53e-27 kg/m³");
+    return 0;
+}
+
+# rust src/cosmology/friedmann.rs: test_age_of_universe, test_age_reference_value, test_age_matter_only_closed_form
+fn ages() {
+    test_group("the age of the universe");
+    var p: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    var full: f64 = age(&p, 1100.0, 10000);
+    assert(off(full, 13.790321354696047) < 0.000000000000005, "13.7903 billion years since z = 1100");
+    assert(off(age(&p, 1100.0, 100), full) < 0.000000002, "100 steps give it to 2e-9");
+    assert(off(age(&p, 1100.0, 10), full) < 0.00002, "... and 10 to 2e-5");
+    # 1.0.1's own value belongs to its Ω_r, 9.15e-5 (ADR 007 row A13).
+    cosmos(&p, 67.4, 0.315, 0.0000915, 1.0 - 0.315 - 0.0000915, 0.0);
+    assert(f64_abs(age(&p, 1100.0, 10000) - 13.790356) < 0.0000005, "13.790356 with the radiation of 1.0.1");
+    # Matter alone (Einstein and de Sitter): t = 2/(3H₀) (1 − (1+z)^(−3/2)).
+    cosmos(&p, 70.0, 1.0, 0.0, 0.0, 0.0);
+    var part: f64 = 1.0 - 1.0 / (1001.0 * f64_sqrt(1001.0));
+    var exact: f64 = 2.0 / (3.0 * hubble(&p, 0.0)) * part / GYR;
+    assert(off(age(&p, 1000.0, 2000), exact) < 0.0000000000003, "matter alone has its closed form");
+    assert(off(age(&p, 1000.0, 200000), exact) < 0.000000000000003, "... to the last digits, with 200,000 steps");
+    return 0;
+}
+
+# rust src/cosmology/friedmann.rs: test_age_zero_steps_and_unphysical_z_rejected, test_invalid_parameters_rejected
+fn refused() {
+    test_group("what is refused");
+    var p: MimamsaCosmologicalParameters;
+    var x: f64 = 7.0;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    assert_eq(mimamsa_age_of_universe(&x, &p, 1100.0, 0, 0), MIMAMSA_ERR_COMPUTATION, "no step");
+    assert_eq(mimamsa_age_of_universe(&x, &p, 1100.0, -5, 0), MIMAMSA_ERR_COMPUTATION, "... or fewer");
+    assert_eq(mimamsa_age_of_universe(&x, &p, -1.0, 10, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "z = −1");
+    assert_eq(mimamsa_age_of_universe(&x, &p, -2.0, 10, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "... and below");
+    assert_eq(mimamsa_hubble_parameter(&x, &p, -1.5, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "H below z = −1");
+    assert(x == 7.0 && age(&p, 0.0, 10) == 0.0, "no time has passed since z = 0");
+    p.omega_m = 0.0 / 0.0;
+    assert_eq(mimamsa_hubble_parameter(&x, &p, 0.0, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "a NaN of matter");
+    mimamsa_cosmological_parameters_planck2018(&p);
+    p.h0 = -67.4;
+    assert_eq(mimamsa_hubble_parameter(&x, &p, 0.0, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "h0 below 0");
+    assert_eq(mimamsa_deceleration_parameter_now(&x, &p, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "... for q₀ too");
+    p.h0 = 0.0;
+    assert_eq(mimamsa_age_of_universe(&x, &p, 1.0, 10, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "... and of 0");
+    assert(x == 7.0, "... with nothing written");
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    flat();
+    expansion_rate();
+    today();
+    ages();
+    refused();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

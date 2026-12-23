@@ -1,0 +1,87 @@
+# random.cyr — what the fuzz harnesses of the numeric functions share: pseudo-random numbers, and the judge of a call
+# that can fail. After the library.
+
+var state = 0x2545F4914F6CDD1D;
+var bad = 0;
+var values = 0;
+var refusals = 0;
+
+# The next 64 pseudo-random bits (xorshift64*).
+fn random(): i64 {
+    state = state ^ (state >> 12);
+    state = state ^ (state << 25);
+    state = state ^ (state >> 27);
+    return state * 0x2545F4914F6CDD1D;
+}
+
+# A pseudo-random integer in 0 to n - 1.
+fn below(n): i64 { return (random() >> 1) % n; }
+
+# Counts a broken promise, and says which the first few times.
+fn expect(held, what: cstring): i64 {
+    if (held == 1) { return 0; }
+    bad = bad + 1;
+    if (bad <= 10) { println(what); }
+    return 0;
+}
+
+# A number from 1 to 2 times 2^k, with either sign.
+fn sized(k): f64 {
+    var bits = (random() & 0x800FFFFFFFFFFFFF) | ((k + 1023) << 52);
+    return load64(&bits);
+}
+
+# `x` moved up to eight ulps.
+fn beside(x: f64): f64 {
+    var bits = load64(&x) + below(17) - 8;
+    return load64(&bits);
+}
+
+# 1 for a code that a function of numbers can refuse with.
+#must_use
+#pure
+fn code_known(e): i64 { return e >= MIMAMSA_ERR_SINGULARITY && e <= MIMAMSA_ERR_NON_FINITE; }
+
+# Judges a call that wrote `n` of the `cells` f64s at `own`, each 7 before it, and returned `e` with its reason in
+# `err`; `again` and `silent` are the same call's without a record for the reason. A success is finite, and a refusal
+# has a code and a text, and wrote nothing. Returns 1 for a success.
+fn judge(e, silent, own, again, n, cells, err: *MimamsaError): i64 {
+    expect(silent == e && memeq(own, again, 8 * cells) == 1, "the same without a record for the error");
+    expect(err.code == e, "the record has the code");
+    for (var i = 0; i < cells; i = i + 1) {
+        var x: f64 = load64(own + 8 * i);
+        if (e == MIMAMSA_ERR_NONE && i < n) {
+            expect(_mimamsa_is_finite(x), "a success is finite");
+        } else {
+            expect(x == 7.0, "a refusal writes nothing, and a success no more than its own");
+        }
+    }
+    if (e == MIMAMSA_ERR_NONE) {
+        values = values + 1;
+        return 1;
+    }
+    refusals = refusals + 1;
+    expect(code_known(e), "a code");
+    var text: MimamsaBuf;
+    mimamsa_buf_init(&text, 0);
+    expect(mimamsa_error_display(err, &text) == MIMAMSA_ERR_NONE && text.len > 0, "a refusal says why");
+    mimamsa_buf_drop(&text);
+    return 0;
+}
+
+# Says how many of the calls gave a value, and returns the harness's exit code: 1 when a promise was broken, or when
+# fewer than a quarter gave a value or a tenth were refused.
+fn report(calls): i64 {
+    expect(values > calls / 4 && refusals > calls / 10, "values and refusals both");
+    print("fuzz: ", 6);
+    print_num(calls);
+    print(" calls, ", 8);
+    print_num(values);
+    print(" values, ", 9);
+    print_num(refusals);
+    print(" refusals, ", 11);
+    print_num(bad);
+    println(" broken promises");
+    if (bad > 0) { return 1; }
+    return 0;
+}

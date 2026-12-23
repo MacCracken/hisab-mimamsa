@@ -67,7 +67,7 @@ def integrate_ln1pz(p, z, n, weight, context):
     the sum is Neumaier's (row A5)."""
     require_finite(z, context)
     validate(p, context)
-    if n == 0:
+    if n < 1:                                                                                   # below 0 too: ADR 007 row 7
         raise computation(f"{context}: n must be at least 1")
     if z <= -1.0:
         raise cosmology(f"{context}: z must be > -1 (got {shown(z)})")
@@ -89,7 +89,7 @@ def integrate_ln1pz(p, z, n, weight, context):
         t = total + term
         lost += (total - t) + term if abs_(total) >= abs_(term) else (term - t) + total
         total, f_left, left = t, f_right, right
-    return ensure_finite((total + lost) * h / 6.0 / h0_si(p), context)
+    return ensure_finite(div((total + lost) * h / 6.0, h0_si(p)), context)
 
 
 def critical_density(h):

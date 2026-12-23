@@ -40,6 +40,11 @@ The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/hisab-mim
 - **lensing** — the Einstein ring's radius, a point source's magnification and the critical surface density.
 - In all three no product overflows or underflows on the way to an ordinary result ([ADR 007](docs/adr/007-port-divergences.md), row A7). `mimamsa_black_hole_properties_from_mass` logs what it returns at `debug`, on a success only (row 23).
 - JSON functions for `BlackHoleProperties`, `GeodesicPoint` and `GeodesicType`; 6,492 golden rows, the other 46 of M2's tests, and the last two of its benchmarks.
+- **M3, cosmology.**
+- **friedmann** — `MimamsaCosmologicalParameters` with Planck 2018's values, H(z), the critical density, the deceleration parameter today and the age of the universe. The preset's Ω_r is now that of photons at 2.7255 K and 3.046 massless neutrinos ([ADR 007](docs/adr/007-port-divergences.md), row A13), which makes the age 13.790321 Gyr where 1.0.1 gives 13.790356.
+- **expansion** — the comoving, transverse comoving, luminosity and angular diameter distances, the lookback time, the Hubble distance, the scale factor and its redshift, and the temperature of the microwave background.
+- The integrals keep 1.0.1's rule and its step count, which is now an `i64`: 0 or fewer is refused. More steps no longer cost digits (row A5).
+- JSON functions for `CosmologicalParameters`; 19,090 golden rows, M3's 50 tests and 3 benchmarks, and a fuzz harness over random universes.
 - `CLAUDE.md`, and `docs/benchmarks-rust-v-cyrius.md`, holding 1.0.1's recorded 20 benchmarks as the Rust column.
 
 ### Changed

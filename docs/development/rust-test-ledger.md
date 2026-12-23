@@ -5,13 +5,13 @@
 > bench gets a twin named the same way, and every example a counterpart in `docs/examples/`. Each is due when its
 > milestone lands; a test that calls a later milestone's functions waits for that one.
 
-**114 of 360 tests, 6 of 20 benches, 0 of 4 examples accounted for**.
+**164 of 360 tests, 9 of 20 benches, 0 of 4 examples accounted for**.
 
 | Milestone | Tests | Benches | Examples |
 |---|---:|---:|---:|
 | M1 | 11 of 11 |  |  |
 | M2 | 103 of 103 | 6 of 6 |  |
-| M3 | 0 of 50 | 0 of 3 |  |
+| M3 | 50 of 50 | 3 of 3 |  |
 | M4 | 0 of 103 | 0 of 7 |  |
 | M5 | 0 of 35 | 0 of 3 |  |
 | M6 | 0 of 49 | 0 of 1 |  |
@@ -21,42 +21,42 @@
 |---|---|---|---|
 | `src/constants.rs` | `hbar_c_squared_matches_exact_si_values` | M1 | `tests/constants.tcyr:16` |
 | `src/constants.rs` | `gev_to_joules_is_elementary_charge_times_1e9` | M1 | `tests/constants.tcyr:16` |
-| `src/cosmology/expansion.rs` | `test_scale_factor_now` | M3 | — |
-| `src/cosmology/expansion.rs` | `test_scale_factor_cmb` | M3 | — |
-| `src/cosmology/expansion.rs` | `test_cmb_temperature_now` | M3 | — |
-| `src/cosmology/expansion.rs` | `test_cmb_temperature_decoupling` | M3 | — |
-| `src/cosmology/expansion.rs` | `test_comoving_distance_z1` | M3 | — |
-| `src/cosmology/expansion.rs` | `test_angular_diameter_distance_turnover` | M3 | — |
-| `src/cosmology/expansion.rs` | `test_hubble_distance` | M3 | — |
-| `src/cosmology/expansion.rs` | `test_lookback_time_z1` | M3 | — |
-| `src/cosmology/expansion.rs` | `test_comoving_distance_reference_value` | M3 | — |
-| `src/cosmology/expansion.rs` | `test_open_universe_matches_mattig` | M3 | — |
-| `src/cosmology/expansion.rs` | `test_closed_universe_transverse_shorter` | M3 | — |
-| `src/cosmology/expansion.rs` | `test_unphysical_inputs_rejected` | M3 | — |
-| `src/cosmology/expansion.rs` | `test_roundtrip_scale_factor_redshift` | M3 | — |
-| `src/cosmology/friedmann.rs` | `test_planck_is_flat` | M3 | — |
-| `src/cosmology/friedmann.rs` | `test_non_flat_universe` | M3 | — |
-| `src/cosmology/friedmann.rs` | `test_hubble_at_z0` | M3 | — |
-| `src/cosmology/friedmann.rs` | `test_hubble_increases_with_z` | M3 | — |
-| `src/cosmology/friedmann.rs` | `test_deceleration_parameter` | M3 | — |
-| `src/cosmology/friedmann.rs` | `test_age_of_universe` | M3 | — |
-| `src/cosmology/friedmann.rs` | `test_age_reference_value` | M3 | — |
-| `src/cosmology/friedmann.rs` | `test_age_matter_only_closed_form` | M3 | — |
-| `src/cosmology/friedmann.rs` | `test_age_zero_steps_and_unphysical_z_rejected` | M3 | — |
-| `src/cosmology/friedmann.rs` | `test_is_flat_detects_consistent_curvature` | M3 | — |
-| `src/cosmology/friedmann.rs` | `test_invalid_parameters_rejected` | M3 | — |
-| `src/cosmology/friedmann.rs` | `test_hubble_parameter_de_sitter_limit` | M3 | — |
-| `src/cosmology/friedmann.rs` | `test_hubble_parameter_bounce_rejected` | M3 | — |
-| `src/cosmology/friedmann.rs` | `test_critical_density_today` | M3 | — |
-| `src/error.rs` | `test_ensure_finite_nan` | M1 | `tests/foundation.tcyr:36` |
-| `src/error.rs` | `test_ensure_finite_inf` | M1 | `tests/foundation.tcyr:36` |
-| `src/error.rs` | `test_require_finite_complex_nan_re` | M1 | `tests/foundation.tcyr:36` |
-| `src/error.rs` | `test_require_finite_complex_nan_im` | M1 | `tests/foundation.tcyr:37` |
-| `src/error.rs` | `test_require_positive` | M1 | `tests/foundation.tcyr:37` |
-| `src/error.rs` | `test_require_non_negative` | M1 | `tests/foundation.tcyr:37` |
-| `src/error.rs` | `test_ensure_finite_complex_nan` | M1 | `tests/foundation.tcyr:38` |
-| `src/logging.rs` | `test_init` | M1 | `tests/logging.tcyr:84` |
-| `src/logging.rs` | `test_init_with_level` | M1 | `tests/logging.tcyr:84` |
+| `src/cosmology/expansion.rs` | `test_scale_factor_now` | M3 | `tests/expansion.tcyr:19` |
+| `src/cosmology/expansion.rs` | `test_scale_factor_cmb` | M3 | `tests/expansion.tcyr:19` |
+| `src/cosmology/expansion.rs` | `test_cmb_temperature_now` | M3 | `tests/expansion.tcyr:19` |
+| `src/cosmology/expansion.rs` | `test_cmb_temperature_decoupling` | M3 | `tests/expansion.tcyr:20` |
+| `src/cosmology/expansion.rs` | `test_comoving_distance_z1` | M3 | `tests/expansion.tcyr:36` |
+| `src/cosmology/expansion.rs` | `test_angular_diameter_distance_turnover` | M3 | `tests/expansion.tcyr:38` |
+| `src/cosmology/expansion.rs` | `test_hubble_distance` | M3 | `tests/expansion.tcyr:37` |
+| `src/cosmology/expansion.rs` | `test_lookback_time_z1` | M3 | `tests/expansion.tcyr:37` |
+| `src/cosmology/expansion.rs` | `test_comoving_distance_reference_value` | M3 | `tests/expansion.tcyr:36` |
+| `src/cosmology/expansion.rs` | `test_open_universe_matches_mattig` | M3 | `tests/expansion.tcyr:65` |
+| `src/cosmology/expansion.rs` | `test_closed_universe_transverse_shorter` | M3 | `tests/expansion.tcyr:65` |
+| `src/cosmology/expansion.rs` | `test_unphysical_inputs_rejected` | M3 | `tests/expansion.tcyr:98` |
+| `src/cosmology/expansion.rs` | `test_roundtrip_scale_factor_redshift` | M3 | `tests/expansion.tcyr:20` |
+| `src/cosmology/friedmann.rs` | `test_planck_is_flat` | M3 | `tests/friedmann.tcyr:30` |
+| `src/cosmology/friedmann.rs` | `test_non_flat_universe` | M3 | `tests/friedmann.tcyr:30` |
+| `src/cosmology/friedmann.rs` | `test_hubble_at_z0` | M3 | `tests/friedmann.tcyr:52` |
+| `src/cosmology/friedmann.rs` | `test_hubble_increases_with_z` | M3 | `tests/friedmann.tcyr:52` |
+| `src/cosmology/friedmann.rs` | `test_deceleration_parameter` | M3 | `tests/friedmann.tcyr:69` |
+| `src/cosmology/friedmann.rs` | `test_age_of_universe` | M3 | `tests/friedmann.tcyr:84` |
+| `src/cosmology/friedmann.rs` | `test_age_reference_value` | M3 | `tests/friedmann.tcyr:84` |
+| `src/cosmology/friedmann.rs` | `test_age_matter_only_closed_form` | M3 | `tests/friedmann.tcyr:84` |
+| `src/cosmology/friedmann.rs` | `test_age_zero_steps_and_unphysical_z_rejected` | M3 | `tests/friedmann.tcyr:105` |
+| `src/cosmology/friedmann.rs` | `test_is_flat_detects_consistent_curvature` | M3 | `tests/friedmann.tcyr:31` |
+| `src/cosmology/friedmann.rs` | `test_invalid_parameters_rejected` | M3 | `tests/friedmann.tcyr:105` |
+| `src/cosmology/friedmann.rs` | `test_hubble_parameter_de_sitter_limit` | M3 | `tests/friedmann.tcyr:53` |
+| `src/cosmology/friedmann.rs` | `test_hubble_parameter_bounce_rejected` | M3 | `tests/friedmann.tcyr:53` |
+| `src/cosmology/friedmann.rs` | `test_critical_density_today` | M3 | `tests/friedmann.tcyr:69` |
+| `src/error.rs` | `test_ensure_finite_nan` | M1 | `tests/foundation.tcyr:38` |
+| `src/error.rs` | `test_ensure_finite_inf` | M1 | `tests/foundation.tcyr:38` |
+| `src/error.rs` | `test_require_finite_complex_nan_re` | M1 | `tests/foundation.tcyr:38` |
+| `src/error.rs` | `test_require_finite_complex_nan_im` | M1 | `tests/foundation.tcyr:39` |
+| `src/error.rs` | `test_require_positive` | M1 | `tests/foundation.tcyr:39` |
+| `src/error.rs` | `test_require_non_negative` | M1 | `tests/foundation.tcyr:39` |
+| `src/error.rs` | `test_ensure_finite_complex_nan` | M1 | `tests/foundation.tcyr:40` |
+| `src/logging.rs` | `test_init` | M1 | `tests/logging.tcyr:86` |
+| `src/logging.rs` | `test_init_with_level` | M1 | `tests/logging.tcyr:86` |
 | `src/quantum_field/coupling.rs` | `test_beta_qed_positive` | M4 | — |
 | `src/quantum_field/coupling.rs` | `test_beta_qcd_negative` | M4 | — |
 | `src/quantum_field/coupling.rs` | `test_asymptotic_freedom` | M4 | — |
@@ -267,20 +267,20 @@
 | `tests/adversarial.rs` | `fuzz_einstein_ring` | M2 | `tests/adversarial.tcyr:138` |
 | `tests/adversarial.rs` | `fuzz_point_lens_magnification` | M2 | `tests/adversarial.tcyr:138` |
 | `tests/adversarial.rs` | `fuzz_critical_surface_density` | M2 | `tests/adversarial.tcyr:138` |
-| `tests/adversarial.rs` | `fuzz_hubble_parameter` | M3 | — |
-| `tests/adversarial.rs` | `fuzz_critical_density` | M3 | — |
-| `tests/adversarial.rs` | `fuzz_deceleration_parameter` | M3 | — |
-| `tests/adversarial.rs` | `fuzz_age_of_universe` | M3 | — |
-| `tests/adversarial.rs` | `fuzz_comoving_distance` | M3 | — |
-| `tests/adversarial.rs` | `fuzz_luminosity_distance` | M3 | — |
-| `tests/adversarial.rs` | `fuzz_angular_diameter_distance` | M3 | — |
-| `tests/adversarial.rs` | `fuzz_lookback_time` | M3 | — |
-| `tests/adversarial.rs` | `fuzz_hubble_distance` | M3 | — |
-| `tests/adversarial.rs` | `fuzz_scale_factor` | M3 | — |
-| `tests/adversarial.rs` | `fuzz_redshift_from_scale_factor` | M3 | — |
-| `tests/adversarial.rs` | `fuzz_transverse_comoving_distance` | M3 | — |
-| `tests/adversarial.rs` | `fuzz_hostile_parameters` | M3 | — |
-| `tests/adversarial.rs` | `fuzz_cmb_temperature` | M3 | — |
+| `tests/adversarial.rs` | `fuzz_hubble_parameter` | M3 | `tests/adversarial.tcyr:177` |
+| `tests/adversarial.rs` | `fuzz_critical_density` | M3 | `tests/adversarial.tcyr:177` |
+| `tests/adversarial.rs` | `fuzz_deceleration_parameter` | M3 | `tests/adversarial.tcyr:177` |
+| `tests/adversarial.rs` | `fuzz_age_of_universe` | M3 | `tests/adversarial.tcyr:178` |
+| `tests/adversarial.rs` | `fuzz_comoving_distance` | M3 | `tests/adversarial.tcyr:178` |
+| `tests/adversarial.rs` | `fuzz_luminosity_distance` | M3 | `tests/adversarial.tcyr:178` |
+| `tests/adversarial.rs` | `fuzz_angular_diameter_distance` | M3 | `tests/adversarial.tcyr:179` |
+| `tests/adversarial.rs` | `fuzz_lookback_time` | M3 | `tests/adversarial.tcyr:179` |
+| `tests/adversarial.rs` | `fuzz_hubble_distance` | M3 | `tests/adversarial.tcyr:179` |
+| `tests/adversarial.rs` | `fuzz_scale_factor` | M3 | `tests/adversarial.tcyr:180` |
+| `tests/adversarial.rs` | `fuzz_redshift_from_scale_factor` | M3 | `tests/adversarial.tcyr:180` |
+| `tests/adversarial.rs` | `fuzz_transverse_comoving_distance` | M3 | `tests/adversarial.tcyr:180` |
+| `tests/adversarial.rs` | `fuzz_hostile_parameters` | M3 | `tests/adversarial.tcyr:181` |
+| `tests/adversarial.rs` | `fuzz_cmb_temperature` | M3 | `tests/adversarial.tcyr:181` |
 | `tests/adversarial.rs` | `fuzz_four_momentum_new` | M4 | — |
 | `tests/adversarial.rs` | `fuzz_scalar_propagator` | M4 | — |
 | `tests/adversarial.rs` | `fuzz_gauge_boson_propagator` | M4 | — |
@@ -331,14 +331,14 @@
 | `tests/invariants.rs` | `schwarzschild_hierarchy` | M2 | `tests/invariants.tcyr:93` |
 | `tests/invariants.rs` | `schwarzschild_radius_scales_linearly` | M2 | `tests/invariants.tcyr:93` |
 | `tests/invariants.rs` | `time_dilation_approaches_unity_at_infinity` | M2 | `tests/invariants.tcyr:94` |
-| `tests/invariants.rs` | `distance_ordering_for_positive_z` | M3 | — |
-| `tests/invariants.rs` | `etherington_reciprocity` | M3 | — |
-| `tests/invariants.rs` | `etherington_reciprocity_with_curvature` | M3 | — |
-| `tests/invariants.rs` | `lookback_additivity` | M3 | — |
-| `tests/invariants.rs` | `hubble_parameter_monotonically_increases_with_z` | M3 | — |
-| `tests/invariants.rs` | `scale_factor_redshift_roundtrip` | M3 | — |
-| `tests/invariants.rs` | `lookback_time_bounded_by_age` | M3 | — |
-| `tests/invariants.rs` | `comoving_distance_monotonically_increases_with_z` | M3 | — |
+| `tests/invariants.rs` | `distance_ordering_for_positive_z` | M3 | `tests/invariants.tcyr:201` |
+| `tests/invariants.rs` | `etherington_reciprocity` | M3 | `tests/invariants.tcyr:201` |
+| `tests/invariants.rs` | `etherington_reciprocity_with_curvature` | M3 | `tests/invariants.tcyr:202` |
+| `tests/invariants.rs` | `lookback_additivity` | M3 | `tests/invariants.tcyr:248` |
+| `tests/invariants.rs` | `hubble_parameter_monotonically_increases_with_z` | M3 | `tests/invariants.tcyr:203` |
+| `tests/invariants.rs` | `scale_factor_redshift_roundtrip` | M3 | `tests/invariants.tcyr:203` |
+| `tests/invariants.rs` | `lookback_time_bounded_by_age` | M3 | `tests/invariants.tcyr:248` |
+| `tests/invariants.rs` | `comoving_distance_monotonically_increases_with_z` | M3 | `tests/invariants.tcyr:202` |
 | `tests/invariants.rs` | `propagator_symmetry_p_equals_neg_p` | M4 | — |
 | `tests/invariants.rs` | `qed_alpha_increases_with_energy` | M4 | — |
 | `tests/invariants.rs` | `qcd_alpha_s_decreases_with_energy` | M4 | — |
@@ -354,13 +354,13 @@
 | `tests/invariants.rs` | `bridge_scale_6_bounded` | M6 | — |
 | `tests/invariants.rs` | `bridge_intensity_plus_unity_equals_one` | M5 | — |
 | `tests/serde_roundtrip.rs` | `roundtrip_four_vector` | M2 | `tests/serde_roundtrip.tcyr:27` |
-| `tests/serde_roundtrip.rs` | `roundtrip_interval_type` | M2 | `tests/serde_roundtrip.tcyr:74` |
+| `tests/serde_roundtrip.rs` | `roundtrip_interval_type` | M2 | `tests/serde_roundtrip.tcyr:92` |
 | `tests/serde_roundtrip.rs` | `roundtrip_geodesic_point` | M2 | `tests/serde_roundtrip.tcyr:43` |
-| `tests/serde_roundtrip.rs` | `roundtrip_geodesic_type` | M2 | `tests/serde_roundtrip.tcyr:75` |
-| `tests/serde_roundtrip.rs` | `roundtrip_metric_signature` | M2 | `tests/serde_roundtrip.tcyr:74` |
-| `tests/serde_roundtrip.rs` | `roundtrip_spacetime_metric` | M2 | `tests/serde_roundtrip.tcyr:74` |
+| `tests/serde_roundtrip.rs` | `roundtrip_geodesic_type` | M2 | `tests/serde_roundtrip.tcyr:93` |
+| `tests/serde_roundtrip.rs` | `roundtrip_metric_signature` | M2 | `tests/serde_roundtrip.tcyr:92` |
+| `tests/serde_roundtrip.rs` | `roundtrip_spacetime_metric` | M2 | `tests/serde_roundtrip.tcyr:92` |
 | `tests/serde_roundtrip.rs` | `roundtrip_black_hole_properties` | M2 | `tests/serde_roundtrip.tcyr:43` |
-| `tests/serde_roundtrip.rs` | `roundtrip_cosmological_parameters` | M3 | — |
+| `tests/serde_roundtrip.rs` | `roundtrip_cosmological_parameters` | M3 | `tests/serde_roundtrip.tcyr:74` |
 | `tests/serde_roundtrip.rs` | `roundtrip_four_momentum` | M4 | — |
 | `tests/serde_roundtrip.rs` | `roundtrip_field_type` | M4 | — |
 | `tests/serde_roundtrip.rs` | `roundtrip_gauge_choice` | M4 | — |
@@ -385,9 +385,9 @@
 | `benches/benchmarks.rs` | `light_deflection_weak_field` | M2 | `tests/relativity.bcyr:40` |
 | `benches/benchmarks.rs` | `kinetic_energy` | M2 | `tests/relativity.bcyr:34` |
 | `benches/benchmarks.rs` | `four_vector_boost_x` | M2 | `tests/relativity.bcyr:36` |
-| `benches/benchmarks.rs` | `age_of_universe_z1100_n100` | M3 | — |
-| `benches/benchmarks.rs` | `comoving_distance_z1_n100` | M3 | — |
-| `benches/benchmarks.rs` | `luminosity_distance_curved_z1_n100` | M3 | — |
+| `benches/benchmarks.rs` | `age_of_universe_z1100_n100` | M3 | `tests/cosmology.bcyr:26` |
+| `benches/benchmarks.rs` | `comoving_distance_z1_n100` | M3 | `tests/cosmology.bcyr:28` |
+| `benches/benchmarks.rs` | `luminosity_distance_curved_z1_n100` | M3 | `tests/cosmology.bcyr:30` |
 | `benches/benchmarks.rs` | `scalar_propagator` | M4 | — |
 | `benches/benchmarks.rs` | `casimir_force_per_area` | M4 | — |
 | `benches/benchmarks.rs` | `running_coupling_qed_analytic` | M4 | — |

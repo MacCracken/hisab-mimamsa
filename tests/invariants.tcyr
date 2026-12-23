@@ -190,6 +190,92 @@ fn light() {
     return 0;
 }
 
+# The luminosity distance of z in `p` over its angular diameter distance and (1+z)², less 1: Etherington's theorem.
+fn etherington(p: *MimamsaCosmologicalParameters, z: f64, n): f64 {
+    var x: f64 = 0.0;
+    var far: f64 = got(mimamsa_luminosity_distance(&x, p, z, n, 0), &x);
+    var near: f64 = got(mimamsa_angular_diameter_distance(&x, p, z, n, 0), &x);
+    return off(far / near, (1.0 + z) * (1.0 + z));
+}
+
+# rust tests/invariants.rs: distance_ordering_for_positive_z, etherington_reciprocity
+# rust tests/invariants.rs: etherington_reciprocity_with_curvature, comoving_distance_monotonically_increases_with_z
+# rust tests/invariants.rs: hubble_parameter_monotonically_increases_with_z, scale_factor_redshift_roundtrip
+fn distances() {
+    test_group("distances by redshift");
+    var p: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    var x: f64 = 0.0;
+    var ordered = 0;
+    var rising = 0;
+    var theorem = 0;
+    var back = 0;
+    var before: f64 = 0.0;
+    var rate: f64 = got(mimamsa_hubble_parameter(&x, &p, 0.0, 0), &x);
+    var i = 1;
+    while (i <= 60) {
+        var z: f64 = 0.05 * f64_from(i) * f64_from(i);                                      # to 180
+        var d: f64 = got(mimamsa_comoving_distance(&x, &p, z, 200, 0), &x);
+        var h: f64 = got(mimamsa_hubble_parameter(&x, &p, z, 0), &x);
+        var l: f64 = got(mimamsa_luminosity_distance(&x, &p, z, 200, 0), &x);
+        if (got(mimamsa_angular_diameter_distance(&x, &p, z, 200, 0), &x) < d && d < l) { ordered = ordered + 1; }
+        if (d > before && h > rate) { rising = rising + 1; }
+        if (etherington(&p, z, 200) < 0.000000000000001) { theorem = theorem + 1; }
+        var a: f64 = got(mimamsa_scale_factor(&x, z, 0), &x);
+        if (off(got(mimamsa_redshift_from_scale_factor(&x, a, 0), &x), z) < 0.00000000000001) { back = back + 1; }
+        before = d;
+        rate = h;
+        i = i + 1;
+    }
+    assert_eq(ordered, 60, "the angular diameter distance is the least, and the luminosity distance the most");
+    assert_eq(rising, 60, "the comoving distance and H rise with z");
+    assert_eq(theorem, 60, "d_L is (1+z)² d_A");
+    assert_eq(back, 60, "a redshift comes back from its scale factor");
+    theorem = 0;
+    i = 0;
+    while (i < 10) {
+        mimamsa_cosmological_parameters_planck2018(&p);
+        p.omega_k = -0.2;
+        if (i % 2 == 1) { p.omega_k = 0.3; }
+        p.omega_lambda = 1.0 - p.omega_m - p.omega_r - p.omega_k;
+        if (etherington(&p, 0.5 * f64_from(i / 2 + 1), 200) < 0.000000000000001) { theorem = theorem + 1; }
+        i = i + 1;
+    }
+    assert_eq(theorem, 10, "... in curved space too");
+    return 0;
+}
+
+# rust tests/invariants.rs: lookback_additivity, lookback_time_bounded_by_age
+fn times() {
+    test_group("times by redshift");
+    var p: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    var x: f64 = 0.0;
+    var three: f64 = got(mimamsa_lookback_time(&x, &p, 3.0, 400, 0), &x);
+    assert(got(mimamsa_age_of_universe(&x, &p, 3.0, 400, 0), &x) == three, "the lookback time is the age's integral");
+    assert(off(got(mimamsa_lookback_time(&x, &p, 3.0, 25, 0), &x), three) < 0.00000001, "... by 25 steps to 1e-8");
+    assert(off(got(mimamsa_lookback_time(&x, &p, 3.0, 40000, 0), &x), three) < 0.00000000001, "... and by 40,000");
+    # From z = 3 to z = 1 in a universe that looks from z = 1: h0 and the densities as they were then.
+    var one: f64 = got(mimamsa_lookback_time(&x, &p, 1.0, 400, 0), &x);
+    var h: f64 = got(mimamsa_hubble_parameter(&x, &p, 1.0, 0), &x) / got(mimamsa_hubble_parameter(&x, &p, 0.0, 0), &x);
+    var then: MimamsaCosmologicalParameters;
+    cosmos(&then, p.h0 * h, 8.0 * p.omega_m / (h * h), 16.0 * p.omega_r / (h * h), p.omega_lambda / (h * h), 0.0);
+    var between: f64 = got(mimamsa_lookback_time(&x, &then, 1.0, 400, 0), &x);
+    assert(off(one + between, three) < 0.0000000001, "the time to z = 1 and from there to z = 3 add up");
+    var age: f64 = got(mimamsa_age_of_universe(&x, &p, 1100.0, 10000, 0), &x);
+    var within = 0;
+    var before: f64 = 0.0;
+    var i = 1;
+    while (i <= 50) {
+        var t: f64 = got(mimamsa_lookback_time(&x, &p, 0.2 * f64_from(i), 400, 0), &x);
+        if (t > before && t < age) { within = within + 1; }
+        before = t;
+        i = i + 1;
+    }
+    assert_eq(within, 50, "it rises with z, and stays below the age");
+    return 0;
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
@@ -199,6 +285,8 @@ fn main(): i64 {
     schwarzschild();
     thermodynamics();
     light();
+    distances();
+    times();
     return assert_summary();
 }
 

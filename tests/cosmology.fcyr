@@ -1,0 +1,160 @@
+# cosmology.fcyr — the functions of cosmology on random universes, redshifts and step counts, under `cyrius fuzz
+# --poison=ab --bounds`: any bits at all in one parameter in eight, redshifts beside −1, and up to 80 steps.
+#
+# tests/random.cyr judges each call. What holds between the functions is held too: the lookback time is the age's
+# integral, each distance is made from the transverse one, and an integral has the sign of its redshift. Values are the
+# golden modules'.
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/friedmann.cyr"
+include "src/expansion.cyr"
+include "tests/random.cyr"
+
+const ROUNDS = 60000;
+const FUNCTIONS = 13;
+const CELLS = 2;
+
+# A density: any bits one time in 40, 0, or a size from 10⁻³ to 2 with either sign one time in eight.
+fn density(): f64 {
+    var bits = random();
+    if (below(40) == 0) { return load64(&bits); }
+    if (below(4) == 0) { return 0.0; }
+    var x: f64 = sized(0 - below(10));
+    if (below(8) == 0) { return x; }
+    return f64_abs(x);
+}
+
+# Fills `p` with a universe: Planck's, or a random one, closed with Ω_Λ half of the time.
+fn universe(p: *MimamsaCosmologicalParameters): i64 {
+    mimamsa_cosmological_parameters_planck2018(p);
+    if (below(8) == 0) { return 0; }
+    var bits = random();
+    p.h0 = f64_abs(sized(below(10)));
+    if (below(40) == 0) { p.h0 = load64(&bits); }
+    p.omega_m = density();
+    p.omega_r = density() / 1000.0;
+    p.omega_lambda = density();
+    p.omega_k = density() / 2.0;
+    if (below(2) == 0) { p.omega_lambda = 1.0 - p.omega_m - p.omega_r - p.omega_k; }
+    return 0;
+}
+
+# A redshift: any bits, any size, beside −1, 0, or an ordinary one.
+fn redshift(): f64 {
+    var bits = random();
+    match below(10) {
+        0 => { return load64(&bits); }
+        1 => { return sized(below(2046) - 1022); }
+        2 => { return beside(-1.0); }
+        3 => { return 0.0; }
+        4 => { return f64_abs(sized(0 - below(30))) - 1.0; }
+        _ => { return f64_abs(sized(below(24) - 12)); }
+    }
+    return 0.0;
+}
+
+# Function `which` on a universe, a redshift and a step count, writing to `out`.
+fn call(which, out, p: *MimamsaCosmologicalParameters, z: f64, n, err: *MimamsaError): i64 {
+    match which {
+        0 => { return mimamsa_hubble_parameter(out, p, z, err); }
+        1 => { return mimamsa_critical_density(out, z, err); }
+        2 => { return mimamsa_deceleration_parameter_now(out, p, err); }
+        3 => { return mimamsa_hubble_distance(out, p, err); }
+        4 => { return mimamsa_scale_factor(out, z, err); }
+        5 => { return mimamsa_redshift_from_scale_factor(out, z, err); }
+        6 => { return mimamsa_cmb_temperature(out, z, err); }
+        7 => { return mimamsa_age_of_universe(out, p, z, n, err); }
+        8 => { return mimamsa_lookback_time(out, p, z, n, err); }
+        9 => { return mimamsa_comoving_distance(out, p, z, n, err); }
+        10 => { return mimamsa_transverse_comoving_distance(out, p, z, n, err); }
+        11 => { return mimamsa_luminosity_distance(out, p, z, n, err); }
+        _ => { return mimamsa_angular_diameter_distance(out, p, z, n, err); }
+    }
+    return MIMAMSA_ERR_NONE;
+}
+
+# What a value has to be, whatever the arguments.
+fn bounded(which, p: *MimamsaCosmologicalParameters, z: f64, x: f64): i64 {
+    match which {
+        2 => { return 1; }
+        5 => { return x >= -1.0; }
+        7 => { return x == 0.0 || (x > 0.0) == (z > 0.0); }
+        8 => { return x == 0.0 || (x > 0.0) == (z > 0.0); }
+        9 => { return x == 0.0 || (x > 0.0) == (z > 0.0); }
+        10 => { return p.omega_k < 0.0 || x == 0.0 || (x > 0.0) == (z > 0.0); }
+        11 => { return p.omega_k < 0.0 || x == 0.0 || (x > 0.0) == (z > 0.0); }
+        12 => { return p.omega_k < 0.0 || x == 0.0 || (x > 0.0) == (z > 0.0); }
+        _ => { return x >= 0.0; }
+    }
+    return 1;
+}
+
+# What one function gives by another: `x` is what `which` gave.
+fn related(which, p: *MimamsaCosmologicalParameters, z: f64, n, x: f64): i64 {
+    var y: f64 = 0.0;
+    var z1: f64 = 1.0 + z;
+    if (which == 8) {
+        expect(mimamsa_age_of_universe(&y, p, z, n, 0) == MIMAMSA_ERR_NONE && y == x, "the lookback time is the age");
+    }
+    if (which == 10 && p.omega_k == 0.0) {
+        expect(mimamsa_comoving_distance(&y, p, z, n, 0) == MIMAMSA_ERR_NONE && y == x, "flat, d_M is d_C");
+    }
+    if (which < 11) { return 0; }
+    expect(mimamsa_transverse_comoving_distance(&y, p, z, n, 0) == MIMAMSA_ERR_NONE, "d_M is there too");
+    if (which == 11) { expect(x == z1 * y, "d_L is (1+z) d_M"); } else { expect(x == y / z1, "d_A is d_M/(1+z)"); }
+    return 0;
+}
+
+# One round: a function on random arguments, with a record for its error and without. The parameters stay as they were.
+fn round(which, err: *MimamsaError): i64 {
+    var p: MimamsaCosmologicalParameters;
+    var kept: MimamsaCosmologicalParameters;
+    universe(&p);
+    memcpy(&kept, &p, sizeof(MimamsaCosmologicalParameters));
+    var z: f64 = redshift();
+    var n = below(80) + 1;
+    if (below(20) == 0) { n = 0 - below(3); }
+    var own: f64[CELLS];
+    var again: f64[CELLS];
+    for (var i = 0; i < CELLS; i = i + 1) {
+        own[i] = 7.0;
+        again[i] = 7.0;
+    }
+    mimamsa_error_drop(err);
+    mimamsa_error_init(err, 0);
+    var e = call(which, &own, &p, z, n, err);
+    var silent = call(which, &again, &p, z, n, 0);
+    if (judge(e, silent, &own, &again, 1, CELLS, err) == 1) {
+        expect(bounded(which, &p, z, own[0]), "a value stays in its range");
+        related(which, &p, z, n, own[0]);
+        expect(which < 7 || n > 0, "no integral without a step");
+    }
+    expect(memeq(&p, &kept, sizeof(MimamsaCosmologicalParameters)) == 1, "the parameters are only read");
+    var flat = mimamsa_cosmological_parameters_is_flat(&p);
+    expect(flat == 0 || (flat == 1 && f64_abs(p.omega_k) < 0.000001), "flat is 0 or 1, and 1 only without curvature");
+    return 0;
+}
+
+# Runs the rounds; a promise that was broken fails the harness.
+fn main(): i64 {
+    alloc_init();
+    fl_poison_enable();
+    var live = fl_live_count();
+    var err: MimamsaError;
+    mimamsa_error_init(&err, 0);
+    for (var k = 0; k < ROUNDS; k = k + 1) { round(k % FUNCTIONS, &err); }
+    mimamsa_error_drop(&err);
+    expect(fl_live_count() == live, "no block is left behind");
+    expect(fl_poison_violations() == 0, "nothing was written outside a block or after its free");
+    return report(ROUNDS);
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

@@ -21,6 +21,8 @@ include "src/metric.cyr"
 include "src/black_hole.cyr"
 include "src/geodesic.cyr"
 include "src/lensing.cyr"
+include "src/friedmann.cyr"
+include "src/expansion.cyr"
 include "tests/parity_core.cyr"
 
 # What sakshi passed on since the last forget(): how many, the last one's level and text, and the text of all, each
@@ -176,17 +178,21 @@ fn spans() {
     return 0;
 }
 
-# Appends relativity's span `name`, opened (10) or closed (11), to the text at `want`; returns its length.
+var area = "relativity::";      # the module whose spans the next checks are on
+
+# Appends the span `name` of `area`, opened (10) or closed (11), to the text at `want`; returns its length.
 fn one_span(want, n, mark: cstring, name): i64 {
-    memcpy(want + n, mark, 30);
-    memcpy(want + n + 30, name, strlen(name));
-    n = n + 30 + strlen(name);
+    memcpy(want + n, mark, 18);
+    memcpy(want + n + 18, area, strlen(area));
+    n = n + 18 + strlen(area);
+    memcpy(want + n, name, strlen(name));
+    n = n + strlen(name);
     store8(want + n, 32);
     store8(want + n + 1, 0);
     return n + 1;
 }
 
-# Asserts that a call sent relativity's span `name` and inside it the spans that `inner` names, each ended by a 0, one
+# Asserts that a call sent the span `name` of `area` and inside it the spans that `inner` names, each ended by a 0, one
 # inside another, and nothing else. A name is its module's and its own.
 fn nested(name: cstring, inner): i64 {
     var want[1600];
@@ -199,8 +205,8 @@ fn nested(name: cstring, inner): i64 {
         count = count + 1;
     }
     var n = 0;
-    for (var k = 0; k < count; k = k + 1) { n = one_span(&want, n, "10:hisab_mimamsa::relativity::", names[k]); }
-    for (var k = count - 1; k >= 0; k = k - 1) { n = one_span(&want, n, "11:hisab_mimamsa::relativity::", names[k]); }
+    for (var k = 0; k < count; k = k + 1) { n = one_span(&want, n, "10:hisab_mimamsa::", names[k]); }
+    for (var k = count - 1; k >= 0; k = k - 1) { n = one_span(&want, n, "11:hisab_mimamsa::", names[k]); }
     assert_streq(&trail, &want, name);
     return forget(SK_TRACE);
 }
@@ -295,6 +301,58 @@ fn relativity_spans() {
     return 0;
 }
 
+# Cosmology's: six at debug, one inside another, and the deceleration's at trace. The rest have none.
+fn cosmology_spans() {
+    test_group("the spans of cosmology");
+    var out: f64 = 0.0;
+    var p: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    area = "cosmology::";
+    var level = SK_TRACE;
+    while (level >= SK_DEBUG) {
+        forget(level);
+        mimamsa_age_of_universe(&out, &p, 1.0, 2, 0);
+        nested("friedmann::age_of_universe", "\0");
+        forget(level);
+        mimamsa_age_of_universe(&out, &p, 1.0, 0, 0);
+        assert_eq(seen, 3, "a refusal's span, and its event");
+        forget(level);
+        mimamsa_lookback_time(&out, &p, 1.0, 2, 0);
+        nested("expansion::lookback_time", "\0");
+        forget(level);
+        mimamsa_comoving_distance(&out, &p, 1.0, 2, 0);
+        nested("expansion::comoving_distance", "\0");
+        forget(level);
+        mimamsa_transverse_comoving_distance(&out, &p, 1.0, 2, 0);
+        nested("expansion::transverse_comoving_distance", "expansion::comoving_distance\0\0");
+        var inner = "expansion::transverse_comoving_distance\0expansion::comoving_distance\0\0";
+        forget(level);
+        mimamsa_luminosity_distance(&out, &p, 1.0, 2, 0);
+        nested("expansion::luminosity_distance", inner);
+        forget(level);
+        mimamsa_angular_diameter_distance(&out, &p, 1.0, 2, 0);
+        nested("expansion::angular_diameter_distance", inner);
+        level = level - 1;
+    }
+    mimamsa_deceleration_parameter_now(&out, &p, 0);
+    nested("friedmann::deceleration_parameter_now", "\0");
+    forget(SK_DEBUG);
+    var e = mimamsa_deceleration_parameter_now(&out, &p, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && seen == 0, 1, "which is not sent at debug");
+    forget(SK_TRACE);
+    e = mimamsa_hubble_parameter(&out, &p, 1.0, 0) | mimamsa_critical_density(&out, 1.0, 0);
+    e = e | mimamsa_hubble_distance(&out, &p, 0) | mimamsa_scale_factor(&out, 1.0, 0);
+    e = e | mimamsa_redshift_from_scale_factor(&out, 1.0, 0) | mimamsa_cmb_temperature(&out, 1.0, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && seen == 0, 1, "the other six have none");
+    forget(SK_INFO);
+    e = mimamsa_luminosity_distance(&out, &p, 1.0, 2, 0) | mimamsa_lookback_time(&out, &p, 1.0, 2, 0);
+    e = e | mimamsa_angular_diameter_distance(&out, &p, 1.0, 2, 0) | mimamsa_age_of_universe(&out, &p, 1.0, 2, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && seen == 0, 1, "and at info there is none at all");
+    assert_eq(sakshi_span_depth(), 0, "every span was closed");
+    area = "relativity::";
+    return 0;
+}
+
 # BlackHoleProperties::from_mass, whose span is one at debug and which sends what it returns (1.0.1's `ret`): the event
 # inside the span, after the five functions it calls, and on a refusal none (ADR 007 row 23).
 fn returned() {
@@ -351,8 +409,8 @@ fn spans_balance() {
     return 0;
 }
 
-# One of 1.0.1's events: error.rs's two and relativity's twelve through the functions that send them, and two with
-# a field of each kind that a module will give, made as it will make them. Returns the function's code.
+# One of 1.0.1's events: error.rs's two, relativity's twelve and cosmology's seven through the functions that send them,
+# and two with a field of each kind that a module will give, made as it will make them. Returns the function's code.
 fn raise(which): i64 {
     var err: MimamsaError;
     mimamsa_error_init(&err, 0);
@@ -362,6 +420,8 @@ fn raise(which): i64 {
     var out: f64[4];
     var twice: f64 = 2.0 * MIMAMSA_C;
     var m: f64 = 1989000000000000000000000000000.0;
+    var p: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&p);
     match which {
         0 => { e = _mimamsa_require_positive(-2.0, "mass_kg", "schwarzschild_radius", &err); }
         1 => { e = _mimamsa_require_non_negative(y, "z", "tab\t\"q\"\\", &err); }
@@ -387,7 +447,23 @@ fn raise(which): i64 {
             e = mimamsa_point_lens_magnification(&out, load64(&tiny), &err);
         }
         14 => { e = mimamsa_critical_surface_density(&out, -1.5, 1.0, &err); }
-        _ => { e = mimamsa_shapiro_delay(&out, m, 1000.0, 0.5, 2.0, &err); }
+        15 => { e = mimamsa_shapiro_delay(&out, m, 1000.0, 0.5, 2.0, &err); }
+        16 => {
+            p.omega_lambda = 1.0 / 0.0;
+            e = mimamsa_hubble_parameter(&out, &p, 1.0, &err);
+        }
+        17 => {
+            p.h0 = -67.4;
+            e = mimamsa_hubble_distance(&out, &p, &err);
+        }
+        18 => { e = mimamsa_cmb_temperature(&out, -1.5, &err); }
+        19 => {
+            p.omega_lambda = -5.0;
+            e = mimamsa_hubble_parameter(&out, &p, 0.0, &err);
+        }
+        20 => { e = mimamsa_luminosity_distance(&out, &p, 1.0, 0, &err); }
+        21 => { e = mimamsa_lookback_time(&out, &p, -1.0, 10, &err); }
+        _ => { e = mimamsa_redshift_from_scale_factor(&out, -0.5, &err); }
     }
     mimamsa_error_drop(&err);
     return e;
@@ -456,6 +532,31 @@ fn said(which): cstring {
             return "hisab_mimamsa::relativity::lensing: invalid lensing geometry for critical density "
                 + "d_lens=-1.5 d_source=1.0 d_ls=2.5";
         }
+        16 => {
+            return "hisab_mimamsa::cosmology::friedmann: non-finite cosmological parameter name=\"omega_lambda\" "
+                + "value=inf context=\"hubble_parameter\"";
+        }
+        17 => {
+            return "hisab_mimamsa::cosmology::friedmann: h0 must be positive h0=-67.4 context=\"hubble_distance\"";
+        }
+        18 => {
+            return "hisab_mimamsa::cosmology::friedmann: z < -1 is unphysical z=-1.5 context=\"cmb_temperature\"";
+        }
+        19 => {
+            return "hisab_mimamsa::cosmology::friedmann: hubble_parameter: H² < 0 z=0.0 e2=-4.68490790394549";
+        }
+        20 => {
+            return "hisab_mimamsa::cosmology::friedmann: integration needs at least one step "
+                + "context=\"comoving_distance\"";
+        }
+        21 => {
+            return "hisab_mimamsa::cosmology::friedmann: integration requires z > -1 z=-1.0 "
+                + "context=\"lookback_time\"";
+        }
+        22 => {
+            return "hisab_mimamsa::cosmology::expansion: redshift_from_scale_factor: scale factor must be positive "
+                + "a=-0.5";
+        }
         _ => {
             return "hisab_mimamsa::relativity::geodesic: shapiro_delay: impact parameter exceeds endpoint distance "
                 + "r1=1000.0 r2=0.5 impact_parameter=2.0";
@@ -464,6 +565,8 @@ fn said(which): cstring {
     return "";
 }
 
+const EVENTS = 23;
+
 # The code of each: what its function refuses with, or raise()'s own.
 #must_use
 #pure
@@ -471,16 +574,17 @@ fn code_of(which): i64 {
     if (which >= 6 && which <= 8) { return MIMAMSA_ERR_SUPERLUMINAL; }
     if (which >= 10 && which <= 12) { return MIMAMSA_ERR_SINGULARITY; }
     if (which == 5 || which == 13) { return MIMAMSA_ERR_DIVERGENCE; }
+    if (which >= 16 && which != 20) { return MIMAMSA_ERR_INVALID_COSMOLOGY; }
     return MIMAMSA_ERR_COMPUTATION;
 }
 
-# Each of the sixteen, at its level, with its text; filtered out below it; and sent with no text when memory runs out.
+# Each of the twenty-three, at its level, with its text; filtered out below it; and sent with no text without memory.
 fn events() {
     test_group("events");
     fl_poison_enable();
     var live = fl_live_count();
     var k = 0;
-    while (k < 16) {
+    while (k < EVENTS) {
         var level = SK_WARN;
         if (k == 3) { level = SK_ERROR; }
         forget(level);
@@ -536,6 +640,7 @@ fn main(): i64 {
     spans();
     spans_balance();
     relativity_spans();
+    cosmology_spans();
     returned();
     events();
     test_group("golden levels");

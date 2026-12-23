@@ -47,9 +47,6 @@ const _JT_MOMENTUM = "1e\01px\01py\01pz\0";
 # The shape of the record of numbers that the `n` bytes at `p` name (src/json.cyr), or 0.
 #must_use
 fn _jt_shape(p, n): i64 {
-    if (_jt_is(p, n, "CosmologicalParameters") == 1) {
-        return "1h0\01omega_m\01omega_r\01omega_lambda\01omega_k\0";
-    }
     if (_jt_is(p, n, "CouplingAnalysis") == 1) {
         return "1alpha_at_scale\01beta_value\01scale_gev\0tis_asymptotically_free\0";
     }
@@ -229,6 +226,10 @@ fn _jt_landed(ty, n, p, len, err: *MimamsaError, out: *MimamsaBuf): (i64, i64) {
     if (_jt_is(ty, n, "GeodesicPoint") == 1) {
         read = &mimamsa_geodesic_point_from_json;
         write = &mimamsa_geodesic_point_to_json;
+    }
+    if (_jt_is(ty, n, "CosmologicalParameters") == 1) {
+        read = &mimamsa_cosmological_parameters_from_json;
+        write = &mimamsa_cosmological_parameters_to_json;
     }
     if (read == 0) { record = 0; }                         # an enum's codec takes its number, and not its address
     if (_jt_is(ty, n, "IntervalType") == 1) {

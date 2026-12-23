@@ -1,0 +1,263 @@
+# friedmann.cyr — the expansion of the universe: its parameters, the Hubble parameter H(z), the critical density, the
+# deceleration, and time by redshift (cosmology/friedmann.rs).
+# spec: cosmology/friedmann.rs
+#
+# SI units, but for h0, which is in km s⁻¹ Mpc⁻¹. A redshift z is −1 at the far end of time, 0 now, and above 0 in the
+# past. What no expanding universe has is MIMAMSA_ERR_INVALID_COSMOLOGY.
+
+# The densities of a universe over the critical one, today, and how fast it expands: 1.0.1's CosmologicalParameters.
+# Every function that takes them refuses one that is not finite, and an h0 that is not above 0. H(0) is H₀ only where
+# Ω_m + Ω_r + Ω_Λ + Ω_k = 1, which is not checked.
+struct MimamsaCosmologicalParameters {
+    # The Hubble constant (km s⁻¹ Mpc⁻¹).
+    h0: f64;
+    # Matter, dark and baryonic.
+    omega_m: f64;
+    # Radiation: photons, and neutrinos taken as massless.
+    omega_r: f64;
+    # Dark energy, as a cosmological constant.
+    omega_lambda: f64;
+    # Curvature: 1 less the other three, above 0 in an open universe.
+    omega_k: f64;
+}
+
+# Makes `out` the flat universe of Planck 2018: H₀ = 67.4, Ω_m = 0.315, the radiation of 2.7255 K and 3.046 neutrinos
+# (ADR 007 row A13), and an Ω_Λ that makes the sum 1. Returns MIMAMSA_ERR_NONE.
+fn mimamsa_cosmological_parameters_planck2018(out: *MimamsaCosmologicalParameters): i64 {
+    out.h0 = MIMAMSA_H0_KM_S_MPC;
+    out.omega_m = _MIMAMSA_PLANCK2018_OMEGA_M;
+    out.omega_r = _MIMAMSA_PLANCK2018_OMEGA_R;
+    out.omega_lambda = 1.0 - _MIMAMSA_PLANCK2018_OMEGA_M - _MIMAMSA_PLANCK2018_OMEGA_R;
+    out.omega_k = 0.0;
+    return MIMAMSA_ERR_NONE;
+}
+
+# Rust's `Default`: the same universe.
+fn mimamsa_cosmological_parameters_default(out: *MimamsaCosmologicalParameters): i64 {
+    return mimamsa_cosmological_parameters_planck2018(out);
+}
+
+# 1 when space is flat to within 10⁻⁶: Ω_k is 0, and the other three make 1.
+#must_use
+fn mimamsa_cosmological_parameters_is_flat(p: *MimamsaCosmologicalParameters): i64 {
+    if (f64_abs(p.omega_k) < 0.000001) {
+        return f64_abs(p.omega_m + p.omega_r + p.omega_lambda - 1.0) < 0.000001;
+    }
+    return 0;
+}
+
+# The name of the parameter `k`, 0 to 4, for a message.
+#must_use
+#pure
+fn _mimamsa_cosmology_field(k): cstring {
+    match k {
+        0 => { return "h0"; }
+        1 => { return "omega_m"; }
+        2 => { return "omega_r"; }
+        3 => { return "omega_lambda"; }
+        _ => { return "omega_k"; }
+    }
+    return "omega_k";
+}
+
+# MIMAMSA_ERR_NONE when all five are finite and h0 is above 0, and otherwise the refusal of the first that is not
+# finite, or of h0. Their sum is finite only if each of them is, so it settles the usual case.
+fn _mimamsa_cosmology_validate(p: *MimamsaCosmologicalParameters, context: cstring, err: *MimamsaError): i64 {
+    var sum: f64 = p.h0 + p.omega_m + p.omega_r + p.omega_lambda + p.omega_k;
+    if (_mimamsa_is_finite(sum) == 1 && p.h0 > 0.0) { return MIMAMSA_ERR_NONE; }
+    var fields = p;
+    var k = 0;
+    while (k < 5) {
+        var x: f64 = load64(fields + 8 * k);
+        if (_mimamsa_is_finite(x) == 0) {
+            var name = _mimamsa_cosmology_field(k);
+            #ifdef MIMAMSA_LOGGING
+            _mimamsa_event(SK_WARN, "hisab_mimamsa::cosmology::friedmann", "non-finite cosmological parameter",
+              "name={q} value={:?} context={q}", name, x, context);
+            #endif
+            return _mimamsa_fail(err, MIMAMSA_ERR_INVALID_COSMOLOGY, "{s}: {s} is {}", context, name, x);
+        }
+        k = k + 1;
+    }
+    if (p.h0 <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::cosmology::friedmann", "h0 must be positive", "h0={:?} context={q}",
+          p.h0, context);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_INVALID_COSMOLOGY, "{s}: h0 must be positive (got {})", context, p.h0);
+    }
+    return MIMAMSA_ERR_NONE;
+}
+
+# E² = H²/H₀² where 1 + z is `z1`.
+#must_use
+fn _mimamsa_e2_at(p: *MimamsaCosmologicalParameters, z1: f64): f64 {
+    return ((p.omega_r * z1 + p.omega_m) * z1 + p.omega_k) * (z1 * z1) + p.omega_lambda;
+}
+
+# E² at the redshift `z`.
+#must_use
+fn _mimamsa_e2(p: *MimamsaCosmologicalParameters, z: f64): f64 { return _mimamsa_e2_at(p, 1.0 + z); }
+
+# H₀ (s⁻¹).
+#must_use
+fn _mimamsa_h0_si(p: *MimamsaCosmologicalParameters): f64 { return p.h0 / MIMAMSA_MPC_IN_KM; }
+
+# MIMAMSA_ERR_NONE for a finite z of −1 or more. Below −1 the scale factor would be negative.
+fn _mimamsa_require_physical_redshift(z: f64, context: cstring, err: *MimamsaError): i64 {
+    var e = mimamsa_require_finite(z, context, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (z < -1.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::cosmology::friedmann", "z < -1 is unphysical", "z={:?} context={q}", z,
+          context);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_INVALID_COSMOLOGY, "{s}: z < -1 is unphysical (got {})", context, z);
+    }
+    return MIMAMSA_ERR_NONE;
+}
+
+# H(z) = H₀ √(Ω_r(1+z)⁴ + Ω_m(1+z)³ + Ω_k(1+z)² + Ω_Λ) (s⁻¹) at `out`, for z of −1 or more. A z at which H² is below 0,
+# which no expanding universe of these parameters reaches, is MIMAMSA_ERR_INVALID_COSMOLOGY.
+fn mimamsa_hubble_parameter(out, params: *MimamsaCosmologicalParameters, z: f64, err: *MimamsaError): i64 {
+    var e = _mimamsa_require_physical_redshift(z, "hubble_parameter", err);
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_cosmology_validate(params, "hubble_parameter", err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var e2: f64 = _mimamsa_e2(params, z);
+    if (e2 < 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::cosmology::friedmann", "hubble_parameter: H² < 0", "z={:?} e2={:?}", z,
+          e2);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_INVALID_COSMOLOGY, "hubble_parameter: H²(z) < 0 at z = {}", z);
+    }
+    return mimamsa_ensure_finite(out, _mimamsa_h0_si(params) * f64_sqrt(e2), "hubble_parameter", err);
+}
+
+# How many steps a node of the rule below comes from the one before it, until it is taken from exp again.
+const _MIMAMSA_NODE_STEPS = 16;
+
+# ∫ dz/((1+z)H) (s) from 0 to `z` at `out`, or with a `weight` of 1, ∫ dz/H: Simpson's rule in x = ln(1 + z) with `n`
+# steps, which is 2n + 1 values of H. In x the integrand is smooth over the whole of the expansion, so the error falls
+# as n⁻⁴ even for z of 1,000. An `n` below 1 is MIMAMSA_ERR_COMPUTATION, and the time taken grows with it.
+#
+# The nodes are geometric in 1 + z: with r = e^h, the next is r times the last, and the midpoint √r times it. That
+# spares an exp for each, but the error of r grows with every step. So each 16th node is taken from exp again, and the
+# terms are summed by Neumaier's method: more steps then never cost digits (ADR 007 row A5). The last node is 1 + z
+# itself.
+#
+# The integrand, 1/E or (1 + z)/E, is written out in the loop with _mimamsa_e2_at's formula: a call for each of its
+# values more than doubles the time.
+fn _mimamsa_integrate_ln1pz(out, p: *MimamsaCosmologicalParameters, z: f64, n, weight, context: cstring,
+  err: *MimamsaError): i64 {
+    var e = mimamsa_require_finite(z, context, err);
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_cosmology_validate(p, context, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (n < 1) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::cosmology::friedmann", "integration needs at least one step",
+          "context={q}", context);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "{s}: n must be at least 1", context);
+    }
+    if (z <= -1.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::cosmology::friedmann", "integration requires z > -1",
+          "z={:?} context={q}", z, context);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_INVALID_COSMOLOGY, "{s}: z must be > -1 (got {})", context, z);
+    }
+    var h: f64 = _mimamsa_log1p(z) / f64_from(n);
+    var ratio: f64 = _mimamsa_exp(h);
+    var half_ratio: f64 = _mimamsa_exp(0.5 * h);
+    var left: f64 = 1.0;
+    var right: f64 = 1.0;
+    var sum: f64 = 0.0;
+    var lost: f64 = 0.0;                                             # what the additions to `sum` have rounded off
+    var f_left: f64 = 1.0 / f64_sqrt(_mimamsa_e2_at(p, 1.0));
+    var omega_m: f64 = p.omega_m;
+    var omega_r: f64 = p.omega_r;
+    var omega_lambda: f64 = p.omega_lambda;
+    var omega_k: f64 = p.omega_k;
+    var i = 1;
+    while (i <= n) {
+        if (i == n) {
+            right = 1.0 + z;
+        } elif (i % _MIMAMSA_NODE_STEPS == 0) {
+            right = _mimamsa_exp(f64_from(i) * h);
+        } else {
+            right = left * ratio;
+        }
+        var mid: f64 = left * half_ratio;
+        var f_mid: f64 = 1.0;
+        var f_right: f64 = 1.0;
+        if (weight == 1) {
+            f_mid = mid;
+            f_right = right;
+        }
+        f_mid = f_mid / f64_sqrt(((omega_r * mid + omega_m) * mid + omega_k) * (mid * mid) + omega_lambda);
+        f_right = f_right / f64_sqrt(((omega_r * right + omega_m) * right + omega_k) * (right * right) + omega_lambda);
+        var term: f64 = f_left + 4.0 * f_mid + f_right;
+        var next: f64 = sum + term;
+        if (f64_abs(sum) >= f64_abs(term)) {
+            lost = lost + ((sum - next) + term);
+        } else {
+            lost = lost + ((term - next) + sum);
+        }
+        sum = next;
+        f_left = f_right;
+        left = right;
+        i = i + 1;
+    }
+    return mimamsa_ensure_finite(out, (sum + lost) * h / 6.0 / _mimamsa_h0_si(p), context, err);
+}
+
+# The critical density 3H²/(8πG) (kg/m³) at `out`, for H in s⁻¹. The constants come first, so that H² does not underflow
+# (ADR 007 row A7).
+fn mimamsa_critical_density(out, h: f64, err: *MimamsaError): i64 {
+    var e = mimamsa_require_finite(h, "critical_density", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var k: f64 = 3.0 / (8.0 * _MIMAMSA_PI * MIMAMSA_G);
+    return mimamsa_ensure_finite(out, k * h * h, "critical_density", err);
+}
+
+# The deceleration parameter today, q₀ = Ω_m/2 + Ω_r − Ω_Λ, at `out`: below 0 where the expansion speeds up.
+fn mimamsa_deceleration_parameter_now(out, params: *MimamsaCosmologicalParameters, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::cosmology::friedmann::deceleration_parameter_now");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = _mimamsa_cosmology_validate(params, "deceleration_parameter_now", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var q: f64 = params.omega_m / 2.0 + params.omega_r - params.omega_lambda;
+    return mimamsa_ensure_finite(out, q, "deceleration_parameter_now", err);
+}
+
+# The time ∫₀^z_max dz/((1+z)H) (s) at `out` since the redshift `z_max`, which goes to the age of the universe as z_max
+# grows. For Planck 2018 the time before z = 1100 is less than 0.4 million years, 3·10⁻⁵ of the age. `n` is the number
+# of steps, at least 1: 100 give the time since z = 1100 to 2·10⁻⁹ of itself. z_max must be above −1.
+fn mimamsa_age_of_universe(out, params: *MimamsaCosmologicalParameters, z_max: f64, n, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_DEBUG, "hisab_mimamsa::cosmology::friedmann::age_of_universe");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    return _mimamsa_integrate_ln1pz(out, params, z_max, n, 0, "age_of_universe", err);
+}
+
+# ── JSON ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# CosmologicalParameters' five fields, in order (src/json.cyr's records of numbers).
+const _MIMAMSA_COSMOLOGY_SHAPE = "1h0\01omega_m\01omega_r\01omega_lambda\01omega_k\0";
+
+# Appends `p` as serde_json writes 1.0.1's CosmologicalParameters. Returns MIMAMSA_ERR_NONE or
+# MIMAMSA_ERR_OUT_OF_MEMORY, with `out` as it was.
+fn mimamsa_cosmological_parameters_to_json(p: *MimamsaCosmologicalParameters, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_put_record(out, p, _MIMAMSA_COSMOLOGY_SHAPE);
+}
+
+# Reads the `n` bytes at `p` as 1.0.1 reads a CosmologicalParameters, by name or by position. An h0 that is not above 0
+# is read, and refused where it is used, as in 1.0.1. Anything else is MIMAMSA_ERR_DESERIALIZE with the reason, and
+# `out` is then as it was.
+fn mimamsa_cosmological_parameters_from_json(out: *MimamsaCosmologicalParameters, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_record(out, _MIMAMSA_COSMOLOGY_SHAPE, p, n, err);
+}

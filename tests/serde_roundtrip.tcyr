@@ -71,6 +71,24 @@ fn records() {
     return 0;
 }
 
+# rust tests/serde_roundtrip.rs: roundtrip_cosmological_parameters
+fn cosmology() {
+    test_group("CosmologicalParameters");
+    var p: MimamsaCosmologicalParameters;
+    var back: MimamsaCosmologicalParameters;
+    var out: MimamsaBuf;
+    mimamsa_buf_init(&out, 0);
+    var e = mimamsa_cosmological_parameters_planck2018(&p) | mimamsa_cosmological_parameters_to_json(&p, &out);
+    var want = "{\"h0\":67.4,\"omega_m\":0.315,\"omega_r\":0.00009209605450980756,"
+        + "\"omega_lambda\":0.6849079039454903,\"omega_k\":0.0}";
+    assert_eq(e == MIMAMSA_ERR_NONE && out.len == strlen(want) && memeq(out.ptr, want, out.len) == 1, 1, want);
+    e = mimamsa_cosmological_parameters_from_json(&back, out.ptr, out.len, 0);
+    var same = memeq(&p, &back, sizeof(MimamsaCosmologicalParameters));
+    assert_eq(e == MIMAMSA_ERR_NONE && same == 1, 1, "... reads back the same");
+    mimamsa_buf_drop(&out);
+    return 0;
+}
+
 # rust tests/serde_roundtrip.rs: roundtrip_interval_type, roundtrip_metric_signature, roundtrip_spacetime_metric
 # rust tests/serde_roundtrip.rs: roundtrip_geodesic_type
 fn enums() {
@@ -91,6 +109,7 @@ fn main(): i64 {
     alloc_init();
     four_vector();
     records();
+    cosmology();
     enums();
     return assert_summary();
 }

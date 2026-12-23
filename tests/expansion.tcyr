@@ -1,0 +1,132 @@
+# expansion.tcyr — 1.0.1's thirteen tests of cosmology/expansion.rs, each held at least as tightly. Every value is the
+# golden module `expansion`'s.
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/friedmann.cyr"
+include "src/expansion.cyr"
+include "tests/check.cyr"
+
+const GYR = 31557600000000000.0;                        # 1.0.1's 10⁹ years of 365.25 days (s)
+const MPC = 30856775814913670000000.0;                  # MIMAMSA_MPC_IN_KM, in m
+
+# rust src/cosmology/expansion.rs: test_scale_factor_now, test_scale_factor_cmb, test_cmb_temperature_now
+# rust src/cosmology/expansion.rs: test_cmb_temperature_decoupling, test_roundtrip_scale_factor_redshift
+fn scale() {
+    test_group("the scale factor and the temperature");
+    var x: f64 = 0.0;
+    assert(got(mimamsa_scale_factor(&x, 0.0, 0), &x) == 1.0, "a is 1 now");
+    var a: f64 = got(mimamsa_scale_factor(&x, 1100.0, 0), &x);
+    assert(off(a, 0.0009082652134423251) < 0.000000000000001, "... and was 1/1101 when the background was sent");
+    assert(got(mimamsa_cmb_temperature(&x, 0.0, 0), &x) == 2.7255, "it is at 2.7255 K now");
+    var t: f64 = got(mimamsa_cmb_temperature(&x, 1100.0, 0), &x);
+    assert(off(t, 3000.7755) < 0.000000000000001, "... and was at 3,000 K then");
+    assert(got(mimamsa_cmb_temperature(&x, -1.0, 0), &x) == 0.0, "... and goes to 0");
+    a = got(mimamsa_scale_factor(&x, 2.5, 0), &x);
+    assert(f64_abs(got(mimamsa_redshift_from_scale_factor(&x, a, 0), &x) - 2.5) < 0.000000000000001, "there and back");
+    return 0;
+}
+
+# rust src/cosmology/expansion.rs: test_comoving_distance_z1, test_comoving_distance_reference_value
+# rust src/cosmology/expansion.rs: test_hubble_distance, test_lookback_time_z1
+# rust src/cosmology/expansion.rs: test_angular_diameter_distance_turnover
+fn distances() {
+    test_group("distances and times in Planck's universe");
+    var p: MimamsaCosmologicalParameters;
+    var x: f64 = 0.0;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    var fine: f64 = got(mimamsa_comoving_distance(&x, &p, 1.0, 1000, 0), &x);
+    assert(off(fine / MPC, 3400.9356378350735) < 0.000000000000001, "3,400.94 Mpc to z = 1");
+    var coarse: f64 = got(mimamsa_comoving_distance(&x, &p, 1.0, 100, 0), &x);
+    assert(off(coarse, fine) < 0.000000000005 && f64_abs(coarse / MPC - 3400.938) < 0.01, "... by 100 steps too");
+    var reach: f64 = got(mimamsa_hubble_distance(&x, &p, 0), &x);
+    assert(off(reach / MPC, 4447.959317507418) < 0.000000000000001, "c/H₀ is 4,448 Mpc");
+    var ago: f64 = got(mimamsa_lookback_time(&x, &p, 1.0, 1000, 0), &x);
+    assert(off(ago / GYR, 7.949944828224486) < 0.000000000000001, "7.95 billion years to z = 1");
+    var near: f64 = got(mimamsa_angular_diameter_distance(&x, &p, 1.0, 1000, 0), &x);
+    var most: f64 = got(mimamsa_angular_diameter_distance(&x, &p, 1.6, 1000, 0), &x);
+    var far: f64 = got(mimamsa_angular_diameter_distance(&x, &p, 3.0, 1000, 0), &x);
+    assert(most > near && most > far, "a body looks smallest near z = 1.6");
+    return 0;
+}
+
+# Mattig's closed form of the luminosity distance without Λ or radiation, over the Hubble distance:
+# (q₀z + (q₀ − 1)(√(1 + 2q₀z) − 1))/q₀², q₀ = Ω_m/2.
+fn mattig(q0: f64, z: f64): f64 {
+    return (q0 * z + (q0 - 1.0) * (f64_sqrt(1.0 + 2.0 * q0 * z) - 1.0)) / (q0 * q0);
+}
+
+# rust src/cosmology/expansion.rs: test_open_universe_matches_mattig, test_closed_universe_transverse_shorter
+fn curved() {
+    test_group("curved space");
+    var p: MimamsaCosmologicalParameters;
+    var x: f64 = 0.0;
+    var fits = 0;
+    var k = 0;
+    while (k < 6) {
+        if (k < 3) { cosmos(&p, 70.0, 0.3, 0.0, 0.0, 0.7); } else { cosmos(&p, 70.0, 1.3, 0.0, 0.0, -0.3); }
+        var z: f64 = 0.5;
+        if (k % 3 == 1) { z = 2.0; }
+        if (k % 3 == 2) { z = 10.0; }
+        var exact: f64 = got(mimamsa_hubble_distance(&x, &p, 0), &x) * mattig(0.5 * p.omega_m, z);
+        var d_l: f64 = got(mimamsa_luminosity_distance(&x, &p, z, 400, 0), &x);
+        var along: f64 = got(mimamsa_comoving_distance(&x, &p, z, 400, 0), &x);
+        if (off(d_l, exact) < 0.0000000000005 && off((1.0 + z) * along, exact) > 0.001) { fits = fits + 1; }
+        k = k + 1;
+    }
+    assert_eq(fits, 6, "Mattig's closed form, open and closed, which the distance along the line of sight misses");
+    var d_c: f64 = got(mimamsa_comoving_distance(&x, &p, 2.0, 200, 0), &x);
+    var d_m: f64 = got(mimamsa_transverse_comoving_distance(&x, &p, 2.0, 200, 0), &x);
+    assert(d_m < d_c, "in a closed universe the distance across is shorter");
+    cosmos(&p, 70.0, 0.3, 0.0, 0.0, 0.7);
+    d_c = got(mimamsa_comoving_distance(&x, &p, 2.0, 200, 0), &x);
+    d_m = got(mimamsa_transverse_comoving_distance(&x, &p, 2.0, 200, 0), &x);
+    assert(d_m > d_c, "... in an open one longer");
+    mimamsa_cosmological_parameters_planck2018(&p);
+    d_c = got(mimamsa_comoving_distance(&x, &p, 2.0, 200, 0), &x);
+    d_m = got(mimamsa_transverse_comoving_distance(&x, &p, 2.0, 200, 0), &x);
+    assert(d_m == d_c, "... and in a flat one the same");
+    return 0;
+}
+
+# rust src/cosmology/expansion.rs: test_unphysical_inputs_rejected
+fn refused() {
+    test_group("what is refused");
+    var p: MimamsaCosmologicalParameters;
+    var x: f64 = 7.0;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    assert_eq(mimamsa_comoving_distance(&x, &p, 1.0, 0, 0), MIMAMSA_ERR_COMPUTATION, "a distance by no step");
+    assert_eq(mimamsa_lookback_time(&x, &p, 1.0, 0, 0), MIMAMSA_ERR_COMPUTATION, "... or a time");
+    assert_eq(mimamsa_comoving_distance(&x, &p, -1.0, 10, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "one to z = −1");
+    assert_eq(mimamsa_scale_factor(&x, -2.0, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "a scale factor below z = −1");
+    assert_eq(mimamsa_scale_factor(&x, -1.0, 0), MIMAMSA_ERR_COMPUTATION, "... and at it, where a is infinite");
+    assert_eq(mimamsa_redshift_from_scale_factor(&x, 0.0, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "a = 0");
+    assert_eq(mimamsa_redshift_from_scale_factor(&x, -0.5, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "... and below");
+    assert_eq(mimamsa_cmb_temperature(&x, -1.5, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "a temperature below z = −1");
+    p.h0 = 0.0;
+    assert_eq(mimamsa_hubble_distance(&x, &p, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "h0 = 0");
+    p.h0 = 1.0 / 0.0;
+    assert_eq(mimamsa_hubble_distance(&x, &p, 0), MIMAMSA_ERR_NON_FINITE, "an infinite h0");
+    assert(x == 7.0, "... with nothing written");
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    scale();
+    distances();
+    curved();
+    refused();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

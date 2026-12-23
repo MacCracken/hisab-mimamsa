@@ -13,6 +13,16 @@ fn got(code, out): f64 {
 #must_use
 fn off(a: f64, b: f64): f64 { return f64_abs(a / b - 1.0); }
 
+# Fills the CosmologicalParameters at `p` with h0, Ω_m, Ω_r, Ω_Λ and Ω_k.
+fn cosmos(p, h0: f64, m: f64, r: f64, l: f64, k: f64): i64 {
+    store64(p, load64(&h0));
+    store64(p + 8, load64(&m));
+    store64(p + 16, load64(&r));
+    store64(p + 24, load64(&l));
+    store64(p + 32, load64(&k));
+    return 0;
+}
+
 const HOSTILE = 10;
 
 # 1.0.1's HOSTILE: NaN, ±∞, ±0, the ends of the range, the epsilon, −1 and 10⁻³⁰⁰, for k = 0 to 9.

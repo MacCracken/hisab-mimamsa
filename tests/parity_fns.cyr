@@ -20,6 +20,7 @@ fn _par_fn(p, n, err: *MimamsaError, text: *MimamsaBuf): i64 {
     var x2: f64 = load64(in_at + 16);
     var x3: f64 = load64(in_at + 24);
     var x4: f64 = load64(in_at + 32);
+    var x5: f64 = load64(in_at + 40);
     if (_par_eq(p, n, "relativity::lorentz::lorentz_factor") == 1) {
         var code = mimamsa_lorentz_factor(&out, x0, err);
         _par_silent(code, mimamsa_lorentz_factor(&again, x0, 0), &out, &again, 1);
@@ -189,6 +190,103 @@ fn _par_fn(p, n, err: *MimamsaError, text: *MimamsaBuf): i64 {
     if (_par_eq(p, n, "relativity::lensing::critical_surface_density") == 1) {
         var code = mimamsa_critical_surface_density(&out, x0, x1, err);
         _par_silent(code, mimamsa_critical_surface_density(&again, x0, x1, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "cosmology::friedmann::CosmologicalParameters::planck2018") == 1) {
+        var code = mimamsa_cosmological_parameters_planck2018(&out);
+        return 1 + _par_got_code(code, &out, "fffff", err, text);
+    }
+    if (_par_eq(p, n, "cosmology::friedmann::CosmologicalParameters::default") == 1) {
+        var code = mimamsa_cosmological_parameters_default(&out);
+        return 1 + _par_got_code(code, &out, "fffff", err, text);
+    }
+    if (_par_eq(p, n, "cosmology::friedmann::CosmologicalParameters::is_flat") == 1) {
+        var r0: MimamsaCosmologicalParameters;
+        memcpy(&r0, in_at + 0, 40);
+        return 1 + _par_got(105, mimamsa_cosmological_parameters_is_flat(&r0));
+    }
+    if (_par_eq(p, n, "cosmology::friedmann::hubble_parameter") == 1) {
+        var r0: MimamsaCosmologicalParameters;
+        memcpy(&r0, in_at + 0, 40);
+        var code = mimamsa_hubble_parameter(&out, &r0, x5, err);
+        _par_silent(code, mimamsa_hubble_parameter(&again, &r0, x5, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "cosmology::friedmann::critical_density") == 1) {
+        var code = mimamsa_critical_density(&out, x0, err);
+        _par_silent(code, mimamsa_critical_density(&again, x0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "cosmology::friedmann::deceleration_parameter_now") == 1) {
+        var r0: MimamsaCosmologicalParameters;
+        memcpy(&r0, in_at + 0, 40);
+        var code = mimamsa_deceleration_parameter_now(&out, &r0, err);
+        _par_silent(code, mimamsa_deceleration_parameter_now(&again, &r0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "cosmology::friedmann::age_of_universe") == 1) {
+        var r0: MimamsaCosmologicalParameters;
+        memcpy(&r0, in_at + 0, 40);
+        var code = mimamsa_age_of_universe(&out, &r0, x5, load64(in_at + 48), err);
+        _par_silent(code, mimamsa_age_of_universe(&again, &r0, x5, load64(in_at + 48), 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "cosmology::expansion::comoving_distance") == 1) {
+        var r0: MimamsaCosmologicalParameters;
+        memcpy(&r0, in_at + 0, 40);
+        var code = mimamsa_comoving_distance(&out, &r0, x5, load64(in_at + 48), err);
+        _par_silent(code, mimamsa_comoving_distance(&again, &r0, x5, load64(in_at + 48), 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "cosmology::expansion::transverse_comoving_distance") == 1) {
+        var r0: MimamsaCosmologicalParameters;
+        memcpy(&r0, in_at + 0, 40);
+        var code = mimamsa_transverse_comoving_distance(&out, &r0, x5, load64(in_at + 48), err);
+        _par_silent(code, mimamsa_transverse_comoving_distance(&again, &r0, x5, load64(in_at + 48), 0), &out, &again,
+          1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "cosmology::expansion::luminosity_distance") == 1) {
+        var r0: MimamsaCosmologicalParameters;
+        memcpy(&r0, in_at + 0, 40);
+        var code = mimamsa_luminosity_distance(&out, &r0, x5, load64(in_at + 48), err);
+        _par_silent(code, mimamsa_luminosity_distance(&again, &r0, x5, load64(in_at + 48), 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "cosmology::expansion::angular_diameter_distance") == 1) {
+        var r0: MimamsaCosmologicalParameters;
+        memcpy(&r0, in_at + 0, 40);
+        var code = mimamsa_angular_diameter_distance(&out, &r0, x5, load64(in_at + 48), err);
+        _par_silent(code, mimamsa_angular_diameter_distance(&again, &r0, x5, load64(in_at + 48), 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "cosmology::expansion::lookback_time") == 1) {
+        var r0: MimamsaCosmologicalParameters;
+        memcpy(&r0, in_at + 0, 40);
+        var code = mimamsa_lookback_time(&out, &r0, x5, load64(in_at + 48), err);
+        _par_silent(code, mimamsa_lookback_time(&again, &r0, x5, load64(in_at + 48), 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "cosmology::expansion::hubble_distance") == 1) {
+        var r0: MimamsaCosmologicalParameters;
+        memcpy(&r0, in_at + 0, 40);
+        var code = mimamsa_hubble_distance(&out, &r0, err);
+        _par_silent(code, mimamsa_hubble_distance(&again, &r0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "cosmology::expansion::scale_factor") == 1) {
+        var code = mimamsa_scale_factor(&out, x0, err);
+        _par_silent(code, mimamsa_scale_factor(&again, x0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "cosmology::expansion::redshift_from_scale_factor") == 1) {
+        var code = mimamsa_redshift_from_scale_factor(&out, x0, err);
+        _par_silent(code, mimamsa_redshift_from_scale_factor(&again, x0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "cosmology::expansion::cmb_temperature") == 1) {
+        var code = mimamsa_cmb_temperature(&out, x0, err);
+        _par_silent(code, mimamsa_cmb_temperature(&again, x0, 0), &out, &again, 1);
         return 1 + _par_got_code(code, &out, "f", err, text);
     }
     return 0;

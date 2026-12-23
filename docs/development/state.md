@@ -22,9 +22,10 @@ The plan of record is [`hisab-mimamsa-port-plan.md`](hisab-mimamsa-port-plan.md)
 | M1 part 1: the constants, the math wrappers, a number's text, the bundle, the golden replay | done 2026-12-22 (b4e9378) |
 | M1 part 2: owned memory, errors, JSON parts, logging. It closes M1 | done 2026-12-23 (ff0b4e1) |
 | M2 part 1: `lorentz` and `metric`, the first physics | done 2026-12-23 (5c550c8) |
-| M2 part 2: `black_hole`, `geodesic`, `lensing`. It closes M2 | done 2026-12-23, awaiting the maintainer's commit |
-| M3: `friedmann` and `expansion` | next |
-| M4–M7 | — |
+| M2 part 2: `black_hole`, `geodesic`, `lensing`. It closes M2 | done 2026-12-23 (67dcd5c) |
+| M3: `friedmann` and `expansion`, in one part | done 2026-12-23, awaiting the maintainer's commit |
+| M4: the quantum fields, in two parts | next |
+| M5–M7 | — |
 
 **The constants are settled**: the maintainer accepted R10 to R13 on 2026-12-22 (plan §14). `src/constants.cyr` is generated from them.
 
@@ -157,6 +158,28 @@ to A14.
   name the examples (M7) and the guides' code blocks. The CI job's commands pass on a fresh copy of the files git would commit; the workflow
   itself has not run, which needs a push.
 
+### M3, 2026-12-23
+
+- **`src/friedmann.cyr`**: `MimamsaCosmologicalParameters` with Planck 2018's values, H(z), the critical density, the deceleration today, and the
+  age by Simpson's rule in ln(1 + z). **`src/expansion.cyr`**: the comoving, transverse, luminosity and angular diameter distances, the lookback
+  time, Hubble's distance, the scale factor and its redshift, and the background's temperature.
+- **The formulas are the model's**, and [ADR 007](../adr/007-port-divergences.md) has no new row: A5 has the rule's sum, A7 the critical density,
+  A13 the preset's Ω_r. In the model one test changed, so that it refuses a negative step count as the port does (row 7), and one division, which
+  raised Python's error where IEEE gives an infinity.
+- **The error of the rule itself** at 100 steps, against 10,000: 1.7·10⁻⁹ of the age since z = 1100, 6.6·10⁻⁹ of the distance there, and 4.6·10⁻¹²
+  of the distance to z = 1. 1.0.1's test value for the age, 13.790356 Gyr, belongs to its old Ω_r. The suite holds both, each with its own
+  radiation.
+- **19,090 golden rows**, bit for bit on the three targets.
+- **M3 is closed**: its 50 tests, 3 benches and 36 public items are all there, and the gates now require them.
+- **The integrand stands in the rule's loop**, not in a function of its own: that call took more than half of the time. The benches are still 11
+  to 12 times Rust's ([figures](../benchmarks-rust-v-cyrius.md)).
+- **A second numeric fuzz harness**, `tests/cosmology.fcyr`: 60,000 calls on random universes, redshifts beside −1, and up to 80 steps. The two
+  share `tests/random.cyr`. It also holds what one function gives by another, such as d_L = (1 + z) d_M.
+- **81 faults planted in copies are all reported**, at the first planting.
+- **Checks**, at 6.7.24: `gates.sh` is green, 55 steps in 738 seconds on a busy host. The run before it failed one step, because `/tmp` was at
+  its quota: `TMPDIR` on a disk avoids that. The suites run all 79 public functions. The gate skips by name the examples (M7) and the guides' code
+  blocks. The CI job's commands pass on a fresh copy of the files git would commit; the workflow itself has not run, which needs a push.
+
 ## Toolchain
 
 - **Cyrius pin**: 6.7.24 (`cyrius.cyml` `[package].cyrius`), hisab 3.6.0's own
@@ -167,15 +190,16 @@ to A14.
 - **Rust spec**: 5,660 lines in `src/`, of which 2,177 are library code (plan §1), and 2,120 in `tests/`, `examples/` and `benches/`. Frozen
   at `rust-old/`.
 - **Cyrius port**: `constants`, `crmath_ext`, `mathx`, `numtext`, `owned`, `error`, `logging`, `json`, `lorentz`,
-  `metric`, `black_hole`, `geodesic` and `lensing`, 2,451 lines as a bundle, and the scaffold's binary, `src/main.cyr`.
+  `metric`, `black_hole`, `geodesic`, `lensing`,
+  `friedmann` and `expansion`, 2,841 lines as a bundle, and the scaffold's binary, `src/main.cyr`.
 
 ## Tests
 
-1,040 assertions in 16 suites: `mathx` 393, `logging` 228, `crmath` 61, `foundation` 60, `lorentz` 55, `buffers` 34, `adversarial` 32, `geodesic`
-27, `metric` 26, `black_hole` 25, `lensing` 21, `invariants` 21, `serde_roundtrip` 19, `constants` 14, `hisab` 10 and `parity` 14, which replays
-the corpus (40,054 rows; `logging` replays its own 560). `adversarial`, `invariants` and `serde_roundtrip` run on the bundle, as a consumer takes
-it. The [Rust test ledger](rust-test-ledger.md) stands at 114 of 360 (222 unit, 74 adversarial, 34 invariant, 17 serde, 4 integration, 9 doc), and
-the public surface at 142 of 369 items: M1's 33 and M2's 105 are all there. The total was 366 before the three logged return values were counted.
+1,205 assertions in 18 suites: `mathx` 393, `logging` 310, `crmath` 61, `foundation` 60, `lorentz` 55, `adversarial` 41, `buffers` 34, `friedmann`
+34, `invariants` 31, `geodesic` 27, `metric` 26, `expansion` 26, `black_hole` 25, `lensing` 21, `serde_roundtrip` 21, `constants` 14, `hisab` 10
+and `parity` 16, which replays the corpus (59,144 rows; `logging` replays its own 560). `adversarial`, `invariants` and `serde_roundtrip` run on
+the bundle, as a consumer takes it. The [Rust test ledger](rust-test-ledger.md) stands at 164 of 360 (222 unit, 74 adversarial, 34 invariant, 17
+serde, 4 integration, 9 doc), and the public surface at 175 of 369 items: those of M1 (33), M2 (105) and M3 (36) are all there.
 
 ## Dependencies
 
@@ -193,6 +217,7 @@ No project beside this one on the maintainer's machine names hisab-mimamsa in it
 
 ## Next
 
-M3 (plan §7): `friedmann` and `expansion`, whose truth and models stand since M0 part 3. M4 needs only M1, and could go first.
+M4 (plan §7), the quantum fields: momenta, propagators, couplings, the vacuum and the diagrams, in two parts. Their truth and models stand since
+M0 part 3.
 
 `rust-old/` is still needed: `spec_facts.py --check` compares the record with it.

@@ -1,0 +1,67 @@
+# cosmology.bcyr — the twins of 1.0.1's criterion benches of cosmology, on the same arguments
+# (docs/benchmarks-rust-v-cyrius.md).
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/friedmann.cyr"
+include "src/expansion.cyr"
+
+const CALLS = 2048;       # calls a window
+const WINDOWS = 15;       # the least of these is the figure to read on a busy host
+
+var redshift: f64 = 0.0;  # the arguments, from memory as criterion's black_box has them
+var params: f64[5];
+var out: f64 = 0.0;
+var sink = 0;
+
+# One call by number; 0 is the loop's floor.
+fn call(which): i64 {
+    match which {
+        # rust benches/benchmarks.rs: age_of_universe_z1100_n100
+        1 => { return mimamsa_age_of_universe(&out, &params, redshift, 100, 0); }
+        # rust benches/benchmarks.rs: comoving_distance_z1_n100
+        2 => { return mimamsa_comoving_distance(&out, &params, redshift, 100, 0); }
+        # rust benches/benchmarks.rs: luminosity_distance_curved_z1_n100
+        3 => { return mimamsa_luminosity_distance(&out, &params, redshift, 100, 0); }
+        _ => { return 0; }
+    }
+    return 0;
+}
+
+# Times WINDOWS windows of CALLS calls of bench `which` at the redshift z, in Planck's universe with `bent` of its Ω_Λ
+# moved to Ω_k.
+fn measure(name, which, z: f64, bent: f64): i64 {
+    var b = bench_new(name);
+    mimamsa_cosmological_parameters_planck2018(&params);
+    params[4] = bent;
+    params[3] = params[3] - bent;
+    redshift = z;
+    for (var w = 0; w < WINDOWS; w = w + 1) {
+        bench_batch_start(b);
+        for (var i = 0; i < CALLS; i = i + 1) {
+            sink = sink + call(which);
+        }
+        bench_batch_stop(b, CALLS);
+    }
+    bench_report(b);
+    return 0;
+}
+
+# Runs them. A call that failed would add its code to `sink`.
+fn main(): i64 {
+    alloc_init();
+    measure("floor", 0, 1.0, 0.0);
+    measure("age_of_universe_z1100_n100", 1, 1100.0, 0.0);
+    measure("comoving_distance_z1_n100", 2, 1.0, 0.0);
+    measure("luminosity_distance_curved_z1_n100", 3, 1.0, 0.05);
+    return sink != 0;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);
