@@ -1,0 +1,366 @@
+# error.cyr — hisab-mimamsa's errors (D12): a code for the program, and the text Rust 1.0.1's `MimamsaError` carries.
+# spec: error.rs
+#
+# A fallible function returns a code, MIMAMSA_ERR_NONE when it succeeded, and takes an `err: *MimamsaError`, which may
+# be 0, for the text: `var e = mimamsa_require_finite(x, "beta", &err);`. It writes to `err` only when it fails. Codes 1
+# to 9 are 1.0.1's variants in order; the rest are the port's own. They are append-only and never renumbered. Built with
+# -D MIMAMSA_LOGGING, a refusal that 1.0.1 traces emits its event too (src/logging.cyr). (brahmanda 2.1.0's
+# src/error.cyr, for this library's variants.)
+
+enum MimamsaErrorCode {
+    MIMAMSA_ERR_NONE = 0;
+    # A metric's signature is invalid, or its tensor degenerate. No function of this version returns it, as in 1.0.1.
+    MIMAMSA_ERR_INVALID_METRIC = 1;
+    # A coordinate singularity: a radius at or inside a horizon.
+    MIMAMSA_ERR_SINGULARITY = 2;
+    # A speed at or above the speed of light.
+    MIMAMSA_ERR_SUPERLUMINAL = 3;
+    # A negative energy density. No function of this version returns it, as in 1.0.1.
+    MIMAMSA_ERR_NEGATIVE_ENERGY = 4;
+    # A quantity that diverges: a Landau pole, a perfect alignment.
+    MIMAMSA_ERR_DIVERGENCE = 5;
+    # An iteration did not converge. No function of this version returns it, as in 1.0.1.
+    MIMAMSA_ERR_CONVERGENCE_FAILED = 6;
+    # A cosmological parameter, or a redshift, is out of its domain.
+    MIMAMSA_ERR_INVALID_COSMOLOGY = 7;
+    # Any other argument out of its domain, or a result that is not finite.
+    MIMAMSA_ERR_COMPUTATION = 8;
+    # An input is a NaN or an infinity.
+    MIMAMSA_ERR_NON_FINITE = 9;
+    # An allocation was refused, where Rust aborts the process.
+    MIMAMSA_ERR_OUT_OF_MEMORY = 10;
+    # A JSON document was malformed or did not fit the type.
+    MIMAMSA_ERR_DESERIALIZE = 11;
+    # A caller's buffer was too small for the result. No function of this version returns it.
+    MIMAMSA_ERR_BUFFER_TOO_SMALL = 12;
+}
+
+# An error: its code; the iterations of a MIMAMSA_ERR_CONVERGENCE_FAILED; the value of a MIMAMSA_ERR_NON_FINITE, the
+# speed of a MIMAMSA_ERR_SUPERLUMINAL and the density of a MIMAMSA_ERR_NEGATIVE_ENERGY; and its message's bytes. For a
+# MIMAMSA_ERR_NON_FINITE they name what had the value. For a MIMAMSA_ERR_SINGULARITY they are 1.0.1's location and
+# detail, and for a MIMAMSA_ERR_DIVERGENCE its context and detail, with ": " between the two, which no location or
+# context of this library has inside it. Call mimamsa_error_init on a new record before anything else (a struct local
+# starts with whatever the stack held), and mimamsa_error_drop when done with it.
+struct MimamsaError { code; iterations; value: f64; msg: MimamsaBuf; }
+
+# Makes `err` no error, its text to come from the Allocator `owner` (0: the freelist). It frees nothing.
+fn mimamsa_error_init(err: *MimamsaError, owner): i64 {
+    _mimamsa_error_mark(err, MIMAMSA_ERR_NONE);
+    return mimamsa_buf_init(_mimamsa_error_msg(err), owner);
+}
+
+# Frees the message and makes `err` no error.
+fn mimamsa_error_drop(err: *MimamsaError): i64 {
+    _mimamsa_error_mark(err, MIMAMSA_ERR_NONE);
+    return mimamsa_buf_drop(_mimamsa_error_msg(err));
+}
+
+# The message's buffer inside `err`.
+#must_use
+fn _mimamsa_error_msg(err: *MimamsaError): *MimamsaBuf {
+    var p = err;
+    return p + offsetof(MimamsaError, msg);
+}
+
+# Gives `err` the code, and none of the rest of what it held but its message.
+fn _mimamsa_error_mark(err: *MimamsaError, code): i64 {
+    err.code = code;
+    err.iterations = 0;
+    err.value = 0.0;
+    return code;
+}
+
+# Makes `err` the error `code` with the `n` bytes at `p` as its message, as `MimamsaError::Computation(text)` does in
+# Rust. Returns `code`, so a function can end `return mimamsa_error_set(err, …);`. `err` may be 0. A message that cannot
+# be allocated is left empty: the code, which is what a program acts on, stands (ADR 007 row 17). `iterations` and
+# `value` are the caller's to set after it, for the codes that have one.
+fn mimamsa_error_set(err: *MimamsaError, code, p, n): i64 {
+    if (err == 0) { return code; }
+    var m: *MimamsaBuf = _mimamsa_error_msg(err);
+    _mimamsa_error_mark(err, code);
+    m.len = 0;
+    var refused = _mimamsa_buf_append(m, p, n, 1);          # and then the message is still empty
+    return code;
+}
+
+# The name of a code: Rust's variant name for 1 to 9, then the port's own.
+#must_use
+#pure
+fn mimamsa_error_name(code): cstring {
+    match code {
+        MIMAMSA_ERR_NONE => { return "None"; }
+        MIMAMSA_ERR_INVALID_METRIC => { return "InvalidMetric"; }
+        MIMAMSA_ERR_SINGULARITY => { return "Singularity"; }
+        MIMAMSA_ERR_SUPERLUMINAL => { return "Superluminal"; }
+        MIMAMSA_ERR_NEGATIVE_ENERGY => { return "NegativeEnergy"; }
+        MIMAMSA_ERR_DIVERGENCE => { return "Divergence"; }
+        MIMAMSA_ERR_CONVERGENCE_FAILED => { return "ConvergenceFailed"; }
+        MIMAMSA_ERR_INVALID_COSMOLOGY => { return "InvalidCosmology"; }
+        MIMAMSA_ERR_COMPUTATION => { return "Computation"; }
+        MIMAMSA_ERR_NON_FINITE => { return "NonFinite"; }
+        MIMAMSA_ERR_OUT_OF_MEMORY => { return "OutOfMemory"; }
+        MIMAMSA_ERR_DESERIALIZE => { return "Deserialize"; }
+        MIMAMSA_ERR_BUFFER_TOO_SMALL => { return "BufferTooSmall"; }
+        _ => { return "Unknown"; }
+    }
+    return "Unknown";
+}
+
+# What a code's Display text says first.
+#must_use
+#pure
+fn _mimamsa_error_kind(code): cstring {
+    match code {
+        MIMAMSA_ERR_NONE => { return "no error"; }
+        MIMAMSA_ERR_INVALID_METRIC => { return "invalid metric: "; }
+        MIMAMSA_ERR_SINGULARITY => { return "coordinate singularity at "; }
+        MIMAMSA_ERR_SUPERLUMINAL => { return "superluminal velocity: "; }
+        MIMAMSA_ERR_NEGATIVE_ENERGY => { return "negative energy density: "; }
+        MIMAMSA_ERR_DIVERGENCE => { return "divergence in "; }
+        MIMAMSA_ERR_CONVERGENCE_FAILED => { return "convergence failure after "; }
+        MIMAMSA_ERR_INVALID_COSMOLOGY => { return "invalid cosmological parameter: "; }
+        MIMAMSA_ERR_COMPUTATION => { return "computation error: "; }
+        MIMAMSA_ERR_NON_FINITE => { return "non-finite input in "; }
+        MIMAMSA_ERR_OUT_OF_MEMORY => { return "out of memory"; }
+        MIMAMSA_ERR_DESERIALIZE => { return "deserialize error"; }
+        MIMAMSA_ERR_BUFFER_TOO_SMALL => { return "buffer too small"; }
+        _ => { return "unknown error"; }
+    }
+    return "unknown error";
+}
+
+# Appends the error's text to `out`, as Rust's `{}` writes it: "computation error: " and the message, the iterations
+# before a convergence failure's, the value after what had it, and the speed or the density that is all its error says.
+# The port's own codes have a colon only before a message. Returns MIMAMSA_ERR_OUT_OF_MEMORY, with `out` as it was, if
+# the text does not fit.
+#must_use
+fn mimamsa_error_display(err: *MimamsaError, out: *MimamsaBuf): i64 {
+    var m: *MimamsaBuf = _mimamsa_error_msg(err);
+    var before = out.len;
+    var code = err.code;
+    var valued = code == MIMAMSA_ERR_SUPERLUMINAL || code == MIMAMSA_ERR_NEGATIVE_ENERGY;
+    var own = code < MIMAMSA_ERR_INVALID_METRIC || code > MIMAMSA_ERR_NON_FINITE;
+    var e = _mimamsa_buf_cstr(out, _mimamsa_error_kind(code));
+    if (code == MIMAMSA_ERR_CONVERGENCE_FAILED) {
+        e = e | _mimamsa_buf_int(out, err.iterations) | _mimamsa_buf_cstr(out, " iterations: ");
+    }
+    if (own && m.len > 0) { e = e | _mimamsa_buf_cstr(out, ": "); }
+    if (valued == 0) { e = e | _mimamsa_buf_append(out, m.ptr, m.len, 1); }
+    if (code == MIMAMSA_ERR_NON_FINITE) { e = e | _mimamsa_buf_cstr(out, ": "); }
+    if (valued || code == MIMAMSA_ERR_NON_FINITE) { e = e | _mimamsa_buf_display(out, err.value); }
+    if (code == MIMAMSA_ERR_SUPERLUMINAL) { e = e | _mimamsa_buf_cstr(out, " > c"); }
+    if (e != MIMAMSA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# ── building a message ──────────────────────────────────────────────────────────────────────────────────────────────
+
+# Appends `text` with each placeholder replaced by the next of the `count` words at `words`. Returns how many it used,
+# or -1 when memory is refused, with part of the text written. The placeholders for an f64 are Rust's: `{}`, `{:.3e}`
+# and `{:e}`, 1.0.1's messages' three, and `{:?}`, tracing's for a field. Those for what a word does not say are the
+# port's: `{i}` is an integer, `{s}` a C string, and `{q}` one in quotes, as Rust's `{:?}` writes a `&str`. Any other
+# brace is itself, and so is a placeholder with no word left.
+#must_use
+fn _mimamsa_buf_format(out: *MimamsaBuf, text: cstring, words, count): i64 {
+    var k = 0;
+    var p = text;
+    while (load8(p) != 0) {
+        var n = 0;
+        while (load8(p + n) != 0 && load8(p + n) != 123) { n = n + 1; }
+        if (_mimamsa_buf_append(out, p, n, 1) != MIMAMSA_ERR_NONE) { return -1; }
+        p = p + n;
+        if (load8(p) != 0) {
+            var used = 0;
+            if (k < count) { used = _mimamsa_buf_placeholder(out, p + 1, load64(words + 8 * k)); }
+            if (used == 0 && _mimamsa_buf_append(out, p, 1, 1) != MIMAMSA_ERR_NONE) { used = -1; }
+            if (used < 0) { return -1; }
+            if (used > 0) { k = k + 1; }
+            p = p + 1 + used;
+        }
+    }
+    return k;
+}
+
+# Appends `word` as the placeholder at `p`, just past its opening brace, says. Returns how many bytes the rest of the
+# placeholder has, 0 when it is none, or -1 when memory is refused.
+#must_use
+fn _mimamsa_buf_placeholder(out: *MimamsaBuf, p, word): i64 {
+    var x: f64 = word;
+    var e = MIMAMSA_ERR_NONE;
+    var used = 0;
+    var text[_MIMAMSA_F64_TEXT];
+    var n = 0;
+    if (load8(p) == 125) {
+        used = 1;
+        n = _mimamsa_display(x, &text);
+    } elif (_mimamsa_starts(p, "i}") == 1) {
+        used = 2;
+        e = _mimamsa_buf_int(out, word);
+    } elif (_mimamsa_starts(p, "s}") == 1) {
+        used = 2;
+        e = _mimamsa_buf_cstr(out, word);
+    } elif (_mimamsa_starts(p, "q}") == 1) {
+        used = 2;
+        e = _mimamsa_buf_quoted(out, word);
+    } elif (_mimamsa_starts(p, ":e}") == 1) {
+        used = 3;
+        n = _mimamsa_lower_exp(x, &text);
+    } elif (_mimamsa_starts(p, ":?}") == 1) {
+        used = 3;
+        n = fmt_float_debug_buf(word, &text);
+    } elif (_mimamsa_starts(p, ":.3e}") == 1) {
+        used = 5;
+        n = _mimamsa_exp3(x, &text);
+    }
+    if ((e | _mimamsa_buf_append(out, &text, n, 1)) != MIMAMSA_ERR_NONE) { return -1; }
+    return used;
+}
+
+# 1 when the C string `s` starts with the C string `w`.
+#must_use
+fn _mimamsa_starts(s: cstring, w: cstring): i64 {
+    var k = 0;
+    while (load8(w + k) != 0) {
+        if (load8(s + k) != load8(w + k)) { return 0; }
+        k = k + 1;
+    }
+    return 1;
+}
+
+# Appends the C string `s` in quotes, as Rust's Debug writes a `&str`: a quote, a backslash, a tab, a carriage return
+# and a newline escaped by a backslash, the other control characters as `\u{…}`, and the rest as it is.
+#must_use
+fn _mimamsa_buf_quoted(out: *MimamsaBuf, s: cstring): i64 {
+    var e = _mimamsa_buf_cstr(out, "\"");
+    var k = 0;
+    while (load8(s + k) != 0) {
+        var c = load8(s + k);
+        if (c == 34) {
+            e = e | _mimamsa_buf_cstr(out, "\\\"");
+        } elif (c == 92) {
+            e = e | _mimamsa_buf_cstr(out, "\\\\");
+        } elif (c == 9) {
+            e = e | _mimamsa_buf_cstr(out, "\\t");
+        } elif (c == 13) {
+            e = e | _mimamsa_buf_cstr(out, "\\r");
+        } elif (c == 10) {
+            e = e | _mimamsa_buf_cstr(out, "\\n");
+        } elif (c < 32 || c == 127) {
+            var hex = "0123456789abcdef";
+            e = e | _mimamsa_buf_cstr(out, "\\u{");
+            if (c >= 16) { e = e | _mimamsa_buf_append(out, hex + (c >> 4), 1, 1); }
+            e = e | _mimamsa_buf_append(out, hex + (c & 15), 1, 1) | _mimamsa_buf_cstr(out, "}");
+        } else {
+            e = e | _mimamsa_buf_append(out, s + k, 1, 1);
+        }
+        k = k + 1;
+    }
+    return e | _mimamsa_buf_cstr(out, "\"");
+}
+
+# Makes `err` the error `code` with the message that `text` gives, its placeholders replaced by a, b, c and d, as
+# _mimamsa_buf_format does. `err` may be 0. Returns `code`.
+fn _mimamsa_fail(err: *MimamsaError, code, text: cstring, a = 0, b = 0, c = 0, d = 0): i64 {
+    mimamsa_error_set(err, code, 0, 0);
+    if (err == 0) { return code; }
+    var words: i64[4];
+    words[0] = a;
+    words[1] = b;
+    words[2] = c;
+    words[3] = d;
+    var m: *MimamsaBuf = _mimamsa_error_msg(err);
+    if (_mimamsa_buf_format(m, text, &words, 4) < 0) { m.len = 0; }
+    return code;
+}
+
+# Makes `err` the error `code` that carries `value`: a MIMAMSA_ERR_SUPERLUMINAL, a MIMAMSA_ERR_NEGATIVE_ENERGY, or a
+# MIMAMSA_ERR_NON_FINITE in `context`. `err` may be 0. Returns `code`.
+fn _mimamsa_fail_value(err: *MimamsaError, code, value: f64, context: cstring = ""): i64 {
+    mimamsa_error_set(err, code, context, strlen(context));
+    if (err != 0) { err.value = value; }
+    return code;
+}
+
+# ── the checks of error.rs ──────────────────────────────────────────────────────────────────────────────────────────
+
+# MIMAMSA_ERR_NONE when `value` is finite, or MIMAMSA_ERR_NON_FINITE, which names `context` and the value. For inputs.
+fn mimamsa_require_finite(value: f64, context: cstring, err: *MimamsaError): i64 {
+    if (_mimamsa_is_finite(value) == 1) { return MIMAMSA_ERR_NONE; }
+    return _mimamsa_fail_value(err, MIMAMSA_ERR_NON_FINITE, value, context);
+}
+
+# The same for the `n` f64s at `values`, for the first of them that is not finite. A negative `n` is
+# MIMAMSA_ERR_COMPUTATION, where Rust's slice cannot have one.
+fn mimamsa_require_all_finite(values, n, context: cstring, err: *MimamsaError): i64 {
+    if (n < 0) { return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "{s}: a count must not be negative", context); }
+    var k = 0;
+    while (k < n) {
+        var x: f64 = load64(values + 8 * k);
+        if (_mimamsa_is_finite(x) == 0) { return _mimamsa_fail_value(err, MIMAMSA_ERR_NON_FINITE, x, context); }
+        k = k + 1;
+    }
+    return MIMAMSA_ERR_NONE;
+}
+
+# MIMAMSA_ERR_NONE when `value` is finite and above 0. `name` is the parameter's, for the message.
+fn _mimamsa_require_positive(value: f64, name: cstring, context: cstring, err: *MimamsaError): i64 {
+    var e = mimamsa_require_finite(value, context, err);
+    if (e != MIMAMSA_ERR_NONE || value > 0.0) { return e; }
+    return _mimamsa_domain_error(err, value, name, "positive", context);
+}
+
+# MIMAMSA_ERR_NONE when `value` is finite and not below 0. `name` is the parameter's, for the message.
+fn _mimamsa_require_non_negative(value: f64, name: cstring, context: cstring, err: *MimamsaError): i64 {
+    var e = mimamsa_require_finite(value, context, err);
+    if (e != MIMAMSA_ERR_NONE || value >= 0.0) { return e; }
+    return _mimamsa_domain_error(err, value, name, "non-negative", context);
+}
+
+# MIMAMSA_ERR_COMPUTATION "<context>: <name> must be <requirement> (got <value>)", with its event: 1.0.1's domain_error.
+fn _mimamsa_domain_error(err: *MimamsaError, value: f64, name: cstring, requirement: cstring, context: cstring): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_event(SK_WARN, "hisab_mimamsa::error", "input must be {s}", "value={:?} name={q} context={q}", requirement,
+      value, name, context);
+    #endif
+    var text = "{s}: {s} must be {s} (got {})";
+    return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, text, context, name, requirement, value);
+}
+
+# Puts `value` at `out` when it is finite. Otherwise MIMAMSA_ERR_COMPUTATION, which names `context` and the value, with
+# the f64 at `out` as it was. For results: an overflow, or 0/0. Every function that can fail ends with it, so a success
+# never carries a NaN or an infinity (ADR 001).
+fn mimamsa_ensure_finite(out, value: f64, context: cstring, err: *MimamsaError): i64 {
+    if (_mimamsa_is_finite(value) == 0) {
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "{s}: result is {}", context, value);
+    }
+    store64(out, load64(&value));
+    return MIMAMSA_ERR_NONE;
+}
+
+# ── complex numbers ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+# A complex number, as the propagators and amplitudes give and take it (D10, ADR 011): hisab's own layout, with typed
+# fields, so hisab's `cx_*_into` functions take its address as it is.
+struct MimamsaComplex { re: f64; im: f64; }
+
+# MIMAMSA_ERR_NONE when both parts of `z` are finite, or MIMAMSA_ERR_NON_FINITE with the first that is not. For inputs.
+fn mimamsa_require_finite_complex(z: *MimamsaComplex, context: cstring, err: *MimamsaError): i64 {
+    var e = mimamsa_require_finite(z.re, context, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    return mimamsa_require_finite(z.im, context, err);
+}
+
+# Puts `z` at `out`, which may be the same record, when both its parts are finite. Otherwise MIMAMSA_ERR_COMPUTATION,
+# which names `context` and the number, with `out` as it was. For results.
+fn mimamsa_ensure_finite_complex(out: *MimamsaComplex, z: *MimamsaComplex, context: cstring, err: *MimamsaError): i64 {
+    var re: f64 = z.re;
+    var im: f64 = z.im;
+    if (_mimamsa_is_finite(re) == 0 || _mimamsa_is_finite(im) == 0) {
+        var text = "{s}: result has non-finite component ({}{}i)";              # a negative part, or a NaN
+        if (im >= 0.0) { text = "{s}: result has non-finite component ({}+{}i)"; }
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, text, context, re, im);
+    }
+    out.re = re;
+    out.im = im;
+    return MIMAMSA_ERR_NONE;
+}

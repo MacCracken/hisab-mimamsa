@@ -37,6 +37,7 @@ bash scripts/gates.sh                                      # all of it, and the 
 | `constants.py` | P3: each constant rounded once from its definition, against 1.0.1's |
 | `truth/` | the exact mathematics: `real.py` (256-bit arithmetic), `gravity.py`, `fields.py`, `rules.py` (the stepped rules), `signs.py` (Scales 3 to 5, in rationals), and `cases.py`, which samples each function's domain |
 | `model/` (the rest) | the port's binary64 formulas, by module. `v101.py` has 1.0.1's own where they differ, `jsontext.py` its JSON text |
+| `emit/` | the golden modules that are not numbers: `error.py` (the text of each error, the checks of `error.rs`, a message's placeholders), `json.py` on `jsonread.py` (how serde_json reads a document, transcribed), and `logging.py` on `logfilter.py` (tracing-subscriber's `EnvFilter`, transcribed) |
 | `truth_check.py` | the truth gate: the model against the truth, within K = 16 |
 | `milestones.py` | which milestone brings which module; the ledgers read it |
 | `cr_verify.py` | probe P2's first half: `src/mathx.cyr`'s wrappers against MPFR, ganita's functions over this library's arguments, `powi` for n from −4 to 42, and `sinh` over its whole domain |
@@ -50,10 +51,14 @@ bash scripts/gates.sh                                      # all of it, and the 
 
 ## The golden corpus
 
-A row's class says how its value was made: **A** exactly, by integer or rational arithmetic; **C** by one correctly rounded operation of
-MPFR's. The formulas' classes join with their models.
+A row's class says how its value was made: **A** exactly, by integer or rational arithmetic; **B** by one IEEE operation; **C** by one correctly
+rounded operation of MPFR's. The formulas' classes join with their models.
 
 | Module | Rows | Class | What it is |
 |---|---:|---|---|
-| `math` | 2,074 | C | each primitive 1.0.1 calls, on specials, the ends of the kernels' branches and this library's ranges. M1's `mathx` replays it |
-| `text` | 11,737 | A | the eleven forms in which 1.0.1, its examples and serde_json print an f64. P7 prints the same values on every target |
+| `constants` | 25 | A | every constant's bits: 1.0.1's 18, `MIMAMSA_ALPHA_MZ` and the six private ones |
+| `math` | 5,080 | C, B, A | each primitive 1.0.1 calls, on specials, the ends of the kernels' branches and this library's ranges; and Rust's own float methods |
+| `text` | 12,089 | A | the eleven forms in which 1.0.1, its examples and serde_json print an f64. P7 prints the same values on every target |
+| `error` | 1,748 | A | each error's text, what each check of `error.rs` gives, and a message's placeholders |
+| `json` | 5,435 | A | an f64 written; and for an f64 and each of the 23 types, a document's value as 1.x would write it back, or its refusal |
+| `logging` | 560 | A | the level that a `HISAB_MIMAMSA_LOG` value and a default give. `tests/logging.tcyr` replays it |

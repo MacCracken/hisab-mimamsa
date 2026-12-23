@@ -411,3 +411,5 @@ about seven times Rust's whole call. hisab records 6.4 µs for 100 steps of
 - **2026-12-22**: the maintainer accepted R10 to R13 as proposed ("Accept all four"). M1 generates `src/constants.cyr` from them.
 - **2026-12-22**: M1 part 1 is done ("Start M1"): the constants, the math wrappers, a number's text, the first bundle and the golden replay.
   Part 2 has owned memory, errors, the JSON parts and logging. No decision changed.
+- **2026-12-23**: M1 part 2 is done ("Start part 2"), and with it M1: owned memory, errors, the JSON parts and logging. No decision changed.
+  [ADR 007](../adr/007-port-divergences.md) has six more rows, 17 to 22. M2, M3 and M4 can each start now; M2 is next.

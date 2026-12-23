@@ -40,6 +40,12 @@ refused: cut short, a leaf of another type, a leaf missing. None of the 23 types
 port reads and writes keeps its bytes. What P5 leaves to the codecs themselves is a missing or repeated key, a name that is no variant, an
 array of another length and a `u8` of 256 (M2 to M6).
 
+**M1 part 2's result** (2026-12-22): the parts that every codec is made of (`src/json.cyr`) are written, and what P5 left is tested on them
+before the first type lands. `tests/json_types.cyr` writes out a codec of each of the 23 types from those parts; each type's own codec takes its
+place with its module. 5,435 golden rows hold them: documents written, damaged, with a key missing or repeated, an array of another length, a
+name that is no variant, and every kind of value in every field. What serde_json 1.0.157 and serde 1.0.230 do with each is transcribed in
+`scripts/oracle/emit/jsonread.py`. Where the port refuses what they read is [ADR 007](007-port-divergences.md) row 18.
+
 ## Consequences
 
 - **Positive** — 1.x documents read unchanged, and write back the same bytes.

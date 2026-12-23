@@ -1,0 +1,331 @@
+# logging.tcyr — HISAB_MIMAMSA_LOG, the spans and the events (D16, ADR 007 rows 20 and 21). It compiles them in
+# whatever the command line says. (brahmanda 2.1.0's tests/logging.tcyr.)
+#
+# The golden rows are the level that each HISAB_MIMAMSA_LOG value and each default gives, from the model of
+# tracing-subscriber's filter (scripts/oracle/emit/logfilter.py); tests/parity_core.cyr replays them.
+
+#ifndef MIMAMSA_LOGGING
+#define MIMAMSA_LOGGING
+#endif
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "tests/parity_core.cyr"
+
+# What sakshi passed on since the last forget(): how many, the last one's level and text, and the text of all, each
+# after its level and a colon.
+var seen = 0;
+var seen_level = 0;
+var seen_text: i64[64];
+var trail: i64[256];
+var trail_len = 0;
+
+# sakshi's hook: keeps the event.
+fn on_event(ts, level, category, msg, n, sixth): i64 {
+    seen = seen + 1;
+    seen_level = level;
+    if (n > 500) { n = 500; }
+    memcpy(&seen_text, msg, n);
+    store8(&seen_text + n, 0);
+    if (trail_len + n + 24 < 2048) {
+        trail_len = trail_len + fmt_int_buf(level, &trail + trail_len);
+        store8(&trail + trail_len, 58);
+        memcpy(&trail + trail_len + 1, msg, n);
+        trail_len = trail_len + n + 2;
+        store8(&trail + trail_len - 1, 32);
+        store8(&trail + trail_len, 0);
+    }
+    return 0;
+}
+
+# Forgets what was seen, and sets the level for what comes.
+fn forget(level): i64 {
+    seen = 0;
+    seen_level = -1;
+    trail_len = 0;
+    store8(&trail, 0);
+    store8(&seen_text, 0);
+    return sakshi_set_level(level);
+}
+
+# logging: the level from a default and the variable's value, as mimamsa_log_init_with_level puts them together.
+fn _par_dispatch(fp, n): i64 {
+    var at = 0;
+    var len = 4;
+    var otherwise = "info";
+    if (_par_eq(fp, n, "logging::init_with_level") == 1) {
+        at = 1;
+        otherwise = _par_in_text(0, &len);
+    } elif (_par_eq(fp, n, "logging::init") == 0) {
+        return 0;
+    }
+    var level = -1;
+    var text_len = 0;
+    var text = _par_in_text(at, &text_len);
+    if (text != 0) { level = _mimamsa_log_list(text, text_len, 0); }
+    if (level < 0) { level = _mimamsa_log_list(otherwise, len, 1); }
+    _par_got(105, level);
+    return 1;
+}
+
+# 1.0.1's two tests of logging.rs call init and init_with_level("warn") and ask only that nothing panics; the second is
+# among the levels below.
+# rust src/logging.rs: test_init, test_init_with_level
+#
+# The first call sets sakshi's level, from this process's own HISAB_MIMAMSA_LOG if it has one; a later one leaves it.
+fn first_call_decides() {
+    test_group("mimamsa_log_init");
+    var asked = -1;
+    var text = getenv("HISAB_MIMAMSA_LOG");
+    if (text != 0) { asked = _mimamsa_log_list(text, strlen(text), 0); }
+    var want = SK_INFO;
+    if (asked >= 0) { want = asked; }
+    assert_eq(mimamsa_log_init(), want, "info, or what HISAB_MIMAMSA_LOG asks for");
+    assert_eq(sakshi_get_level(), want, "... is sakshi's level");
+    assert_eq(mimamsa_log_init(), want, "a second call answers the same");
+    assert_eq(mimamsa_log_init_with_level("off"), want, "... and so does one with another default");
+    assert_eq(sakshi_get_level(), want, "... and changes nothing in sakshi either");
+    var levels: i64[6];
+    levels[0] = "off";
+    levels[1] = "error";
+    levels[2] = "warn";
+    levels[3] = "info";
+    levels[4] = "debug";
+    levels[5] = "trace";
+    var k = 0;
+    while (k < 6) {
+        _mimamsa_log_level = -1;                  # as in a process that has not called it yet
+        want = k;
+        if (asked >= 0) { want = asked; }
+        assert_eq(mimamsa_log_init_with_level(levels[k]), want, levels[k]);
+        assert_eq(sakshi_get_level(), want, "... is sakshi's level");
+        k = k + 1;
+    }
+    _mimamsa_log_level = -1;
+    want = SK_DEBUG;
+    if (asked >= 0) { want = asked; }
+    assert_eq(mimamsa_log_init_with_level("verbose,debug"), want, "a default is read past what it gets wrong");
+    _mimamsa_log_level = -1;
+    want = SK_ERROR;
+    if (asked >= 0) { want = asked; }
+    assert_eq(mimamsa_log_init_with_level("verbose"), want, "... and is error with nothing left");
+    return 0;
+}
+
+# A function with three ways out, the shape of 1.0.1's `#[instrument(level = "trace")]` functions: a value, a call's
+# value, and one worked out after a nested span.
+fn traced(which, out): f64 {
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lorentz::beta");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    if (which == 0) { return -1.5; }
+    if (which == 1) { return _mimamsa_max(2.5, 1.0); }
+    var x: f64 = traced(1, out);
+    store64(out, load64(&x));
+    return x + 1.0;
+}
+
+# One at debug, with a pair for a result.
+fn debugged(): (i64, f64) {
+    _mimamsa_span(SK_DEBUG, "hisab_mimamsa::unified::fixed_point::at_redshift");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    return (3, traced(0, 0));
+}
+
+# A span opens and closes once on every way out, its name on both sides, and the result is untouched.
+fn spans() {
+    test_group("spans");
+    var x: f64 = 0.0;
+    forget(SK_TRACE);
+    assert(traced(0, 0) == -1.5, "an early return's value");
+    var once = "10:hisab_mimamsa::relativity::lorentz::beta " + "11:hisab_mimamsa::relativity::lorentz::beta ";
+    assert_streq(&trail, once, "... inside one ENTER and one EXIT");
+    forget(SK_TRACE);
+    assert(traced(1, 0) == 2.5, "a call's value returned");
+    assert_eq(seen, 2, "... the same");
+    forget(SK_TRACE);
+    assert(traced(2, &x) == 3.5 && x == 2.5, "a nested call's");
+    var want = "10:hisab_mimamsa::relativity::lorentz::beta 10:hisab_mimamsa::relativity::lorentz::beta "
+        + "11:hisab_mimamsa::relativity::lorentz::beta 11:hisab_mimamsa::relativity::lorentz::beta ";
+    assert_streq(&trail, want, "... closed inside out");
+    forget(SK_TRACE);
+    var n, y = debugged();
+    assert(n == 3 && y == -1.5, "a pair comes through whole");
+    want = "10:hisab_mimamsa::unified::fixed_point::at_redshift 10:hisab_mimamsa::relativity::lorentz::beta "
+        + "11:hisab_mimamsa::relativity::lorentz::beta 11:hisab_mimamsa::unified::fixed_point::at_redshift ";
+    assert_streq(&trail, want, "a trace span inside a debug one");
+    forget(SK_DEBUG);
+    n, y = debugged();
+    want = "10:hisab_mimamsa::unified::fixed_point::at_redshift 11:hisab_mimamsa::unified::fixed_point::at_redshift ";
+    assert_streq(&trail, want, "at debug the trace span is left out");
+    forget(SK_INFO);
+    n, y = debugged();
+    assert_eq(seen, 0, "at info there is none");
+    assert(n == 3 && y == -1.5, "... and the results are the same");
+    assert_eq(sakshi_span_depth(), 0, "every span was closed");
+    return 0;
+}
+
+# Many more calls than sakshi's stack has places leave it empty, whatever the level.
+fn spans_balance() {
+    test_group("spans over many calls");
+    var bad = 0;
+    var level = SK_FATAL;
+    while (level <= SK_TRACE) {
+        forget(level);
+        var k = 0;
+        while (k < 200) {
+            var out: f64 = 0.0;
+            var x: f64 = traced(k % 3, &out);
+            k = k + 1;
+        }
+        if (sakshi_span_depth() != 0) { bad = bad + 1; }
+        level = level + 1;
+    }
+    assert_eq(bad, 0, "no span is left open at any level");
+    assert_eq(sakshi_spans_dropped_count(), 0, "... and none was dropped");
+    return 0;
+}
+
+# One of 1.0.1's events in each shape they have: error.rs's two through the checks that emit it, then one with a field
+# of each kind that a module will give, made as it will make it. Returns the check's code.
+fn raise(which): i64 {
+    var err: MimamsaError;
+    mimamsa_error_init(&err, 0);
+    var e = MIMAMSA_ERR_COMPUTATION;
+    var x: f64 = 0.1179;
+    var y: f64 = -0.5;
+    match which {
+        0 => { e = _mimamsa_require_positive(-2.0, "mass_kg", "schwarzschild_radius", &err); }
+        1 => { e = _mimamsa_require_non_negative(y, "z", "tab\t\"q\"\\", &err); }
+        2 => {
+            _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field::coupling", "QCD infrared Landau pole encountered",
+              "alpha_s_0={:?} mu_0_gev={:?} mu_gev={:?} n_f={i} denom={:?}", x, 91.1876, 0.00001, 5, y);
+        }
+        3 => {
+            _mimamsa_event(SK_ERROR, "hisab_mimamsa::quantum_field::coupling",
+              "RK4 integration failed in QED coupling evolution", "e={s}", "a state is not finite");
+        }
+        4 => {
+            _mimamsa_event(SK_WARN, "hisab_mimamsa::relativity::lensing", "invalid lensing geometry for {s}",
+              "d_lens={:?} d_source={:?} d_ls={:?}", "einstein_ring_radius", 2.0, 1.0, -1.0);
+        }
+        _ => {
+            _mimamsa_event(SK_WARN, "hisab_mimamsa::relativity::lensing",
+              "point_lens_magnification: perfect alignment, magnification diverges");
+        }
+    }
+    mimamsa_error_drop(&err);
+    return e;
+}
+
+# What each event says, as tracing-subscriber's formatter writes it after the time and level.
+#must_use
+fn said(which): cstring {
+    match which {
+        0 => {
+            return "hisab_mimamsa::error: input must be positive value=-2.0 name=\"mass_kg\" "
+                + "context=\"schwarzschild_radius\"";
+        }
+        1 => {
+            return "hisab_mimamsa::error: input must be non-negative value=-0.5 name=\"z\" "
+                + "context=\"tab\\t\\\"q\\\"\\\\\"";
+        }
+        2 => {
+            return "hisab_mimamsa::quantum_field::coupling: QCD infrared Landau pole encountered alpha_s_0=0.1179 "
+                + "mu_0_gev=91.1876 mu_gev=1e-5 n_f=5 denom=-0.5";
+        }
+        3 => {
+            return "hisab_mimamsa::quantum_field::coupling: RK4 integration failed in QED coupling evolution "
+                + "e=a state is not finite";
+        }
+        4 => {
+            return "hisab_mimamsa::relativity::lensing: invalid lensing geometry for einstein_ring_radius "
+                + "d_lens=2.0 d_source=1.0 d_ls=-1.0";
+        }
+        _ => {
+            return "hisab_mimamsa::relativity::lensing: point_lens_magnification: perfect alignment, "
+                + "magnification diverges";
+        }
+    }
+    return "";
+}
+
+# Each of the six, at its level, with its text; filtered out below it; and sent with no text when memory runs out.
+fn events() {
+    test_group("events");
+    fl_poison_enable();
+    var live = fl_live_count();
+    var k = 0;
+    while (k < 6) {
+        var level = SK_WARN;
+        if (k == 3) { level = SK_ERROR; }
+        forget(level);
+        assert_eq(raise(k), MIMAMSA_ERR_COMPUTATION, "the check's code");
+        assert_eq(seen, 1, "one event");
+        assert_eq(seen_level, level, "... at its level");
+        assert_streq(&seen_text, said(k), said(k));
+        forget(level - 1);
+        assert_eq(raise(k), MIMAMSA_ERR_COMPUTATION, "filtered out, the code is the same");
+        assert_eq(seen, 0, "... and nothing is sent");
+        forget(SK_TRACE);
+        fl_fail_after(0);
+        raise(k);
+        fl_fail_after(-1);
+        assert_eq(seen, 1, "without memory it is still sent");
+        assert_streq(&seen_text, "", "... with no half of its text");
+        var step = 1;
+        var halves = 0;
+        while (step < 6) {                      # and when it runs out part-way
+            forget(SK_TRACE);
+            fl_fail_after(step);
+            raise(k);
+            fl_fail_after(-1);
+            var n = strlen(&seen_text);
+            if (seen != 1 || (n != 0 && n != strlen(said(k)))) { halves = halves + 1; }
+            step = step + 1;
+        }
+        assert_eq(halves, 0, "memory that runs out part-way sends all or nothing");
+        k = k + 1;
+    }
+    var chosen = _mimamsa_log_level;
+    _mimamsa_log_level = -1;                    # as in a program that has called neither init
+    forget(SK_TRACE);
+    raise(0);
+    raise(3);
+    assert_eq(seen, 0, "before init there is no event, as 1.0.1 has none without a subscriber");
+    _mimamsa_log_level = chosen;
+    forget(SK_TRACE);
+    assert_eq(mimamsa_require_finite(1.0 / 0.0, "beta", 0), MIMAMSA_ERR_NON_FINITE, "an input that is not finite");
+    var y: f64 = 7.0;
+    assert_eq(mimamsa_ensure_finite(&y, 1.0 / 0.0, "beta", 0), MIMAMSA_ERR_COMPUTATION, "... and a result");
+    assert_eq(seen, 0, "... are refused without an event, as in 1.0.1");
+    assert_eq(fl_live_count(), live, "every event and error was freed");
+    assert_eq(fl_poison_violations(), 0, "... and none overran");
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    assert_eq(sakshi_set_emit_hook(&on_event), 0, "the suite's own hook");
+    first_call_decides();
+    spans();
+    spans_balance();
+    events();
+    test_group("golden levels");
+    assert_eq(_par_file("tests/golden/logging.tsv") > 0, 1, "tests/golden/logging.tsv");
+    _par_summary();
+    assert_eq(_par_failed, 0, "every golden row is identical");
+    assert_eq(_par_ok, _par_rows, "every golden row was judged");
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

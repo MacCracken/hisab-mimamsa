@@ -1,0 +1,270 @@
+# json.fcyr — damaged JSON through the parts of src/json.cyr, and damaged HISAB_MIMAMSA_LOG lists through
+# src/logging.cyr, under `cyrius fuzz --poison=ab --bounds`.
+#
+# Each input is a document with a few bytes changed, cut short, or random bytes, read as one of 1.0.1's types
+# (tests/json_types.cyr). A document that is read is written back and read again to the same bytes; a refused one gives
+# a reason and leaves the output as it was; and neither leaves a block behind. One input in four is read with memory
+# that runs out. Values are parity.tcyr's. (After brahmanda 2.1.0's tests/json.fcyr.)
+
+#define MIMAMSA_LOGGING
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "tests/json_types.cyr"
+
+const ROUNDS = 60000;
+const ROOM = 1200;
+const FORMS = 9;
+
+var state = 0x2545F4914F6CDD1D;
+var bad = 0;
+var read = 0;
+var short_of = 0;
+var logs = 0;
+
+# The next pseudo-random integer in 0 to n - 1 (xorshift64*).
+fn below(n): i64 {
+    state = state ^ (state >> 12);
+    state = state ^ (state << 25);
+    state = state ^ (state >> 27);
+    return ((state * 0x2545F4914F6CDD1D) >> 1) % n;
+}
+
+# Counts a broken promise, and says which the first few times.
+fn expect(held, what: cstring): i64 {
+    if (held == 1) { return 0; }
+    bad = bad + 1;
+    if (bad <= 10) { println(what); }
+    return 0;
+}
+
+# The type that each form reads; form 0 is a plain f64.
+#must_use
+#pure
+fn type_name(form): cstring {
+    match form {
+        1 => { return "GeodesicPoint"; }
+        2 => { return "PlanetaryField"; }
+        3 => { return "CouplingAnalysis"; }
+        4 => { return "StellarField"; }
+        5 => { return "FixedPointState"; }
+        6 => { return "ExternalLine"; }
+        7 => { return "TreeDiagram"; }
+        _ => { return "CosmicPhase"; }
+    }
+    return "CosmicPhase";
+}
+
+# The documents of each form to start from, two each, and then HISAB_MIMAMSA_LOG's.
+#must_use
+#pure
+fn seed(k): cstring {
+    match k {
+        0 => { return " -0 "; }
+        1 => { return "1.7976931348623157e308"; }
+        2 => { return "{\"t\":1e12,\"r\":206.5,\"theta\":1.5,\"phi\":-0.25,\"x\":[{\"a\":[]},1e999]}"; }
+        3 => { return " [1.5,-2.25e-3,0.1 , 5e-324] "; }
+        4 => {
+            return "{\"element_balance\":[0.1,0.2,0.3,0.4],\"modality_balance\":[1,0,0],\"aspect_tension\":0.5,"
+                + "\"aspect_harmony\":0.25,\"house_emphasis\":[0,1,2,3,4,5,6,7,8,9,10,11],"
+                + "\"retrograde_fraction\":0.0,\"dominant_element\":3,\"dominant_modality\":0}";
+        }
+        5 => { return "[[1,2,3,4],[5,6,7],8,9,[1,2,3,4,5,6,7,8,9,10,11,12],1e-5,255,2]"; }
+        6 => {
+            return "{\"alpha_at_scale\":0.0078,\"beta_value\":1.3e-5,\"scale_gev\":91.1876,"
+                + "\"is_asymptotically_free\":false}";
+        }
+        7 => { return "[0.1179,-0.05,91.2,true]"; }
+        8 => {
+            return "{\"lifecycle_fraction\":0.45,\"luminosity_intensity\":0.5,\"thermal_temperament\":0.4,"
+                + "\"compositional_complexity\":0.02,\"evolutionary_urgency\":0.1,\"spectral_archetype\":4}";
+        }
+        9 => { return "[0,1,0.5,1,0,256]"; }
+        10 => {
+            return "{\"intensity\":0.315,\"unity_param\":0.685,\"phase\":\"DarkEnergyDominated\","
+                + "\"entropy_ratio\":0.685}";
+        }
+        11 => { return "[1.0,0.0,{\"MatterDominated\":null},0.0]"; }
+        12 => {
+            return "{\"particle_type\":\"Fermion\",\"momentum\":{\"e\":1,\"px\":0,\"py\":0,\"pz\":0.5},"
+                + "\"incoming\":true}";
+        }
+        13 => { return "[\"Photon\",[1,0,0,1],false]"; }
+        14 => {
+            return "{\"vertices\":[{\"coupling\":0.3,\"particles\":[\"Fermion\",\"Photon\"]},[1,[]]],"
+                + "\"internal_lines\":[[\"Photon\",[1,0,0,1],0]],\"external_lines\":"
+                + "[{\"particle_type\":\"Scalar\",\"momentum\":[1,0,0,1],\"incoming\":true},"
+                + "[\"Scalar\",[1,0,0,1],false]]}";
+        }
+        15 => { return "[[[1,[\"Scalar\",\"Scalar\"]],[2,[\"Photon\"]]],[],[]]"; }
+        16 => { return "\"RadiationDominated\""; }
+        17 => { return " {\"MatterDominated\" : null} "; }
+        18 => { return "debug,hisab_mimamsa=warn,,05"; }
+        _ => { return ",hisab_mimamsa,Off,hisab_mimamsa=+3,hisab_mimamsa="; }
+    }
+    return "";
+}
+
+# Fills `buf`, of `cap` bytes, with an input for `form`: one of its seeds under up to four edits, or one time in eight
+# random bytes. Returns its length.
+fn input(buf, cap, form): i64 {
+    var n = 0;
+    if (below(8) == 0) {
+        n = below(40);
+        var i = 0;
+        while (i < n) {
+            store8(buf + i, below(256));
+            i = i + 1;
+        }
+        return n;
+    }
+    var s = seed(2 * form + below(2));
+    n = strlen(s);
+    memcpy(buf, s, n);
+    var edits = below(5);
+    while (edits > 0) {
+        var at = below(n + 1);
+        var what = below(4);
+        var c = below(256);
+        if (below(4) > 0) { c = load8("{}[]:,\"\\0123456789.eE+-ntua= \t" + below(31)); }
+        if (what == 0 && at < n) { store8(buf + at, c); }
+        if (what == 1 && at < n) {
+            memmove(buf + at, buf + at + 1, n - at - 1);
+            n = n - 1;
+        }
+        if (what == 2 && n < cap) {
+            memmove(buf + at + 1, buf + at, n - at);
+            store8(buf + at, c);
+            n = n + 1;
+        }
+        if (what == 3 && below(4) == 0) { n = at; }
+        edits = edits - 1;
+    }
+    return n;
+}
+
+# Reads the `n` bytes at `p` as `form` and, when they are read, writes the value to `out`. Returns the read's code.
+fn through(form, p, n, err: *MimamsaError, out: *MimamsaBuf): i64 {
+    var e = MIMAMSA_ERR_NONE;
+    if (form == 0) {
+        var r: MimamsaJson;
+        var x: f64 = _mimamsa_json_f64(&r, _mimamsa_json_open(&r, p, n, err));
+        e = _mimamsa_json_close(&r);
+        if (e != MIMAMSA_ERR_NONE) { return e; }
+        return _mimamsa_json_put_f64(out, x);
+    }
+    var ty = type_name(form);
+    var shape = _jt_shape(ty, strlen(ty));
+    if (shape == 0) {
+        var known, code = json_type_through(ty, strlen(ty), p, n, err, out);
+        expect(known == 1, "a type that json_types.cyr has");
+        return code;
+    }
+    var rec: i64[_MIMAMSA_JSON_CELLS];                      # a record of numbers, whose words can be watched
+    var c = 0;
+    while (c < _MIMAMSA_JSON_CELLS) {
+        rec[c] = 0x0707070707070707;
+        c = c + 1;
+    }
+    e = _mimamsa_json_read_record(&rec, shape, p, n, err);
+    if (e == MIMAMSA_ERR_NONE) { return _mimamsa_json_put_record(out, &rec, shape); }
+    c = 0;
+    while (c < _MIMAMSA_JSON_CELLS) {
+        expect(rec[c] == 0x0707070707070707, "a refused record is as it was");
+        c = c + 1;
+    }
+    return e;
+}
+
+# HISAB_MIMAMSA_LOG's reader on the `n` bytes at `p`: a level or a refusal, which an empty item before or after does not
+# change. The lenient reading always gives a level, and the strict one's when that has an item.
+fn round_log(p, n): i64 {
+    var level = _mimamsa_log_list(p, n, 0);
+    expect(level >= -1 && level <= SK_TRACE, "a level or a refusal");
+    var more[ROOM + 8];
+    store8(&more, 44);
+    memcpy(&more + 1, p, n);
+    store8(&more + 1 + n, 44);
+    expect(_mimamsa_log_list(&more, n + 2, 0) == level, "the same with commas around it");
+    var lenient = _mimamsa_log_list(p, n, 1);
+    expect(lenient >= 0 && lenient <= SK_TRACE, "a default always gives a level");
+    expect(level < 1 || lenient == level, "... and the same one where the list is understood");
+    if (level > 0) { logs = logs + 1; }
+    return 0;
+}
+
+# One input: read, written, read again and written again; and read once more by a caller who wants no reason, and whose
+# answer and bytes are the same.
+fn round(form, p, n, starve): i64 {
+    var err: MimamsaError;
+    var first: MimamsaBuf;
+    var second: MimamsaBuf;
+    var live = fl_live_count();
+    mimamsa_error_init(&err, 0);
+    mimamsa_buf_init(&first, 0);
+    mimamsa_buf_init(&second, 0);
+    if (starve >= 0) { fl_fail_after(starve); }
+    var e = through(form, p, n, &err, &first);
+    fl_fail_after(-1);
+    if (e == MIMAMSA_ERR_NONE) {
+        read = read + 1;
+        expect(err.code == MIMAMSA_ERR_NONE, "a document that is read gives no reason");
+        expect(through(form, first.ptr, first.len, 0, &second) == MIMAMSA_ERR_NONE, "what is written is read");
+        expect(first.len == second.len && memeq(first.ptr, second.ptr, first.len) == 1, "... to the same bytes");
+    } elif (starve >= 0 && e == MIMAMSA_ERR_OUT_OF_MEMORY) {
+        short_of = short_of + 1;
+        expect(first.len == 0, "... and nothing is written");
+    } else {
+        expect(e == MIMAMSA_ERR_DESERIALIZE && err.code == e, "a refusal is one of the document");
+        expect(starve >= 0 || err.msg.len > 0, "... and gives its reason");
+    }
+    if (starve < 0) {
+        mimamsa_buf_drop(&second);
+        expect(through(form, p, n, 0, &second) == e, "the same answer without a record for the reason");
+        expect(second.len == first.len && memeq(first.ptr, second.ptr, first.len) == 1, "... and the same bytes");
+    }
+    mimamsa_error_drop(&err);
+    mimamsa_buf_drop(&first);
+    mimamsa_buf_drop(&second);
+    expect(fl_live_count() == live, "no block is left behind");
+    return 0;
+}
+
+# Runs the rounds; a promise that was broken fails the harness.
+fn main(): i64 {
+    alloc_init();
+    fl_poison_enable();
+    var buf[ROOM];
+    var k = 0;
+    while (k < ROUNDS) {
+        var form = k % FORMS;
+        var n = input(&buf, ROOM, form);
+        var starve = -1;
+        if (below(4) == 0) { starve = below(12); }
+        round(form, &buf, n, starve);
+        n = input(&buf, ROOM, FORMS);
+        round_log(&buf, n);
+        k = k + 1;
+    }
+    expect(read > ROUNDS / 10 && short_of > ROUNDS / 100 && logs > ROUNDS / 10, "every way through was taken");
+    expect(fl_poison_violations() == 0, "nothing was written outside a block or after its free");
+    print("fuzz: ", 6);
+    print_num(ROUNDS);
+    print(" documents, ", 12);
+    print_num(read);
+    print(" read, ", 7);
+    print_num(short_of);
+    print(" out of memory, ", 16);
+    print_num(bad);
+    println(" promises broken");
+    return bad > 0;
+}
+
+var r = main();
+sys_exit_group(r);

@@ -19,10 +19,16 @@ The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/hisab-mim
 - **M0 part 3, the truth gate and the conflict sweep**: every numeric function of 1.0.1 as an exact definition in MPFR and as the binary64 formula the port will use (`scripts/oracle/truth/`, `model/`). 206,507 rows, all within K = 16 ([ADR 008](docs/adr/008-two-gates-truth-and-bits.md)). Every place where 2.0.0 will differ from 1.0.1's values is listed in [ADR 007](docs/adr/007-port-divergences.md), rows A1 to A14.
 - Probe P3, every constant against 14 pinned published sources, and probes P5 (1.x's JSON) and P6 (the cost of correct rounding).
 - `scripts/gates.sh`, the whole check in one command; the ledgers of 1.0.1's tests, its public surface and the requests to upstream libraries; a link checker for the documents.
-- **M1 part 1, the first library modules**, and the bundle `dist/hisab-mimamsa.cyr` that holds them. The library has no functions to call yet.
+- **M1 part 1, the first library modules**, and the bundle `dist/hisab-mimamsa.cyr` that holds them.
 - **constants** — every physical constant of 1.0.1, generated from its cited source and rounded once, and `MIMAMSA_ALPHA_MZ`, the fine-structure constant at the Z boson's mass. `MIMAMSA_HBAR`, `MIMAMSA_MPC_IN_KM`, `MIMAMSA_H0` and the two `MIMAMSA_HBAR_C_SQ_*` are no longer cut after ten or eleven digits ([ADR 007](docs/adr/007-port-divergences.md), rows A11 to A13).
 - **mathx**, **numtext** — private: the correctly rounded functions and Rust's float rules behind one file, and Rust's text of a number.
 - `tests/parity.tcyr` replays the golden corpus, 17,194 rows, bit for bit on three targets; a benchmark of each math function; and a fuzz harness over random bits. CI writes the corpus before it runs the suites.
+- **M1 part 2, the rest of the foundation**: the library has its first functions to call, those of 1.0.1's `error.rs` and `logging.rs`.
+- **owned** — buffers whose memory a program gives back (`MimamsaBuf`, `mimamsa_buf_init`, `mimamsa_buf_drop`). A refused allocation is an error code, where Rust aborts.
+- **error** — `MIMAMSA_ERR_*` and `MimamsaError`, with 1.0.1's nine variants and their text to the byte; `mimamsa_require_finite`, `mimamsa_require_all_finite`, `mimamsa_ensure_finite`, and the two for a complex number, now `MimamsaComplex` ([ADR 007](docs/adr/007-port-divergences.md), rows 2 to 5, 17 and 22).
+- **logging** — under `-D MIMAMSA_LOGGING`: `mimamsa_log_init` and `mimamsa_log_init_with_level`, which read `HISAB_MIMAMSA_LOG`, and the events of 1.0.1's `error.rs`. Each later module brings its own spans and events. The variable now takes one level for the whole library, not one for each module ([ADR 007](docs/adr/007-port-divergences.md), rows 10, 20 and 21).
+- **json** — private: the parts of which every type's JSON functions will be made, byte-compatible with 1.x in both directions ([ADR 010](docs/adr/010-json-byte-compatible-with-1x.md), and ADR 007's rows 16, 18 and 19).
+- 7,743 golden rows for the errors, the JSON and the log levels, and a fuzz harness that damages JSON documents and lists of levels.
 - `CLAUDE.md`, and `docs/benchmarks-rust-v-cyrius.md`, holding 1.0.1's recorded 20 benchmarks as the Rust column.
 
 ### Changed

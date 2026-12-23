@@ -19,9 +19,10 @@ The plan of record is [`hisab-mimamsa-port-plan.md`](hisab-mimamsa-port-plan.md)
 | M0 part 1: the scaffold, the manifest, the documents, ADRs 006–011 | done 2026-12-22 (2b8a889) |
 | M0 part 2: the oracle's core and the spec's facts; `sinh`; P1, P2, P7 | done 2026-12-22 (279642b) |
 | M0 part 3: P3, every constant against its published source; the truth and the model, and the conflict sweep P4, which fixes K; P5, P6; `gates.sh` and the ledgers | done 2026-12-22 (05cd3ed) |
-| M1 part 1: the constants, the math wrappers, a number's text, the bundle, the golden replay | done 2026-12-22, awaiting the maintainer's commit |
-| M1 part 2: owned memory, errors, JSON parts, logging | next |
-| M2–M7 | — |
+| M1 part 1: the constants, the math wrappers, a number's text, the bundle, the golden replay | done 2026-12-22 (b4e9378) |
+| M1 part 2: owned memory, errors, JSON parts, logging. It closes M1 | done 2026-12-23, awaiting the maintainer's commit |
+| M2 Relativity | next |
+| M3–M7 | — |
 
 **The constants are settled**: the maintainer accepted R10 to R13 on 2026-12-22 (plan §14). `src/constants.cyr` is generated from them.
 
@@ -99,6 +100,26 @@ to A14.
 - **Checks**, at 6.7.24: `gates.sh` is green, 48 steps. It skips by name the bundle with logging and the coverage (M1 part 2), the examples
   (M7), and the guides' code blocks (the first guide that shows a call).
 
+### M1 part 2, 2026-12-23
+
+- **`src/owned.cyr`**, `src/error.cyr`, `src/logging.cyr` and `src/json.cyr`: brahmanda 2.1.0's, for this library's errors, events and types. New
+  here are an event with any number of fields, a message's placeholders written as Rust's own format strings, the checks on a complex number,
+  and the JSON parts for a bool, a `u8`, a list, and a record of numbers read from its shape.
+- **The public functions** are those of `error.rs` and `logging.rs`, and a buffer's and an error's `_init` and `_drop`. No module calls the JSON
+  parts yet: the first types come in M2.
+- **The golden corpus** gained 7,743 rows, all bit for bit or byte for byte on the three targets: 1,748 of `error`, 5,435 of `json`, 560 of `logging`.
+- **`tests/json_types.cyr`** has a codec of each of 1.0.1's 23 serde types, written from the parts. The golden rows and the fuzz harness run
+  through it, so every form a codec takes is tested before its type lands. A type's own codec takes its place with its module.
+- **The fuzz harness** reads 60,000 damaged documents and as many damaged lists of levels, a quarter of the documents with memory that runs out.
+  No block is left behind, and a document that is read is written and read again to the same bytes.
+- **61 faults planted in copies are all reported**: 59 by the suites as they were, and two not at first. A region that copies too much into a
+  smaller piece had no test, and has one now. A wrong name of the environment variable is reported by the gate's consumer, not by a suite.
+- **Six more rows in [ADR 007](../adr/007-port-divergences.md)**, 17 to 22. The one a user meets first: `HISAB_MIMAMSA_LOG` takes one level for the
+  whole library, not one for each module.
+- **Checks**, at 6.7.24: `gates.sh` is green, 55 steps in 283 to 438 seconds, by how busy the host is. The bundle's consumer, with logging and without, and the
+  coverage (14 of 14 public functions run by the suites) are among them for the first time. It skips by name the examples (M7) and the guides'
+  code blocks.
+
 ## Toolchain
 
 - **Cyrius pin**: 6.7.24 (`cyrius.cyml` `[package].cyrius`), hisab 3.6.0's own
@@ -108,16 +129,18 @@ to A14.
 
 - **Rust spec**: 5,660 lines in `src/`, of which 2,177 are library code (plan §1), and 2,120 in `tests/`, `examples/` and `benches/`. Frozen
   at `rust-old/`.
-- **Cyrius port**: `constants`, `crmath_ext`, `mathx` and `numtext`, 489 lines as a bundle, and the scaffold's binary, `src/main.cyr`.
+- **Cyrius port**: `constants`, `crmath_ext`, `mathx`, `numtext`, `owned`, `error`, `logging` and `json`, 1,566 lines as a bundle, and the scaffold's binary, `src/main.cyr`.
 
 ## Tests
 
-484 assertions in 5 suites: `mathx` 393, `crmath` 61, `constants` 14, `hisab` 10 and `parity` 6, which replays the corpus. The [Rust test ledger](rust-test-ledger.md) stands at 2 of 360 (222 unit, 74 adversarial, 34 invariant, 17 serde, 4
-integration, 9 doc), and the public surface at 18 of 366 items.
+678 assertions in 8 suites: `mathx` 393, `logging` 97, `crmath` 61, `foundation` 60, `buffers` 34, `constants` 14, `hisab` 10 and `parity` 9,
+which replays the corpus (24,377 rows; `logging` replays its own 560). The [Rust test ledger](rust-test-ledger.md) stands at 11 of 360 (222
+unit, 74 adversarial, 34 invariant, 17 serde, 4 integration, 9 doc), and the public surface at 37 of 366 items: M1's 33 are all there.
 
 ## Dependencies
 
-- stdlib: string, fmt, alloc, vec, str, syscalls, io, math, ganita, fnptr, result, float_text; for tests, assert and bench
+- stdlib: string, fmt, alloc, vec, str, syscalls, io, math, ganita, fnptr, result, float_text, freelist, bayan; sakshi under
+  `-D MIMAMSA_LOGGING`; for tests, assert and bench
 - **hisab 3.6.0** (commit 4b40cac), locked in `cyrius.lock`
 
 A program that links hisab and calls none of it is 29 KB on x86_64 ELF and 2.3 MB on aarch64 and PE, where cyrius 6.7.24 blanks dead code and
@@ -130,6 +153,7 @@ No project beside this one on the maintainer's machine names hisab-mimamsa in it
 
 ## Next
 
-M1 part 2: owned memory, errors with Rust's text, the JSON parts and logging (plan §7). It closes M1, whose nine other Rust tests are due then.
+M2, relativity (plan §7): `lorentz`, `metric`, `black_hole`, `geodesic` and `lensing`, whose truth and models stand since M0 part 3. M3 and M4
+need only M1 too.
 
 `rust-old/` is still needed: `spec_facts.py --check` compares the record with it.

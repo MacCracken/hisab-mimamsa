@@ -1,0 +1,344 @@
+# json.cyr — the parts every type's JSON codec is made of (D11, ADR 010).
+# own: serde's rules
+#
+# A `_to_json` function appends what serde_json writes for the same value of 1.0.1's type, byte for byte. A `_from_json`
+# function reads what serde_json reads. Both return MIMAMSA_ERR_NONE or the code of what went wrong, and change their
+# output only when they succeed. 1.0.1's 23 types are eight unit enums, ten records of numbers alone, and five that hold
+# an enum, another record or a list; these are the parts they need. (brahmanda 2.1.0's src/json.cyr, with falak 2.1.1's
+# lists.)
+#
+# bayan reads a document with one call inside another for each level of nesting, 128 at the most, whatever the document
+# is of: that takes up to 116 KB of stack, which a thread that reads JSON from outside has to have.
+
+# ── writing ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+# Each appends to `out` and returns MIMAMSA_ERR_NONE, MIMAMSA_ERR_OUT_OF_MEMORY, or MIMAMSA_ERR_COMPUTATION for a number
+# that the Rust type cannot hold. A codec ORs the results: 8 and 10 give 10. On a failure it puts `out.len` back.
+
+# Appends `"name":`, with a comma before it unless it is the object's first field.
+#must_use
+fn _mimamsa_json_put_key(out: *MimamsaBuf, name: cstring): i64 {
+    var e = MIMAMSA_ERR_NONE;
+    if (out.len > 0 && load8(out.ptr + out.len - 1) != 123) { e = _mimamsa_buf_cstr(out, ","); }
+    return e | _mimamsa_json_put_name(out, name) | _mimamsa_buf_cstr(out, ":");
+}
+
+# Appends `"name"`: a field's name or a unit variant, which need no escapes.
+#must_use
+fn _mimamsa_json_put_name(out: *MimamsaBuf, name: cstring): i64 {
+    return _mimamsa_buf_cstr(out, "\"") | _mimamsa_buf_cstr(out, name) | _mimamsa_buf_cstr(out, "\"");
+}
+
+# Appends x in its shortest form that reads back, `null` for a NaN or an infinity.
+#must_use
+fn _mimamsa_json_put_f64(out: *MimamsaBuf, x: f64): i64 {
+    var text[_MIMAMSA_F64_TEXT];
+    return _mimamsa_buf_append(out, &text, bayan_f64_to_json_serde(load64(&x), &text), 1);
+}
+
+# Appends the `n` f64s at `p` as an array.
+#must_use
+fn _mimamsa_json_put_f64s(out: *MimamsaBuf, p, n): i64 {
+    var e = _mimamsa_buf_cstr(out, "[");
+    var k = 0;
+    while (k < n) {
+        if (k > 0) { e = e | _mimamsa_buf_cstr(out, ","); }
+        e = e | _mimamsa_json_put_f64(out, load64(p + 8 * k));
+        k = k + 1;
+    }
+    return e | _mimamsa_buf_cstr(out, "]");
+}
+
+# Appends `true`, or `false` for a 0.
+#must_use
+fn _mimamsa_json_put_bool(out: *MimamsaBuf, b): i64 {
+    if (b == 0) { return _mimamsa_buf_cstr(out, "false"); }
+    return _mimamsa_buf_cstr(out, "true");
+}
+
+# Appends the integer n, which Rust holds in a u8: MIMAMSA_ERR_COMPUTATION and nothing written outside 0 to 255.
+#must_use
+fn _mimamsa_json_put_u8(out: *MimamsaBuf, n): i64 {
+    if (n < 0 || n > 255) { return MIMAMSA_ERR_COMPUTATION; }
+    return _mimamsa_buf_int(out, n);
+}
+
+# Appends the records of `b`, `size` bytes each, as an array: `write(record, out)` gives each one's JSON.
+#must_use
+fn _mimamsa_json_put_list(out: *MimamsaBuf, b: *MimamsaBuf, write, size): i64 {
+    var e = _mimamsa_buf_cstr(out, "[");
+    var k = 0;
+    while (k < b.len && e == MIMAMSA_ERR_NONE) {
+        if (k > 0) { e = _mimamsa_buf_cstr(out, ","); }
+        e = e | fncall2(write, b.ptr + k * size, out);
+        k = k + 1;
+    }
+    return e | _mimamsa_buf_cstr(out, "]");
+}
+
+# ── reading ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+# bayan parses the document into a tree, and these read the tree by serde's rules. The first thing wrong is kept, and
+# every read after it does nothing, so a codec reads its fields in a row and looks at the outcome once:
+#
+#     var r: MimamsaJson;
+#     var v = _mimamsa_json_struct(&r, _mimamsa_json_open(&r, p, n, err), 4);
+#     var intensity: f64 = _mimamsa_json_f64(&r, _mimamsa_json_field(&r, v, 0, "intensity"));
+#     var phase = _mimamsa_json_variant(&r, _mimamsa_json_field(&r, v, 2, "phase"), &names, 3);
+#     if (_mimamsa_json_close(&r) == MIMAMSA_ERR_NONE) { … fill the output … }
+
+# A document being read. `code` is the first failure's, `err` the caller's record for its message, and `name` the field
+# last looked up.
+struct MimamsaJson { mem: MimamsaRegion; code; err; name; }
+
+# The region inside `r`, which holds the tree.
+#must_use
+fn _mimamsa_json_mem(r: *MimamsaJson): *MimamsaRegion {
+    var p = r;
+    return p + offsetof(MimamsaJson, mem);
+}
+
+# Parses the `n` bytes at `p`, one JSON value with blanks around it, for `r`. Returns the tree's root, or 0 when the
+# bytes are not that or memory ran out. Pair it with _mimamsa_json_close, whatever it returns.
+fn _mimamsa_json_open(r: *MimamsaJson, p, n, err: *MimamsaError): i64 {
+    _mimamsa_region_init(_mimamsa_json_mem(r));
+    r.code = MIMAMSA_ERR_NONE;
+    r.err = err;
+    r.name = "";
+    if (p == 0 || n < 0) { return _mimamsa_json_refuse(r, "no document"); }
+    var ps[_JP_STATE_SIZE];
+    var keep = JSON_OPT_KEEP_DUPLICATES | JSON_OPT_KEEP_OUT_OF_RANGE;        # serde minds them only in fields it reads
+    var v = bayan_json_v_parse_opts_a(_mimamsa_json_mem(r), &ps, p, n, keep, 0);
+    if (v != 0 && r.mem.refused == 0) { return v; }
+    _mimamsa_json_refuse(r, bayan_json_state_error(&ps));
+    if (err == 0 || r.code != MIMAMSA_ERR_DESERIALIZE) { return 0; }
+    var m: *MimamsaBuf = _mimamsa_error_msg(err);
+    if (m.len == 0) { return 0; }          # no memory for the reason, so none is asked for the place
+    var e = _mimamsa_buf_cstr(m, " at byte ") | _mimamsa_buf_int(m, bayan_json_state_error_pos(&ps));
+    if (e != MIMAMSA_ERR_NONE) { m.len = 0; }
+    return 0;
+}
+
+# Frees the tree. Returns the read's outcome: MIMAMSA_ERR_NONE, MIMAMSA_ERR_DESERIALIZE or MIMAMSA_ERR_OUT_OF_MEMORY.
+fn _mimamsa_json_close(r: *MimamsaJson): i64 {
+    _mimamsa_region_drop(_mimamsa_json_mem(r));
+    return r.code;
+}
+
+# Fails the read, unless it has failed already: "<field>: <why>" goes to the caller's record. Returns 0.
+fn _mimamsa_json_refuse(r: *MimamsaJson, why: cstring): i64 {
+    if (r.code != MIMAMSA_ERR_NONE) { return 0; }
+    r.code = MIMAMSA_ERR_DESERIALIZE;
+    if (r.mem.refused == 1) { r.code = MIMAMSA_ERR_OUT_OF_MEMORY; }
+    var text = "{s}: {s}";
+    if (load8(r.name) == 0) { text = "{s}{s}"; }
+    _mimamsa_fail(r.err, r.code, text, r.name, why);
+    return 0;
+}
+
+# Fails the read for want of memory. Returns 0.
+fn _mimamsa_json_no_room(r: *MimamsaJson): i64 {
+    r.mem.refused = 1;
+    return _mimamsa_json_refuse(r, "no room for it");
+}
+
+# Refuses the node `v` as not `what`, or as missing. Returns 0.
+fn _mimamsa_json_not(r: *MimamsaJson, v, what: cstring): i64 {
+    if (v == 0) { return _mimamsa_json_refuse(r, "missing"); }
+    return _mimamsa_json_refuse(r, what);
+}
+
+# The node `v` as a struct of `n` fields, which serde reads from an object by name or an array by position: v, or 0 when
+# it is neither.
+fn _mimamsa_json_struct(r: *MimamsaJson, v, n): i64 {
+    if (bayan_json_v_is_obj(v)) { return v; }
+    if (bayan_json_v_is_arr(v) && bayan_json_v_arr_len(v) <= n) { return v; }
+    return _mimamsa_json_not(r, v, "expected an object with the type's fields");
+}
+
+# Field `i`, named `name`, of the struct node `v`: its node, or 0 when it is absent or the read has failed. An object
+# that names it twice is refused; names the type does not have are passed over.
+fn _mimamsa_json_field(r: *MimamsaJson, v, i, name: cstring): i64 {
+    if (r.code != MIMAMSA_ERR_NONE) { return 0; }
+    r.name = name;
+    if (bayan_json_v_is_arr(v)) { return bayan_json_v_arr_get(v, i); }
+    if (bayan_json_v_obj_count_by_cstr(v, name) > 1) { return _mimamsa_json_refuse(r, "given twice"); }
+    return bayan_json_v_obj_get_by_cstr(v, name);
+}
+
+# The node `v` as an f64: any JSON number that rounds to a finite one.
+fn _mimamsa_json_f64(r: *MimamsaJson, v): f64 {
+    var x: f64 = bayan_json_v_float(v);          # 0 for anything but a number
+    if (bayan_json_v_is_float(v) || bayan_json_v_is_int(v) || bayan_json_v_is_uint(v)) {
+        if (_mimamsa_is_finite(x) == 0) { _mimamsa_json_refuse(r, "the number is out of range"); }
+    } else {
+        _mimamsa_json_not(r, v, "expected a number");
+    }
+    return x;
+}
+
+# The node `v` as an array of `n` f64s, into the ones at `out`.
+fn _mimamsa_json_f64s(r: *MimamsaJson, v, n, out): i64 {
+    if (bayan_json_v_is_arr(v) == false || bayan_json_v_arr_len(v) != n) {
+        return _mimamsa_json_not(r, v, "expected an array of its length");
+    }
+    var k = 0;
+    while (k < n) {
+        var x: f64 = _mimamsa_json_f64(r, bayan_json_v_arr_get(v, k));
+        store64(out + 8 * k, load64(&x));
+        k = k + 1;
+    }
+    return 0;
+}
+
+# The node `v` as a bool, 0 or 1.
+fn _mimamsa_json_bool(r: *MimamsaJson, v): i64 {
+    if (bayan_json_v_is_bool(v)) { return bayan_json_v_bool(v); }
+    return _mimamsa_json_not(r, v, "expected true or false");
+}
+
+# The node `v` as an integer from 0 to 255. A number with a point or an exponent is none, whatever its value.
+fn _mimamsa_json_u8(r: *MimamsaJson, v): i64 {
+    if (bayan_json_v_is_int(v)) {
+        var n = bayan_json_v_int(v);
+        if (n >= 0 && n <= 255) { return n; }
+    }
+    return _mimamsa_json_not(r, v, "expected an integer from 0 to 255");
+}
+
+# The node `v` as a unit variant, `"Name"` or `{"Name":null}`: the k in 0 to `count` - 1 whose name, `name(k)`, it is.
+fn _mimamsa_json_variant(r: *MimamsaJson, v, name, count): i64 {
+    var s = 0;
+    if (bayan_json_v_is_str(v)) { s = bayan_json_v_str(v); }
+    if (bayan_json_v_obj_len(v) == 1 && bayan_json_v_is_null(bayan_json_v_obj_val(v, 0))) {
+        s = bayan_json_v_obj_key(v, 0);
+    }
+    if (s == 0) { return _mimamsa_json_not(r, v, "expected a variant's name"); }
+    var k = 0;
+    while (k < count) {
+        var w = fncall1(name, k);
+        if (strlen(w) == str_len(s) && memeq(w, str_data(s), str_len(s)) == 1) { return k; }
+        k = k + 1;
+    }
+    return _mimamsa_json_refuse(r, "no variant has that name");
+}
+
+# Appends the records of the array node `v` to `b`, whose elements have `size` bytes. `read(r, node, record)` fills
+# each, and a record that owns memory must be one its `_drop` takes whatever the read's outcome: `b` counts it.
+fn _mimamsa_json_list(r: *MimamsaJson, v, read, size, b: *MimamsaBuf): i64 {
+    if (bayan_json_v_is_arr(v) == false) { return _mimamsa_json_not(r, v, "expected an array"); }
+    var n = bayan_json_v_arr_len(v);
+    if (_mimamsa_buf_reserve(b, b.len + n, size) != MIMAMSA_ERR_NONE) { return _mimamsa_json_no_room(r); }
+    var k = 0;
+    while (k < n && r.code == MIMAMSA_ERR_NONE) {
+        fncall3(read, r, bayan_json_v_arr_get(v, k), b.ptr + b.len * size);
+        b.len = b.len + 1;
+        k = k + 1;
+    }
+    return 0;
+}
+
+# ── unit enums ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Appends the variant `k` of a unit enum of `count`, named by the function `name`. For a k the enum has not,
+# MIMAMSA_ERR_COMPUTATION and nothing written.
+fn _mimamsa_json_write_variant(k, name, count, out: *MimamsaBuf): i64 {
+    if (k < 0 || k >= count) { return MIMAMSA_ERR_COMPUTATION; }
+    var before = out.len;
+    var e = _mimamsa_json_put_name(out, fncall1(name, k));
+    if (e != MIMAMSA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Reads the `n` bytes at `p` as a variant of a unit enum of `count` into the word at `out`, as a `_from_json` does.
+fn _mimamsa_json_read_variant(out, p, n, err: *MimamsaError, name, count): i64 {
+    var r: MimamsaJson;
+    var k = _mimamsa_json_variant(&r, _mimamsa_json_open(&r, p, n, err), name, count);
+    var e = _mimamsa_json_close(&r);
+    if (e == MIMAMSA_ERR_NONE) { store64(out, k); }
+    return e;
+}
+
+# ── records of numbers ──────────────────────────────────────────────────────────────────────────────────────────────
+# Ten of the types hold nothing but f64s, arrays of them, a bool and u8s. Such a record is a row of words in memory, and
+# its codec is its shape: for each field in order a letter, the field's name and a NUL. The letter is `1` for an f64;
+# `3`, `4` or `c` for an array of 3, 4 or 12 of them; `t` for a bool, true or false; and `u` for a u8. FourMomentum's
+# shape is "1e\01px\01py\01pz\0".
+
+# The most words such a record has: PlanetaryField's 24.
+const _MIMAMSA_JSON_CELLS = 24;
+
+# How many words a field of the letter `kind` has.
+#must_use
+#pure
+fn _mimamsa_json_cells(kind): i64 {
+    if (kind == 99) { return 12; }
+    if (kind == 51 || kind == 52) { return kind - 48; }
+    return 1;
+}
+
+# Appends the record at `rec` as an object. On a failure it puts `out.len` back, so it is a whole `_to_json` too.
+fn _mimamsa_json_put_record(out: *MimamsaBuf, rec, shape): i64 {
+    var before = out.len;
+    var e = _mimamsa_buf_cstr(out, "{");
+    while (load8(shape) != 0) {
+        var kind = load8(shape);
+        var cells = _mimamsa_json_cells(kind);
+        e = e | _mimamsa_json_put_key(out, shape + 1);
+        if (kind == 116) {
+            e = e | _mimamsa_json_put_bool(out, load64(rec));
+        } elif (kind == 117) {
+            e = e | _mimamsa_json_put_u8(out, load64(rec));
+        } elif (cells > 1) {
+            e = e | _mimamsa_json_put_f64s(out, rec, cells);
+        } else {
+            e = e | _mimamsa_json_put_f64(out, load64(rec));
+        }
+        rec = rec + 8 * cells;
+        shape = shape + strlen(shape) + 1;
+    }
+    e = e | _mimamsa_buf_cstr(out, "}");
+    if (e != MIMAMSA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
+# Puts the record that the node `v` is at `out`, which has room for it whatever the outcome. Returns how many words it
+# has.
+fn _mimamsa_json_record(r: *MimamsaJson, v, out, shape): i64 {
+    var fields = 0;
+    var s = shape;
+    while (load8(s) != 0) {
+        fields = fields + 1;
+        s = s + strlen(s) + 1;
+    }
+    v = _mimamsa_json_struct(r, v, fields);
+    var at = out;
+    var k = 0;
+    while (k < fields) {
+        var kind = load8(shape);
+        var cells = _mimamsa_json_cells(kind);
+        var node = _mimamsa_json_field(r, v, k, shape + 1);
+        if (kind == 116) {
+            store64(at, _mimamsa_json_bool(r, node));
+        } elif (kind == 117) {
+            store64(at, _mimamsa_json_u8(r, node));
+        } elif (cells > 1) {
+            _mimamsa_json_f64s(r, node, cells, at);
+        } else {
+            var x: f64 = _mimamsa_json_f64(r, node);
+            store64(at, load64(&x));
+        }
+        at = at + 8 * cells;
+        shape = shape + strlen(shape) + 1;
+        k = k + 1;
+    }
+    return (at - out) / 8;
+}
+
+# Reads the `n` bytes at `p` as the JSON of such a record into the one at `rec`, as a `_from_json` does.
+fn _mimamsa_json_read_record(rec, shape, p, n, err: *MimamsaError): i64 {
+    var read: i64[_MIMAMSA_JSON_CELLS];
+    var r: MimamsaJson;
+    var cells = _mimamsa_json_record(&r, _mimamsa_json_open(&r, p, n, err), &read, shape);
+    var e = _mimamsa_json_close(&r);
+    if (e == MIMAMSA_ERR_NONE) { memcpy(rec, &read, 8 * cells); }
+    return e;
+}

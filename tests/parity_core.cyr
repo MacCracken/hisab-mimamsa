@@ -65,6 +65,25 @@ fn _par_got_bytes(kind, p, n): i64 {
     return 0;
 }
 
+# The index in an enum of `count` variants, named by the function `name`, that input k, an `e:<Enum>.<Variant>` token,
+# names; -1 for None or anything else.
+#must_use
+fn _par_in_enum(k, name, count): i64 {
+    if (k >= _par_in_n || load64(_par_in_kind + k * 8) != 101) { return 0 - 1; }
+    var p = load64(_par_in_val + k * 8);
+    var n = load64(_par_in_len + k * 8);
+    while (n > 0 && load8(p) != 46) {
+        p = p + 1;
+        n = n - 1;
+    }
+    var v = 0;
+    while (v < count) {
+        if (_par_eq(p + 1, n - 1, fncall1(name, v)) == 1) { return v; }
+        v = v + 1;
+    }
+    return 0 - 1;
+}
+
 # The end of the field starting at p: the next `sep` byte, a newline, or `end`.
 #must_use
 fn _par_field(p, end, sep): i64 {
@@ -87,6 +106,28 @@ fn _par_pct(p, n, k): (i64, i64) {
         i = i + 1;
     }
     return (v, 3);
+}
+
+# Input token k, an `s:` token, as a fresh buffer of its bytes with a NUL after them, its length stored at `len_out`;
+# 0 if it is no text.
+fn _par_in_text(k, len_out): i64 {
+    if (k >= _par_in_n || load64(_par_in_kind + k * 8) != 115) { return 0; }
+    var p = load64(_par_in_val + k * 8);
+    var n = load64(_par_in_len + k * 8);
+    var out = alloc(n + 1);
+    if (out == 0) { return 0; }
+    var i = 0;
+    var m = 0;
+    while (i < n) {
+        var c, used = _par_pct(p, n, i);
+        if (c < 0) { return 0; }
+        store8(out + m, c);
+        m = m + 1;
+        i = i + used;
+    }
+    store8(out + m, 0);
+    store64(len_out, m);
+    return out;
 }
 
 # 1 if the golden text token at `w` (percent-encoded, wn characters) spells the gn bytes at g.

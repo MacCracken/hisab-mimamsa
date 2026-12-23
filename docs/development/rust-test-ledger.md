@@ -5,11 +5,11 @@
 > bench gets a twin named the same way, and every example a counterpart in `docs/examples/`. Each is due when its
 > milestone lands; a test that calls a later milestone's functions waits for that one.
 
-**2 of 360 tests, 0 of 20 benches, 0 of 4 examples accounted for**.
+**11 of 360 tests, 0 of 20 benches, 0 of 4 examples accounted for**.
 
 | Milestone | Tests | Benches | Examples |
 |---|---:|---:|---:|
-| M1 | 2 of 11 |  |  |
+| M1 | 11 of 11 |  |  |
 | M2 | 0 of 103 | 0 of 6 |  |
 | M3 | 0 of 50 | 0 of 3 |  |
 | M4 | 0 of 103 | 0 of 7 |  |
@@ -48,15 +48,15 @@
 | `src/cosmology/friedmann.rs` | `test_hubble_parameter_de_sitter_limit` | M3 | — |
 | `src/cosmology/friedmann.rs` | `test_hubble_parameter_bounce_rejected` | M3 | — |
 | `src/cosmology/friedmann.rs` | `test_critical_density_today` | M3 | — |
-| `src/error.rs` | `test_ensure_finite_nan` | M1 | — |
-| `src/error.rs` | `test_ensure_finite_inf` | M1 | — |
-| `src/error.rs` | `test_require_finite_complex_nan_re` | M1 | — |
-| `src/error.rs` | `test_require_finite_complex_nan_im` | M1 | — |
-| `src/error.rs` | `test_require_positive` | M1 | — |
-| `src/error.rs` | `test_require_non_negative` | M1 | — |
-| `src/error.rs` | `test_ensure_finite_complex_nan` | M1 | — |
-| `src/logging.rs` | `test_init` | M1 | — |
-| `src/logging.rs` | `test_init_with_level` | M1 | — |
+| `src/error.rs` | `test_ensure_finite_nan` | M1 | `tests/foundation.tcyr:31` |
+| `src/error.rs` | `test_ensure_finite_inf` | M1 | `tests/foundation.tcyr:31` |
+| `src/error.rs` | `test_require_finite_complex_nan_re` | M1 | `tests/foundation.tcyr:31` |
+| `src/error.rs` | `test_require_finite_complex_nan_im` | M1 | `tests/foundation.tcyr:32` |
+| `src/error.rs` | `test_require_positive` | M1 | `tests/foundation.tcyr:32` |
+| `src/error.rs` | `test_require_non_negative` | M1 | `tests/foundation.tcyr:32` |
+| `src/error.rs` | `test_ensure_finite_complex_nan` | M1 | `tests/foundation.tcyr:33` |
+| `src/logging.rs` | `test_init` | M1 | `tests/logging.tcyr:79` |
+| `src/logging.rs` | `test_init_with_level` | M1 | `tests/logging.tcyr:79` |
 | `src/quantum_field/coupling.rs` | `test_beta_qed_positive` | M4 | — |
 | `src/quantum_field/coupling.rs` | `test_beta_qcd_negative` | M4 | — |
 | `src/quantum_field/coupling.rs` | `test_asymptotic_freedom` | M4 | — |

@@ -1,0 +1,282 @@
+# foundation.tcyr — the errors and the JSON parts beyond the golden rows of `error` and `json`: 1.0.1's own tests of
+# error.rs, a record reused for one error after another, a count no Rust slice has, and the parts' promises on a failure
+# (the reason of the first thing wrong, an output left as it was, and no block left behind). (After brahmanda 2.1.0's.)
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "tests/json_types.cyr"
+
+# 1 when the bytes of `b` are the C string `s`.
+#must_use
+fn holds(b: *MimamsaBuf, s: cstring): i64 { return b.len == strlen(s) && memeq(b.ptr, s, b.len) == 1; }
+
+# 1 when the error's Display text is the C string `s`.
+#must_use
+fn says(err: *MimamsaError, s: cstring): i64 {
+    var out: MimamsaBuf;
+    mimamsa_buf_init(&out, 0);
+    var e = mimamsa_error_display(err, &out);
+    var same = e == MIMAMSA_ERR_NONE && holds(&out, s) == 1;
+    mimamsa_buf_drop(&out);
+    return same;
+}
+
+# 1.0.1's seven tests of error.rs.
+# rust src/error.rs: test_ensure_finite_nan, test_ensure_finite_inf, test_require_finite_complex_nan_re
+# rust src/error.rs: test_require_finite_complex_nan_im, test_require_positive, test_require_non_negative
+# rust src/error.rs: test_ensure_finite_complex_nan
+fn rust_tests() {
+    test_group("error.rs's tests");
+    var nan: f64 = 0.0 / 0.0;
+    var inf: f64 = 1.0 / 0.0;
+    var out: f64 = 7.0;
+    assert_eq(mimamsa_ensure_finite(&out, nan, "test", 0), MIMAMSA_ERR_COMPUTATION, "ensure_finite: a NaN");
+    assert_eq(mimamsa_ensure_finite(&out, inf, "test", 0), MIMAMSA_ERR_COMPUTATION, "... an infinity");
+    assert(out == 7.0, "... and the output is as it was");
+    var z: MimamsaComplex;
+    z.re = nan; z.im = 1.0;
+    assert_eq(mimamsa_require_finite_complex(&z, "test", 0), MIMAMSA_ERR_NON_FINITE, "a real part that is a NaN");
+    z.re = 1.0; z.im = inf;
+    assert_eq(mimamsa_require_finite_complex(&z, "test", 0), MIMAMSA_ERR_NON_FINITE, "an infinite imaginary part");
+    z.re = nan; z.im = 0.0;
+    assert_eq(mimamsa_ensure_finite_complex(&z, &z, "test", 0), MIMAMSA_ERR_COMPUTATION, "a result that is a NaN");
+    var bad = MIMAMSA_ERR_COMPUTATION;
+    assert_eq(_mimamsa_require_positive(1.0, "x", "test", 0), MIMAMSA_ERR_NONE, "require_positive: 1");
+    assert_eq(_mimamsa_require_positive(0.0, "x", "test", 0), bad, "... 0");
+    assert_eq(_mimamsa_require_positive(-0.0, "x", "test", 0), bad, "... -0");
+    assert_eq(_mimamsa_require_positive(-1.0, "x", "test", 0), bad, "... -1");
+    assert_eq(_mimamsa_require_positive(nan, "x", "test", 0), MIMAMSA_ERR_NON_FINITE, "... a NaN");
+    var err: MimamsaError;
+    mimamsa_error_init(&err, 0);
+    _mimamsa_require_positive(-2.0, "mass_kg", "ctx", &err);
+    assert_eq(says(&err, "computation error: ctx: mass_kg must be positive (got -2)"), 1, "... and what it says");
+    mimamsa_error_drop(&err);
+    assert_eq(_mimamsa_require_non_negative(0.0, "x", "test", 0), MIMAMSA_ERR_NONE, "require_non_negative: 0");
+    assert_eq(_mimamsa_require_non_negative(-0.0, "x", "test", 0), MIMAMSA_ERR_NONE, "... -0");
+    assert_eq(_mimamsa_require_non_negative(2.0, "x", "test", 0), MIMAMSA_ERR_NONE, "... 2");
+    var tiny: f64 = 0x81A56E1FC2F8F359;                        # -1e-300
+    assert_eq(_mimamsa_require_non_negative(tiny, "x", "test", 0), bad, "... the least below 0");
+    assert_eq(_mimamsa_require_non_negative(inf, "x", "test", 0), MIMAMSA_ERR_NON_FINITE, "... an infinity");
+    return 0;
+}
+
+# One record for one error after another: each says only its own message, and has only its own value.
+fn errors() {
+    test_group("one record, one error after another");
+    var err: MimamsaError;
+    mimamsa_error_init(&err, 0);
+    assert_eq(err.code == MIMAMSA_ERR_NONE && says(&err, "no error") == 1, 1, "a new record is no error");
+    var e = _mimamsa_fail(&err, MIMAMSA_ERR_INVALID_COSMOLOGY, "a first, longer message than the next");
+    e = _mimamsa_fail(&err, MIMAMSA_ERR_SINGULARITY, "r={:.3e}: {s}", 1500.0, "inside event horizon");
+    var second = says(&err, "coordinate singularity at r=1.500e3: inside event horizon");
+    assert_eq(e == MIMAMSA_ERR_SINGULARITY && second == 1, 1, "the second");
+    e = _mimamsa_fail_value(&err, MIMAMSA_ERR_SUPERLUMINAL, 300000000.0);
+    assert_eq(e == MIMAMSA_ERR_SUPERLUMINAL && err.msg.len == 0, 1, "one that is all value has no message");
+    assert_eq(says(&err, "superluminal velocity: 300000000 > c"), 1, "... and says its value");
+    mimamsa_error_set(&err, MIMAMSA_ERR_CONVERGENCE_FAILED, "third", 5);
+    assert(err.value == 0.0, "the next one's value is its own");
+    err.iterations = 7;
+    e = mimamsa_require_finite(1.0, "fine", &err);
+    assert_eq(e == MIMAMSA_ERR_NONE && says(&err, "convergence failure after 7 iterations: third") == 1, 1,
+      "a check that passes leaves the record");
+    var x: f64[2];
+    x[0] = 1.0;
+    x[1] = 2.0;
+    e = mimamsa_require_all_finite(&x, 0 - 1, "c", &err);
+    assert_eq(e, MIMAMSA_ERR_COMPUTATION, "a negative count is refused");
+    assert_eq(err.iterations == 0 && says(&err, "computation error: c: a count must not be negative") == 1, 1,
+      "... saying so");
+    e = mimamsa_require_all_finite(&x, 2, "c", &err);
+    assert_eq(e, MIMAMSA_ERR_NONE, "two finite values pass");
+    x[1] = 0.0 / 0.0;
+    assert_eq(mimamsa_require_all_finite(&x, 1, "c", &err), MIMAMSA_ERR_NONE, "a NaN past the count is not looked at");
+    e = mimamsa_require_all_finite(&x, 2, "last", &err);
+    assert_eq(e == MIMAMSA_ERR_NON_FINITE && says(&err, "non-finite input in last: NaN") == 1, 1, "the last");
+    mimamsa_error_set(&err, MIMAMSA_ERR_OUT_OF_MEMORY, 0, 0);
+    assert_eq(says(&err, "out of memory"), 1, "a port's code with no message has no colon");
+    mimamsa_error_set(&err, MIMAMSA_ERR_DESERIALIZE, "x: missing", 10);
+    assert_eq(says(&err, "deserialize error: x: missing"), 1, "... and with one, it has");
+    mimamsa_error_set(&err, MIMAMSA_ERR_BUFFER_TOO_SMALL, 0, 0);
+    assert_eq(says(&err, "buffer too small"), 1, "the last code's text");
+    err.code = MIMAMSA_ERR_BUFFER_TOO_SMALL + 1;
+    assert_eq(says(&err, "unknown error"), 1, "... and a number past it");
+    assert_streq(mimamsa_error_name(err.code), "Unknown", "... which has no name");
+    mimamsa_error_drop(&err);
+    assert_eq(err.code == MIMAMSA_ERR_NONE && err.msg.ptr == 0, 1, "dropped, it is no error");
+    return 0;
+}
+
+# A complex result over its own argument, and hisab's division straight into the record.
+fn complex_numbers() {
+    test_group("the complex record");
+    var z: MimamsaComplex;
+    var d: MimamsaComplex;
+    z.re = 4.0; z.im = 2.0; d.re = 1.0; d.im = 1.0;
+    cx_div_into(&z, &z, &d);
+    var e = mimamsa_ensure_finite_complex(&z, &z, "c", 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && z.re == 3.0 && z.im == -1.0, 1, "(4 + 2i) / (1 + i), checked in place");
+    d.re = 0.0; d.im = 0.0;
+    cx_div_into(&d, &z, &d);
+    z.re = 7.0;
+    e = mimamsa_ensure_finite_complex(&z, &d, "c", 0);
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && z.re == 7.0 && z.im == -1.0, 1, "a division by 0 leaves the output");
+    return 0;
+}
+
+# The parts that write, on what no Rust value is and when memory runs out.
+fn json_writing() {
+    test_group("the JSON parts that write");
+    var out: MimamsaBuf;
+    mimamsa_buf_init(&out, 0);
+    var e = _mimamsa_json_write_variant(3, &_jt_phase, 3, &out);
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && out.len == 0, 1, "a variant past the last: refused");
+    e = _mimamsa_json_write_variant(0 - 1, &_jt_phase, 3, &out);
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && out.len == 0, 1, "below the first: refused");
+    e = _mimamsa_json_write_variant(2, &_jt_phase, 3, &out);
+    assert_eq(e == MIMAMSA_ERR_NONE && holds(&out, "\"DarkEnergyDominated\"") == 1, 1, "the last");
+    var rec: i64[3];
+    var x: f64 = 1.5;
+    rec[0] = load64(&x);
+    rec[1] = 1;
+    rec[2] = 256;
+    var shape = "1a\0tb\0uc\0";
+    out.len = 0;
+    e = _mimamsa_buf_cstr(&out, "twenty bytes before:");          # and 12 left in the block: the record grows it
+    assert_eq(_mimamsa_json_put_record(&out, &rec, shape), MIMAMSA_ERR_COMPUTATION, "256 is no u8: refused");
+    rec[2] = 0 - 1;
+    assert_eq(_mimamsa_json_put_record(&out, &rec, shape), MIMAMSA_ERR_COMPUTATION, "... nor is -1");
+    assert_eq(holds(&out, "twenty bytes before:"), 1, "... and what was written is taken back");
+    mimamsa_buf_drop(&out);
+    e = _mimamsa_buf_cstr(&out, "twenty bytes before:");
+    rec[2] = 255;
+    fl_fail_after(0);
+    e = _mimamsa_json_put_record(&out, &rec, shape);
+    fl_fail_after(-1);
+    assert_eq(e == MIMAMSA_ERR_OUT_OF_MEMORY && out.len == 20, 1, "out of memory: taken back");
+    e = _mimamsa_json_put_record(&out, &rec, shape);
+    assert_eq(e == MIMAMSA_ERR_NONE && holds(&out, "twenty bytes before:{\"a\":1.5,\"b\":true,\"c\":255}") == 1, 1,
+      "... and then it fits");
+    mimamsa_buf_drop(&out);
+    return 0;
+}
+
+# The parts that read, on a failure: the first thing wrong is the reason, and the record is as it was.
+fn json_reading() {
+    test_group("the JSON parts that read");
+    var err: MimamsaError;
+    mimamsa_error_init(&err, 0);
+    var shape = "1a\03b\0uc\0";
+    var rec: f64[5];
+    var k = 0;
+    while (k < 5) {
+        rec[k] = 7.0;
+        k = k + 1;
+    }
+    var doc = "{\"a\":1,\"b\":[1,2,3]}";
+    var e = _mimamsa_json_read_record(&rec, shape, doc, strlen(doc), &err);
+    assert_eq(e == MIMAMSA_ERR_DESERIALIZE && says(&err, "deserialize error: c: missing") == 1, 1, "a field missing");
+    doc = "{\"b\":\"x\",\"c\":null}";
+    e = _mimamsa_json_read_record(&rec, shape, doc, strlen(doc), &err);
+    assert_eq(e == MIMAMSA_ERR_DESERIALIZE && says(&err, "deserialize error: a: missing") == 1, 1,
+      "of several things wrong, the first is the reason");
+    doc = "{\"a\":1,\"b\":[1,2],\"c\":1}";
+    e = _mimamsa_json_read_record(&rec, shape, doc, strlen(doc), &err);
+    assert_eq(says(&err, "deserialize error: b: expected an array of its length"), 1, "an array too short");
+    doc = "{\"a\":1,\"b\":[1,2,3],\"c\":256}";
+    e = _mimamsa_json_read_record(&rec, shape, doc, strlen(doc), &err);
+    assert_eq(says(&err, "deserialize error: c: expected an integer from 0 to 255"), 1, "a number past a u8");
+    doc = "17";
+    e = _mimamsa_json_read_record(&rec, shape, doc, strlen(doc), &err);
+    var first = says(&err, "deserialize error: expected an object with the type's fields");
+    assert_eq(e == MIMAMSA_ERR_DESERIALIZE && first == 1, 1, "no object: that is the reason, not a field after it");
+    e = _mimamsa_json_read_record(&rec, shape, "[1", 2, &err);
+    var at = err.msg.len > 10 && memeq(err.msg.ptr + err.msg.len - 10, " at byte 2", 10) == 1;
+    assert_eq(e == MIMAMSA_ERR_DESERIALIZE && at, 1, "a document cut short: where");
+    e = _mimamsa_json_read_record(&rec, shape, 0, 0, &err);
+    assert_eq(e == MIMAMSA_ERR_DESERIALIZE && says(&err, "deserialize error: no document") == 1, 1, "none at all");
+    k = 0;
+    while (k < 5 && rec[k] == 7.0) { k = k + 1; }
+    assert_eq(k, 5, "none of them touched the record");
+    doc = "{\"c\":255,\"b\":[1,2,3],\"a\":0.5}";
+    e = _mimamsa_json_read_record(&rec, shape, doc, strlen(doc), 0);
+    var last = load64(&rec + 32);
+    assert_eq(e == MIMAMSA_ERR_NONE && rec[0] == 0.5 && rec[3] == 3.0 && last == 255, 1, "and one that is right");
+    mimamsa_error_drop(&err);
+    return 0;
+}
+
+# A diagram's lists of lists: read and written whole, and with every allocation in turn refused, nothing stays behind.
+fn json_lists() {
+    test_group("a diagram's lists");
+    var doc: MimamsaBuf;
+    var out: MimamsaBuf;
+    var err: MimamsaError;
+    mimamsa_buf_init(&doc, 0);
+    mimamsa_buf_init(&out, 0);
+    mimamsa_error_init(&err, 0);
+    var e = _mimamsa_buf_cstr(&doc, "[[[0.5,[\"Fermion\",\"Fermion\",\"Photon\"]],[2,[]],[3,[\"Scalar\"]]],");
+    e = e | _mimamsa_buf_cstr(&doc, "[[\"Photon\",[1,0,0,1],0]],");
+    e = e | _mimamsa_buf_cstr(&doc, "[[\"Photon\",[1,0,0,1],true],[\"Photon\",[1,0,0,1],false]]]");
+    assert_eq(e, MIMAMSA_ERR_NONE, "a document of three vertices, one internal line and two external ones");
+    var live = fl_live_count();
+    var known, code = json_type_through("TreeDiagram", 11, doc.ptr, doc.len, &err, &out);
+    var want = "{\"vertices\":[{\"coupling\":0.5,\"particles\":[\"Fermion\",\"Fermion\",\"Photon\"]},"
+        + "{\"coupling\":2.0,\"particles\":[]},{\"coupling\":3.0,\"particles\":[\"Scalar\"]}],\"internal_lines\":["
+        + "{\"particle_type\":\"Photon\",\"momentum\":{\"e\":1.0,\"px\":0.0,\"py\":0.0,\"pz\":1.0},\"mass_gev\":0.0}],"
+        + "\"external_lines\":[{\"particle_type\":\"Photon\",\"momentum\":{\"e\":1.0,\"px\":0.0,\"py\":0.0,\"pz\":1.0},"
+        + "\"incoming\":true},{\"particle_type\":\"Photon\",\"momentum\":{\"e\":1.0,\"px\":0.0,\"py\":0.0,\"pz\":1.0},"
+        + "\"incoming\":false}]}";
+    assert_eq(known == 1 && code == MIMAMSA_ERR_NONE && holds(&out, want) == 1, 1, "read by position, written by name");
+    mimamsa_buf_drop(&out);
+    assert_eq(fl_live_count(), live, "its lists are freed");
+    var refused = 0;
+    var wrong = 0;
+    var k = 0;
+    while (k < 100) {                                     # until the k-th allocation is past the last
+        fl_fail_after(k);
+        known, code = json_type_through("TreeDiagram", 11, doc.ptr, doc.len, &err, &out);
+        fl_fail_after(-1);
+        if (code == MIMAMSA_ERR_OUT_OF_MEMORY) {
+            refused = refused + 1;
+            if (out.len != 0) { wrong = wrong + 1; }
+        } else {
+            if (code != MIMAMSA_ERR_NONE || holds(&out, want) == 0) { wrong = wrong + 1; }
+            k = 100;
+        }
+        mimamsa_buf_drop(&out);
+        mimamsa_error_drop(&err);
+        if (fl_live_count() != live) { wrong = wrong + 1; }
+        k = k + 1;
+    }
+    assert(refused > 5, "memory that runs out at any step is the code");
+    assert_eq(wrong, 0, "... with nothing written and nothing left behind");
+    mimamsa_buf_drop(&doc);
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main(): i64 {
+    alloc_init();
+    fl_poison_enable();
+    var live = fl_live_count();
+    rust_tests();
+    errors();
+    complex_numbers();
+    json_writing();
+    json_reading();
+    json_lists();
+    test_group("what is left");
+    assert_eq(fl_live_count(), live, "no block is left behind");
+    assert_eq(fl_poison_violations(), 0, "nothing was written outside a block or after its free");
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

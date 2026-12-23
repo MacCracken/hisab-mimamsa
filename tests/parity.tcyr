@@ -1,16 +1,21 @@
 # parity.tcyr — replays the golden corpus (tests/golden/*.tsv) against the port, every class at 0 ulp.
 #
 # The corpus is generated, never committed: run `python3 -I -B scripts/oracle/gen.py --write .` first. Its values are
-# the accurate ones (ADR 008). The reader and the comparison are tests/parity_core.cyr, and tests/parity_const.cyr,
-# which gen.py writes, reads the constants back. Every module that modules.txt lists is replayed here. (brahmanda
-# 2.0.0's.)
+# the accurate ones (ADR 008). The reader and the comparison are tests/parity_core.cyr; tests/parity_const.cyr, which
+# gen.py writes, reads the constants back; and tests/json_types.cyr has the codecs of 1.0.1's types. Every module that
+# modules.txt lists is replayed here, but for `logging`, which tests/logging.tcyr replays. (brahmanda 2.1.0's.)
 
 include "src/constants.cyr"
 include "src/crmath_ext.cyr"
 include "src/mathx.cyr"
 include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
 include "tests/parity_const.cyr"
 include "tests/parity_core.cyr"
+include "tests/json_types.cyr"
 
 # Records an f64 output.
 fn _par_got_f(x: f64): i64 {
@@ -78,7 +83,7 @@ fn _par_text(fp, n): i64 {
     if (_par_eq(fp, n, "{:e}") == 1) { return 1 + _par_got_bytes(115, out, _mimamsa_lower_exp(x, out)); }
     if (_par_eq(fp, n, "{:.3e}") == 1) { return 1 + _par_got_bytes(115, out, _mimamsa_exp3(x, out)); }
     if (_par_eq(fp, n, "serde_json") == 1) {
-        return 1 + _par_got_bytes(115, out, fmt_float_serde_buf(load64(&x), out));
+        return 1 + _par_got_bytes(115, out, bayan_f64_to_json_serde(load64(&x), out));
     }
     var places = _par_places(fp, n, "e}");
     if (places >= 0) { return 1 + _par_got_bytes(115, out, fmt_float_exp_buf(load64(&x), out, places)); }
@@ -87,11 +92,164 @@ fn _par_text(fp, n): i64 {
     return 0;
 }
 
+# Records the bytes of `out`, copied, since a row's buffers are dropped before it is judged.
+fn _par_got_buf(out: *MimamsaBuf): i64 {
+    var p = alloc(out.len + 1);
+    memcpy(p, out.ptr, out.len);
+    return _par_got_bytes(115, p, out.len);
+}
+
+# error: what a check gave: nothing for a success, whose outputs the caller records, or its error's variant and Display
+# text. Returns 1 for a success.
+fn _par_got_check(e, err: *MimamsaError, out: *MimamsaBuf): i64 {
+    if (e == MIMAMSA_ERR_NONE) { return 1; }
+    var name = "another code in the record";
+    if (err.code == e) { name = mimamsa_error_name(e); }
+    _par_got_bytes(69, name, strlen(name));
+    if (mimamsa_error_display(err, out) == MIMAMSA_ERR_NONE) { _par_got_buf(out); }
+    return 0;
+}
+
+# error: MimamsaError's Display text. A variant with two strings has both in one message, as its makers write them.
+fn _par_error_text(err: *MimamsaError, out: *MimamsaBuf): i64 {
+    var len = 0;
+    var code = _par_in_enum(0, &mimamsa_error_name, MIMAMSA_ERR_BUFFER_TOO_SMALL + 1);
+    var first = _par_in_text(1, &len);
+    if (code == MIMAMSA_ERR_SINGULARITY || code == MIMAMSA_ERR_DIVERGENCE) {
+        _mimamsa_fail(err, code, "{s}: {s}", first, _par_in_text(2, &len));
+    } else {
+        mimamsa_error_set(err, code, first, len);
+    }
+    err.iterations = load64(_par_in_val + 24);
+    err.value = load64(_par_in_val + 32);
+    if (mimamsa_error_display(err, out) == MIMAMSA_ERR_NONE) { _par_got_buf(out); }
+    return 1;
+}
+
+# error: the complex checks. The one for a result writes over its argument, and leaves it on a refusal.
+fn _par_error_complex(fp, n, err: *MimamsaError, out: *MimamsaBuf): i64 {
+    var len = 0;
+    var z: MimamsaComplex;
+    var y: MimamsaComplex;
+    z.re = load64(_par_in_val);
+    z.im = load64(_par_in_val + 8);
+    y.re = 7.0;
+    y.im = 7.0;
+    if (_par_eq(fp, n, "error::require_finite_complex") == 1) {
+        if (_par_got_check(mimamsa_require_finite_complex(&z, _par_in_text(2, &len), err), err, out) == 1) {
+            _par_got(105, 0);
+        }
+        return 1;
+    }
+    if (_par_eq(fp, n, "error::ensure_finite_complex") == 0) { return 0; }
+    var e = mimamsa_ensure_finite_complex(&y, &z, _par_in_text(2, &len), err);
+    if (_par_got_check(e, err, out) == 1) { return 1 + _par_got_f(y.re) + _par_got_f(y.im); }
+    if (y.re != 7.0 || y.im != 7.0) { _par_got_f(y.re); }                         # a refusal that wrote
+    return 1;
+}
+
+# error: a message's placeholders, by _mimamsa_fail's four words.
+fn _par_error_format(err: *MimamsaError): i64 {
+    var len = 0;
+    var words: i64[4];
+    var k = 0;
+    while (k < 4) {
+        words[k] = 0;
+        if (k + 1 < _par_in_n) { words[k] = load64(_par_in_val + 8 * (k + 1)); }
+        var text = _par_in_text(k + 1, &len);          # 0 for an input that is none
+        if (text != 0) { words[k] = text; }
+        k = k + 1;
+    }
+    var form = _par_in_text(0, &len);
+    if (_par_in_n == 1) {                              # no word at all: a brace is a brace
+        var m: *MimamsaBuf = _mimamsa_error_msg(err);
+        return _mimamsa_buf_format(m, form, 0, 0) + _par_got_buf(m) + 1;
+    }
+    _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, form, words[0], words[1], words[2], words[3]);
+    return 1 + _par_got_buf(_mimamsa_error_msg(err));
+}
+
+# error: MimamsaError's Display text, the checks of error.rs, and a message's placeholders.
+fn _par_error_row(fp, n, err: *MimamsaError, out: *MimamsaBuf): i64 {
+    var len = 0;
+    var x: f64 = load64(_par_in_val);
+    var e = 0 - 1;
+    if (_par_eq(fp, n, "MimamsaError::to_string") == 1) { return _par_error_text(err, out); }
+    if (_par_eq(fp, n, "format!") == 1) { return _par_error_format(err); }
+    if (_par_eq(fp, n, "error::ensure_finite") == 1) {
+        var y: f64 = 7.0;
+        e = mimamsa_ensure_finite(&y, x, _par_in_text(1, &len), err);
+        if (_par_got_check(e, err, out) == 1 || y != 7.0) { _par_got_f(y); }
+        return 1;
+    }
+    if (_par_eq(fp, n, "error::require_finite") == 1) { e = mimamsa_require_finite(x, _par_in_text(1, &len), err); }
+    if (_par_eq(fp, n, "error::require_positive") == 1) {
+        e = _mimamsa_require_positive(x, _par_in_text(1, &len), _par_in_text(2, &len), err);
+    }
+    if (_par_eq(fp, n, "error::require_non_negative") == 1) {
+        e = _mimamsa_require_non_negative(x, _par_in_text(1, &len), _par_in_text(2, &len), err);
+    }
+    if (_par_eq(fp, n, "error::require_all_finite") == 1) {
+        e = mimamsa_require_all_finite(_par_in_val + 8, _par_in_n - 1, _par_in_text(0, &len), err);
+    }
+    if (e < 0) { return _par_error_complex(fp, n, err, out); }
+    if (_par_got_check(e, err, out) == 1) { _par_got(105, 0); }
+    return 1;
+}
+
+# Records a refused document, by the code in its error record, which must say why.
+fn _par_got_refusal(e, err: *MimamsaError): i64 {
+    var name = "no reason given";
+    if (err.code == e && err.msg.len > 0) { name = mimamsa_error_name(e); }
+    return _par_got_bytes(69, name, strlen(name));
+}
+
+# json: what serde_json writes for an f64, and what it reads, `from_str<T>`: an f64, or a document of one of 1.0.1's 23
+# types written back.
+fn _par_json_row(fp, n, err: *MimamsaError, out: *MimamsaBuf): i64 {
+    if (_par_eq(fp, n, "serde_json::to_string<f64>") == 1) {
+        if (_mimamsa_json_put_f64(out, load64(_par_in_val)) == MIMAMSA_ERR_NONE) { _par_got_buf(out); }
+        return 1;
+    }
+    if (n < 23 || memeq(fp, "serde_json::from_str<", 21) == 0) { return 0; }
+    var len = 0;
+    var p = _par_in_text(0, &len);
+    var e = MIMAMSA_ERR_NONE;
+    if (_par_eq(fp + 21, n - 22, "f64") == 1) {
+        var r: MimamsaJson;
+        var x: f64 = _mimamsa_json_f64(&r, _mimamsa_json_open(&r, p, len, err));
+        e = _mimamsa_json_close(&r);
+        if (e == MIMAMSA_ERR_NONE) { _par_got_f(x); }
+    } else {
+        var known, code = json_type_through(fp + 21, n - 22, p, len, err, out);
+        if (known == 0) { return 0; }
+        e = code;
+        if (e == MIMAMSA_ERR_NONE) { _par_got_buf(out); }
+    }
+    if (e != MIMAMSA_ERR_NONE) { _par_got_refusal(e, err); }
+    return 1;
+}
+
+# error and json: one row, leaving no block behind.
+fn _par_owned(fp, n): i64 {
+    var live = fl_live_count();
+    var err: MimamsaError;
+    var out: MimamsaBuf;
+    mimamsa_error_init(&err, 0);
+    mimamsa_buf_init(&out, 0);
+    var known = _par_error_row(fp, n, &err, &out);
+    if (known == 0) { known = _par_json_row(fp, n, &err, &out); }
+    mimamsa_error_drop(&err);
+    mimamsa_buf_drop(&out);
+    if (fl_live_count() != live) { _par_got(105, 0); }
+    return known;
+}
+
 # Runs one row's function: 1, or 0 for a function this suite does not know.
 fn _par_dispatch(fp, n): i64 {
     if (_par_constants(fp, n) == 1 || _par_math(fp, n) == 1) { return 1; }
-    if (_par_floats(fp, n) == 1) { return 1; }
-    return _par_text(fp, n);
+    if (_par_floats(fp, n) == 1 || _par_text(fp, n) == 1) { return 1; }
+    return _par_owned(fp, n);
 }
 
 # Replays tests/golden/<name>.tsv, the name being the `n` bytes at `p`; a missing or empty file fails.
@@ -108,6 +266,7 @@ fn _par_replay(p, n): i64 {
 # Replays every module that modules.txt lists.
 fn main(): i64 {
     alloc_init();
+    fl_poison_enable();          # so that fl_live_count counts
     test_group("golden corpus (python3 -I -B scripts/oracle/gen.py --write . writes it)");
     var size = 0;
     var list = file_read_whole("tests/golden/modules.txt", &size);
@@ -115,11 +274,12 @@ fn main(): i64 {
     var at = 0;
     while (list > 0 && at < size) {
         var end = _par_field(list + at, list + size, 10) - list;
-        _par_replay(list + at, end - at);
+        if (_par_eq(list + at, end - at, "logging") == 0) { _par_replay(list + at, end - at); }
         modules = modules + 1;
         at = end + 1;
     }
-    assert(modules >= 3, "modules.txt lists the golden modules");
+    assert_eq(modules, 6, "modules.txt lists the golden modules");
+    assert_eq(fl_poison_violations(), 0, "no write outside a block or after its free");
     _par_summary();
     assert_eq(_par_failed, 0, "every golden row is bit-identical");
     assert_eq(_par_ok, _par_rows, "every golden row was judged");

@@ -33,6 +33,12 @@ the surface gate. `docs/guides/migration-2.0.md` (M7) is written from this regis
 | 14 | messages are owned `String`s, and an allocation that fails aborts | a failed allocation gives `MIMAMSA_ERR_OUT_OF_MEMORY` | tests |
 | 15 | `running_coupling_*` whose Runge-Kutta state overflows: "result is NaN" or "is inf" | the same code, with "RK4 failed: a state is not finite" and that failure's event. hisab 3.6.0 refuses such a state, where 1.4.0 returned it and 1.0.1's output check refused it. *(Until P4 this row said that neither could be reached. An α₀ of 10²⁰⁰ reaches it.)* | code |
 | 16 | a float read from JSON can be off in the last place when serde_json is built without `float_roundtrip`, its default (measured by tara, its ADR 002 row 15) | correctly rounded, so every value written reads back to the bit | tests |
+| 17 | an error's text always exists | an error whose text cannot be allocated keeps its code, and has an empty message | tests |
+| 18 | serde_json passes over the value of a key that the type has not, however deep it nests, and does not look inside its strings | a document nested past 128 levels, or with half of a surrogate pair, is refused wherever that is | golden rows |
+| 19 | a refused document's text is serde_json's: what it expected, the line and the column | the port's: `<field>: missing`, `<field>: expected a number`, or the parser's reason and the byte | code |
+| 20 | `HISAB_MIMAMSA_LOG` is an `EnvFilter` list: a level for each module, any crate or span, by prefix | one level for the whole library: a list of levels and `hisab_mimamsa[=level]` items gives the level that Rust gives. Any other item, `hisab=debug` included, refuses the list with a warning, and the default stands. In `mimamsa_log_init_with_level`'s default such an item is passed over, and with none left the level is error, where Rust is off if the list named another target | golden rows |
+| 21 | an event is a line that tracing-subscriber's formatter writes; without a subscriber it goes nowhere | the same target, message and fields after sakshi's own prefix, once `mimamsa_log_init` or `mimamsa_log_init_with_level` was called; before that, nothing | tests |
+| 22 | `require_all_finite(&[f64], …)` | a pointer and a count. A negative count is `Computation` | tests |
 
 ### Accuracy
 
