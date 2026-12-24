@@ -382,13 +382,6 @@ fn mimamsa_particle_type_from_json(out, p, n, err: *MimamsaError): i64 {
     return _mimamsa_json_read_variant(out, p, n, err, &_mimamsa_particle_type_name, 3);
 }
 
-# The end of a `_to_json`, whose parts gave the codes that `e` joins by `|`: after a failure, `out.len` is `before`
-# again. A part gives MIMAMSA_ERR_COMPUTATION, 8, or MIMAMSA_ERR_OUT_OF_MEMORY, 10, and the two together are 10.
-fn _mimamsa_json_whole(out: *MimamsaBuf, before, e): i64 {
-    if (e != MIMAMSA_ERR_NONE) { out.len = before; }
-    return e;
-}
-
 # Appends the JSON of the particle whose number is the word at `p`.
 fn _mimamsa_json_put_particle(p, out: *MimamsaBuf): i64 { return mimamsa_particle_type_to_json(load64(p), out); }
 

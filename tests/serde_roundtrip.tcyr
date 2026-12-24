@@ -163,6 +163,27 @@ fn enums() {
     return 0;
 }
 
+# rust tests/serde_roundtrip.rs: roundtrip_cosmic_phase, roundtrip_fixed_point_state
+fn fixed_point() {
+    test_group("CosmicPhase and FixedPointState");
+    var kinds = "RadiationDominated\0MatterDominated\0DarkEnergyDominated\0";
+    each_variant(&mimamsa_cosmic_phase_to_json, &mimamsa_cosmic_phase_from_json, kinds, 3);
+    var p: MimamsaCosmologicalParameters;
+    var s: MimamsaFixedPointState;
+    var back: MimamsaFixedPointState;
+    var out: MimamsaBuf;
+    mimamsa_buf_init(&out, 0);
+    var e = mimamsa_cosmological_parameters_planck2018(&p) | mimamsa_fixed_point_state_at_redshift(&s, &p, 0.0, 0);
+    e = e | mimamsa_fixed_point_state_to_json(&s, &out);
+    var want = "{\"intensity\":0.31509209605450983,\"unity_param\":0.6849079039454903,"
+        + "\"phase\":\"DarkEnergyDominated\",\"entropy_ratio\":0.6849079039454903}";
+    assert_eq(e == MIMAMSA_ERR_NONE && out.len == strlen(want) && memeq(out.ptr, want, out.len) == 1, 1, want);
+    e = mimamsa_fixed_point_state_from_json(&back, out.ptr, out.len, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && memeq(&s, &back, sizeof(MimamsaFixedPointState)) == 1, 1, "... the same");
+    mimamsa_buf_drop(&out);
+    return 0;
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
@@ -172,6 +193,7 @@ fn main(): i64 {
     quantum_field();
     diagrams();
     enums();
+    fixed_point();
     return assert_summary();
 }
 

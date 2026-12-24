@@ -18,12 +18,13 @@ fn mimamsa_hawking_temperature(out, mass_kg: f64, err: *MimamsaError): i64 {
     return mimamsa_ensure_finite(out, t, "hawking_temperature", err);
 }
 
-# πk_B/l_P², with Planck's length squared l_P² = ħG/c³: a horizon's entropy over its radius squared (J/(K m²)).
+# Planck's length squared, l_P² = ħG/c³ (m²).
 #must_use
-fn _mimamsa_entropy_per_rs2(): f64 {
-    var lp2: f64 = MIMAMSA_HBAR * MIMAMSA_G / _mimamsa_powi(MIMAMSA_C, 3);
-    return _MIMAMSA_PI * MIMAMSA_K_B / lp2;
-}
+fn _mimamsa_planck_area(): f64 { return MIMAMSA_HBAR * MIMAMSA_G / _mimamsa_powi(MIMAMSA_C, 3); }
+
+# πk_B/l_P²: a horizon's entropy over its radius squared (J/(K m²)).
+#must_use
+fn _mimamsa_entropy_per_rs2(): f64 { return _MIMAMSA_PI * MIMAMSA_K_B / _mimamsa_planck_area(); }
 
 # Bekenstein and Hawking's entropy k_B A/(4l_P²) (J/K) at `out`, A = 4πr_s² being the horizon's area. Multiplied by r_s
 # twice, so that r_s² does not underflow (ADR 007 row A7).

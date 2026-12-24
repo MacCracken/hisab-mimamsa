@@ -2,18 +2,6 @@
 # library's own where the type's module has landed (_jt_landed), and until then one written out here from the parts of
 # src/json.cyr. (After brahmanda 2.1.0's tests/parity_json.cyr.)
 
-# The variant names of CosmicPhase, as serde writes them.
-#must_use
-#pure
-fn _jt_phase(k): cstring {
-    match k {
-        0 => { return "RadiationDominated"; }
-        1 => { return "MatterDominated"; }
-        _ => { return "DarkEnergyDominated"; }
-    }
-    return "DarkEnergyDominated";
-}
-
 # 1 when the `n` bytes at `p` are the C string `s`.
 #must_use
 fn _jt_is(p, n, s: cstring): i64 { return strlen(s) == n && memeq(p, s, n) == 1; }
@@ -35,29 +23,6 @@ fn _jt_shape(p, n): i64 {
             + "1filamentarity\0uweb_environment\0";
     }
     return 0;
-}
-
-# ── the one that is more than numbers ───────────────────────────────────────────────────────────────────────────────
-
-struct JtFixedPoint { intensity: f64; unity_param: f64; phase; entropy_ratio: f64; }
-
-# FixedPointState from a node.
-fn _jt_read_fixed_point(r: *MimamsaJson, v, out: *JtFixedPoint): i64 {
-    v = _mimamsa_json_struct(r, v, 4);
-    out.intensity = _mimamsa_json_f64(r, _mimamsa_json_field(r, v, 0, "intensity"));
-    out.unity_param = _mimamsa_json_f64(r, _mimamsa_json_field(r, v, 1, "unity_param"));
-    out.phase = _mimamsa_json_variant(r, _mimamsa_json_field(r, v, 2, "phase"), &_jt_phase, 3);
-    out.entropy_ratio = _mimamsa_json_f64(r, _mimamsa_json_field(r, v, 3, "entropy_ratio"));
-    return 0;
-}
-
-# FixedPointState's JSON.
-fn _jt_write_fixed_point(s: *JtFixedPoint, buf: *MimamsaBuf): i64 {
-    var e = _mimamsa_buf_cstr(buf, "{") | _mimamsa_json_put_key(buf, "intensity");
-    e = e | _mimamsa_json_put_f64(buf, s.intensity) | _mimamsa_json_put_key(buf, "unity_param");
-    e = e | _mimamsa_json_put_f64(buf, s.unity_param) | _mimamsa_json_put_key(buf, "phase");
-    e = e | _mimamsa_json_write_variant(s.phase, &_jt_phase, 3, buf) | _mimamsa_json_put_key(buf, "entropy_ratio");
-    return e | _mimamsa_json_put_f64(buf, s.entropy_ratio) | _mimamsa_buf_cstr(buf, "}");
 }
 
 # ── one document of any type ────────────────────────────────────────────────────────────────────────────────────────
@@ -101,6 +66,10 @@ fn _jt_landed(ty, n, p, len, err: *MimamsaError, out: *MimamsaBuf): (i64, i64) {
         read = &mimamsa_external_line_from_json;
         write = &mimamsa_external_line_to_json;
     }
+    if (_jt_is(ty, n, "FixedPointState") == 1) {
+        read = &mimamsa_fixed_point_state_from_json;
+        write = &mimamsa_fixed_point_state_to_json;
+    }
     if (_jt_is(ty, n, "Vertex") == 1) {
         mimamsa_vertex_init(&rec, 0);
         read = &mimamsa_vertex_from_json;
@@ -142,6 +111,10 @@ fn _jt_landed(ty, n, p, len, err: *MimamsaError, out: *MimamsaBuf): (i64, i64) {
         read = &mimamsa_particle_type_from_json;
         write = &mimamsa_particle_type_to_json;
     }
+    if (_jt_is(ty, n, "CosmicPhase") == 1) {
+        read = &mimamsa_cosmic_phase_from_json;
+        write = &mimamsa_cosmic_phase_to_json;
+    }
     if (read == 0) { return (0, 0); }
     var e = fncall4(read, &rec, p, len, err);
     var what = &rec;
@@ -157,27 +130,9 @@ fn json_type_through(ty, n, p, len, err: *MimamsaError, out: *MimamsaBuf): (i64,
     var landed, e = _jt_landed(ty, n, p, len, err, out);
     if (landed == 1) { return (1, e); }
     var shape = _jt_shape(ty, n);
-    if (shape != 0) {
-        var cells: i64[_MIMAMSA_JSON_CELLS];
-        e = _mimamsa_json_read_record(&cells, shape, p, len, err);
-        if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_json_put_record(out, &cells, shape); }
-        return (1, e);
-    }
-    if (_jt_is(ty, n, "CosmicPhase") == 1) {
-        var k = 0;
-        e = _mimamsa_json_read_variant(&k, p, len, err, &_jt_phase, 3);
-        if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_json_write_variant(k, &_jt_phase, 3, out); }
-        return (1, e);
-    }
-    if (_jt_is(ty, n, "FixedPointState") == 0) { return (0, 0); }
-    var state: JtFixedPoint;
-    var r: MimamsaJson;
-    _jt_read_fixed_point(&r, _mimamsa_json_open(&r, p, len, err), &state);
-    e = _mimamsa_json_close(&r);
-    if (e == MIMAMSA_ERR_NONE) {
-        var before = out.len;
-        e = _jt_write_fixed_point(&state, out);
-        if (e != MIMAMSA_ERR_NONE) { out.len = before; }
-    }
+    if (shape == 0) { return (0, 0); }
+    var cells: i64[_MIMAMSA_JSON_CELLS];
+    e = _mimamsa_json_read_record(&cells, shape, p, len, err);
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_json_put_record(out, &cells, shape); }
     return (1, e);
 }

@@ -128,12 +128,13 @@ The maintainer accepted all seven on 2026-12-22, and that `ALPHA_S_MZ` and `M_Z_
 ## P4 — the conflict sweep (2026-12-22, MPFR 4.2.2)
 
 `scripts/oracle/truth_check.py`: every numeric function of 1.0.1 as an exact definition (`truth/`) and as the port's binary64 formula (`model/`).
-The sweep is of the model: no Cyrius module exists yet.
+The sweep is of the model. It was taken before any Cyrius module existed, and again on 2026-12-23 for M5, whose cases of `fixed_point` now reach
+z = 10³⁰⁰; the table has that run.
 
 | Run | Cases | Rows | Result |
 |---|---:|---:|---|
-| the port's formulas, the record (`--rows 2400`) | 95 | 206,507 | 0 problems; the worst row is 7.93 units, and K = 16 |
-| 1.0.1's formulas, where the port's differ (`--old`) | 51 | 17,204 | each of the 51 fails somewhere |
+| the port's formulas, the record (`--rows 2400`) | 95 | 206,510 | 0 problems; the worst row is 7.93 units, and K = 16 |
+| 1.0.1's formulas, where the port's differ (`--old`) | 52 | 17,607 | each of the 52 fails somewhere |
 | planted faults (`--self-test`) | — | 322 | 0 not reported |
 | published numbers (`--published`) | — | 10 | 0 problems |
 
@@ -157,7 +158,7 @@ The sweep is of the model: no Cyrius module exists yet.
 `bridge_scale_4`'s is the thermal temperament, a difference of two logarithms near 2,400 K. The distances' is the quadrature's node, repeated
 from one rounded ratio for 16 steps.
 
-What 1.0.1 has wrong, with values, is [ADR 007](../adr/007-port-divergences.md)'s rows A1 to A14. Seen on the way:
+What 1.0.1 has wrong, with values, is [ADR 007](../adr/007-port-divergences.md)'s rows A1 to A15. Seen on the way:
 
 - **Repeating the node 64 times is too many.** The plan's repair for R5 cost 19.7 units; 32 times 10.6, 16 times 5.4, 8 times 2.9. The port takes 16.
 - **RK4 at few steps** (P2's warning) is sampled where the method itself is well conditioned.

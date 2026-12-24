@@ -22,6 +22,9 @@ of its time.
 **The other three of M4** (the same file and day) were taken at a load near 52: the least of 45 windows, of 65,536 calls each, or of 2,048 for the
 100 steps. The floor was 10 ns. Each closed form calls one correctly rounded `ln`, which takes half of its time.
 
+**The three of M5** (`tests/unified.bcyr`, 2026-12-23) were taken at a load near 11: the least of 45 windows of 65,536 calls. The floor was 3 ns, so
+the host was faster than for the others, and these are not to be compared with them. Each is a short formula behind the checks of its arguments.
+
 Figures are ns per call. "—" is a twin not yet landed. The names are criterion's; `n100` is 100 steps, and `n4096` 4,096 points.
 
 | Bench | Rust 1.0.1 | Cyrius |
@@ -42,7 +45,7 @@ Figures are ns per call. "—" is a twin not yet landed. The names are criterion
 | `running_coupling_qcd_rk4_n100` | 4,452 | 10,932 |
 | `scalar_propagator_position_space_n4096` | 80,886 | 979,690 |
 | `zero_point_energy_sum_n1e6` | 3.5 | 36 |
-| `holographic_bound` | 2.4 | — |
-| `entropy_ratio` | 7.4 | — |
-| `manifestation_intensity` | 12.0 | — |
+| `holographic_bound` | 2.4 | 30 |
+| `entropy_ratio` | 7.4 | 42 |
+| `manifestation_intensity` | 12.0 | 55 |
 | `BridgeOutput::at_redshift` | 44.7 | — |

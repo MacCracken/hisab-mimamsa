@@ -428,6 +428,63 @@ fn balanced(p1: *MimamsaFourMomentum, p2: *MimamsaFourMomentum, p3: *MimamsaFour
     return e == MIMAMSA_ERR_NONE && yes == 1;
 }
 
+# rust tests/invariants.rs: holographic_bound_matches_bh_entropy
+fn horizons() {
+    test_group("horizons and what they hold");
+    var x: f64 = 0.0;
+    var full = 0;
+    var bits = 0;
+    var m: f64 = 0.001 * M_SUN;
+    var i = 0;
+    while (i < 13) {
+        var rs: f64 = got(mimamsa_schwarzschild_radius(&x, m, 0), &x);
+        var s: f64 = got(mimamsa_bekenstein_hawking_entropy(&x, m, 0), &x);
+        var area: f64 = got(mimamsa_holographic_bound(&x, 4.0 * _MIMAMSA_PI * rs * rs, 0), &x);
+        var inside: f64 = got(mimamsa_bekenstein_bound(&x, rs, m * MIMAMSA_C2, 0), &x);
+        if (off(area, s) < 0.000000000000001 && off(inside, s) < 0.000000000000002) { full = full + 1; }
+        var held: f64 = got(mimamsa_black_hole_information_bits(&x, m, 0), &x);
+        if (off(got(mimamsa_information_content_bits(&x, s, 0), &x), held) < 0.000000000000001) { bits = bits + 1; }
+        m = 10.0 * m;
+        i = i + 1;
+    }
+    assert_eq(full, 13, "a black hole's entropy is both bounds of its horizon");
+    assert_eq(bits, 13, "... and its information is that entropy's");
+    return 0;
+}
+
+# rust tests/invariants.rs: entropy_ratio_monotonic, manifestation_intensity_complement_of_entropy_ratio
+# rust tests/invariants.rs: bridge_intensity_plus_unity_equals_one
+fn fixed_point() {
+    test_group("the way to the fixed point");
+    var p: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    var x: f64 = 0.0;
+    var end: f64 = got(mimamsa_hubble_parameter(&x, &p, -1.0, 0), &x);
+    var most: f64 = got(mimamsa_cosmological_horizon_entropy(&x, end, 0), &x);
+    var falling = 0;
+    var whole = 0;
+    var share = 0;
+    var before: f64 = 1.0;
+    var i = 0;
+    while (i < 50) {
+        var z: f64 = 0.02 * f64_from(i) * f64_from(i) * f64_from(i) - 0.9;                    # to 2352
+        var ratio: f64 = got(mimamsa_entropy_ratio(&x, &p, z, 0), &x);
+        var intensity: f64 = got(mimamsa_manifestation_intensity(&x, &p, z, 0), &x);
+        var unity: f64 = got(mimamsa_unity_parameter(&x, intensity, 0), &x);
+        if (ratio < before) { falling = falling + 1; }
+        if (f64_abs(intensity + ratio - 1.0) < 0.0000000000000003 && intensity + unity == 1.0) { whole = whole + 1; }
+        var h: f64 = got(mimamsa_hubble_parameter(&x, &p, z, 0), &x);
+        var s: f64 = got(mimamsa_cosmological_horizon_entropy(&x, h, 0), &x);
+        if (off(s / most, ratio) < 0.000000000000002) { share = share + 1; }
+        before = ratio;
+        i = i + 1;
+    }
+    assert_eq(falling, 50, "the entropy ratio falls with z");
+    assert_eq(whole, 50, "the intensity makes 1 with it, and with the unity parameter");
+    assert_eq(share, 50, "it is the horizon's entropy as a part of the most there can be");
+    return 0;
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
@@ -443,6 +500,8 @@ fn main(): i64 {
     plates();
     couplings();
     collisions();
+    horizons();
+    fixed_point();
     return assert_summary();
 }
 

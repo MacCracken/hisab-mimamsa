@@ -22,6 +22,8 @@ include "src/propagator.cyr"
 include "src/vacuum.cyr"
 include "src/coupling.cyr"
 include "src/feynman.cyr"
+include "src/holographic.cyr"
+include "src/fixed_point.cyr"
 include "tests/json_types.cyr"
 
 # 1 when the bytes of `b` are the C string `s`.
@@ -146,11 +148,11 @@ fn json_writing() {
     test_group("the JSON parts that write");
     var out: MimamsaBuf;
     mimamsa_buf_init(&out, 0);
-    var e = _mimamsa_json_write_variant(3, &_jt_phase, 3, &out);
+    var e = _mimamsa_json_write_variant(3, &_mimamsa_cosmic_phase_name, 3, &out);
     assert_eq(e == MIMAMSA_ERR_COMPUTATION && out.len == 0, 1, "a variant past the last: refused");
-    e = _mimamsa_json_write_variant(0 - 1, &_jt_phase, 3, &out);
+    e = _mimamsa_json_write_variant(0 - 1, &_mimamsa_cosmic_phase_name, 3, &out);
     assert_eq(e == MIMAMSA_ERR_COMPUTATION && out.len == 0, 1, "below the first: refused");
-    e = _mimamsa_json_write_variant(2, &_jt_phase, 3, &out);
+    e = _mimamsa_json_write_variant(2, &_mimamsa_cosmic_phase_name, 3, &out);
     assert_eq(e == MIMAMSA_ERR_NONE && holds(&out, "\"DarkEnergyDominated\"") == 1, 1, "the last");
     var rec: i64[3];
     var x: f64 = 1.5;

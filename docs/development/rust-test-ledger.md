@@ -5,7 +5,7 @@
 > bench gets a twin named the same way, and every example a counterpart in `docs/examples/`. Each is due when its
 > milestone lands; a test that calls a later milestone's functions waits for that one.
 
-**267 of 360 tests, 16 of 20 benches, 0 of 4 examples accounted for**.
+**302 of 360 tests, 19 of 20 benches, 0 of 4 examples accounted for**.
 
 | Milestone | Tests | Benches | Examples |
 |---|---:|---:|---:|
@@ -13,7 +13,7 @@
 | M2 | 103 of 103 | 6 of 6 |  |
 | M3 | 50 of 50 | 3 of 3 |  |
 | M4 | 103 of 103 | 7 of 7 |  |
-| M5 | 0 of 35 | 0 of 3 |  |
+| M5 | 35 of 35 | 3 of 3 |  |
 | M6 | 0 of 49 | 0 of 1 |  |
 | M7 | 0 of 9 |  | 0 of 4 |
 
@@ -48,15 +48,15 @@
 | `src/cosmology/friedmann.rs` | `test_hubble_parameter_de_sitter_limit` | M3 | `tests/friedmann.tcyr:53` |
 | `src/cosmology/friedmann.rs` | `test_hubble_parameter_bounce_rejected` | M3 | `tests/friedmann.tcyr:53` |
 | `src/cosmology/friedmann.rs` | `test_critical_density_today` | M3 | `tests/friedmann.tcyr:69` |
-| `src/error.rs` | `test_ensure_finite_nan` | M1 | `tests/foundation.tcyr:43` |
-| `src/error.rs` | `test_ensure_finite_inf` | M1 | `tests/foundation.tcyr:43` |
-| `src/error.rs` | `test_require_finite_complex_nan_re` | M1 | `tests/foundation.tcyr:43` |
-| `src/error.rs` | `test_require_finite_complex_nan_im` | M1 | `tests/foundation.tcyr:44` |
-| `src/error.rs` | `test_require_positive` | M1 | `tests/foundation.tcyr:44` |
-| `src/error.rs` | `test_require_non_negative` | M1 | `tests/foundation.tcyr:44` |
-| `src/error.rs` | `test_ensure_finite_complex_nan` | M1 | `tests/foundation.tcyr:45` |
-| `src/logging.rs` | `test_init` | M1 | `tests/logging.tcyr:91` |
-| `src/logging.rs` | `test_init_with_level` | M1 | `tests/logging.tcyr:91` |
+| `src/error.rs` | `test_ensure_finite_nan` | M1 | `tests/foundation.tcyr:45` |
+| `src/error.rs` | `test_ensure_finite_inf` | M1 | `tests/foundation.tcyr:45` |
+| `src/error.rs` | `test_require_finite_complex_nan_re` | M1 | `tests/foundation.tcyr:45` |
+| `src/error.rs` | `test_require_finite_complex_nan_im` | M1 | `tests/foundation.tcyr:46` |
+| `src/error.rs` | `test_require_positive` | M1 | `tests/foundation.tcyr:46` |
+| `src/error.rs` | `test_require_non_negative` | M1 | `tests/foundation.tcyr:46` |
+| `src/error.rs` | `test_ensure_finite_complex_nan` | M1 | `tests/foundation.tcyr:47` |
+| `src/logging.rs` | `test_init` | M1 | `tests/logging.tcyr:93` |
+| `src/logging.rs` | `test_init_with_level` | M1 | `tests/logging.tcyr:93` |
 | `src/quantum_field/coupling.rs` | `test_beta_qed_positive` | M4 | `tests/coupling.tcyr:44` |
 | `src/quantum_field/coupling.rs` | `test_beta_qcd_negative` | M4 | `tests/coupling.tcyr:44` |
 | `src/quantum_field/coupling.rs` | `test_asymptotic_freedom` | M4 | `tests/coupling.tcyr:44` |
@@ -181,27 +181,27 @@
 | `src/relativity/metric.rs` | `test_orbital_velocity_subluminal_outside_photon_sphere` | M2 | `tests/metric.tcyr:58` |
 | `src/relativity/metric.rs` | `test_orbital_velocity_newtonian_limit` | M2 | `tests/metric.tcyr:59` |
 | `src/relativity/metric.rs` | `test_photon_sphere` | M2 | `tests/metric.tcyr:19` |
-| `src/unified/fixed_point.rs` | `test_cosmic_phase_radiation_early` | M5 | — |
-| `src/unified/fixed_point.rs` | `test_cosmic_phase_matter_intermediate` | M5 | — |
-| `src/unified/fixed_point.rs` | `test_cosmic_phase_dark_energy_now` | M5 | — |
-| `src/unified/fixed_point.rs` | `test_entropy_ratio_z0` | M5 | — |
-| `src/unified/fixed_point.rs` | `test_entropy_ratio_monotonic_decreasing_with_z` | M5 | — |
-| `src/unified/fixed_point.rs` | `test_entropy_ratio_bounds` | M5 | — |
-| `src/unified/fixed_point.rs` | `test_manifestation_intensity_z0` | M5 | — |
-| `src/unified/fixed_point.rs` | `test_manifestation_intensity_increases_with_z` | M5 | — |
-| `src/unified/fixed_point.rs` | `test_unity_parameter_complement` | M5 | — |
-| `src/unified/fixed_point.rs` | `test_unity_parameter_rejects_out_of_range` | M5 | — |
-| `src/unified/fixed_point.rs` | `test_fixed_point_state_at_z0` | M5 | — |
-| `src/unified/fixed_point.rs` | `test_unphysical_z_rejected` | M5 | — |
-| `src/unified/fixed_point.rs` | `test_non_finite_params_rejected` | M5 | — |
-| `src/unified/fixed_point.rs` | `test_intensity_slope_matches_finite_difference` | M5 | — |
-| `src/unified/fixed_point.rs` | `test_entropy_ratio_zero_density` | M5 | — |
-| `src/unified/holographic.rs` | `test_bekenstein_bound_positive` | M5 | — |
-| `src/unified/holographic.rs` | `test_holographic_bound_matches_bh_entropy` | M5 | — |
-| `src/unified/holographic.rs` | `test_information_1_bit` | M5 | — |
-| `src/unified/holographic.rs` | `test_black_hole_information_positive` | M5 | — |
-| `src/unified/holographic.rs` | `test_cosmological_horizon_entropy_positive` | M5 | — |
-| `src/unified/holographic.rs` | `test_negative_inputs_rejected` | M5 | — |
+| `src/unified/fixed_point.rs` | `test_cosmic_phase_radiation_early` | M5 | `tests/fixed_point.tcyr:57` |
+| `src/unified/fixed_point.rs` | `test_cosmic_phase_matter_intermediate` | M5 | `tests/fixed_point.tcyr:57` |
+| `src/unified/fixed_point.rs` | `test_cosmic_phase_dark_energy_now` | M5 | `tests/fixed_point.tcyr:58` |
+| `src/unified/fixed_point.rs` | `test_entropy_ratio_z0` | M5 | `tests/fixed_point.tcyr:89` |
+| `src/unified/fixed_point.rs` | `test_entropy_ratio_monotonic_decreasing_with_z` | M5 | `tests/fixed_point.tcyr:89` |
+| `src/unified/fixed_point.rs` | `test_entropy_ratio_bounds` | M5 | `tests/fixed_point.tcyr:90` |
+| `src/unified/fixed_point.rs` | `test_manifestation_intensity_z0` | M5 | `tests/fixed_point.tcyr:129` |
+| `src/unified/fixed_point.rs` | `test_manifestation_intensity_increases_with_z` | M5 | `tests/fixed_point.tcyr:129` |
+| `src/unified/fixed_point.rs` | `test_unity_parameter_complement` | M5 | `tests/fixed_point.tcyr:130` |
+| `src/unified/fixed_point.rs` | `test_unity_parameter_rejects_out_of_range` | M5 | `tests/fixed_point.tcyr:130` |
+| `src/unified/fixed_point.rs` | `test_fixed_point_state_at_z0` | M5 | `tests/fixed_point.tcyr:196` |
+| `src/unified/fixed_point.rs` | `test_unphysical_z_rejected` | M5 | `tests/fixed_point.tcyr:236` |
+| `src/unified/fixed_point.rs` | `test_non_finite_params_rejected` | M5 | `tests/fixed_point.tcyr:236` |
+| `src/unified/fixed_point.rs` | `test_intensity_slope_matches_finite_difference` | M5 | `tests/fixed_point.tcyr:169` |
+| `src/unified/fixed_point.rs` | `test_entropy_ratio_zero_density` | M5 | `tests/fixed_point.tcyr:90` |
+| `src/unified/holographic.rs` | `test_bekenstein_bound_positive` | M5 | `tests/holographic.tcyr:31` |
+| `src/unified/holographic.rs` | `test_holographic_bound_matches_bh_entropy` | M5 | `tests/holographic.tcyr:31` |
+| `src/unified/holographic.rs` | `test_information_1_bit` | M5 | `tests/holographic.tcyr:47` |
+| `src/unified/holographic.rs` | `test_black_hole_information_positive` | M5 | `tests/holographic.tcyr:47` |
+| `src/unified/holographic.rs` | `test_cosmological_horizon_entropy_positive` | M5 | `tests/holographic.tcyr:66` |
+| `src/unified/holographic.rs` | `test_negative_inputs_rejected` | M5 | `tests/holographic.tcyr:119` |
 | `src/unified/scale_bridge.rs` | `test_scale_coupling_qed_at_mz` | M6 | — |
 | `src/unified/scale_bridge.rs` | `test_scale_coupling_qed_increases` | M6 | — |
 | `src/unified/scale_bridge.rs` | `test_scale_coupling_qcd_at_mz` | M6 | — |
@@ -299,14 +299,14 @@
 | `tests/adversarial.rs` | `fuzz_mandelstam_s` | M4 | `tests/adversarial.tcyr:348` |
 | `tests/adversarial.rs` | `fuzz_differential_cross_section_2to2` | M4 | `tests/adversarial.tcyr:348` |
 | `tests/adversarial.rs` | `fuzz_total_cross_section_2to2_massless` | M4 | `tests/adversarial.tcyr:349` |
-| `tests/adversarial.rs` | `fuzz_bekenstein_bound` | M5 | — |
-| `tests/adversarial.rs` | `fuzz_holographic_bound` | M5 | — |
-| `tests/adversarial.rs` | `fuzz_information_content_bits` | M5 | — |
-| `tests/adversarial.rs` | `fuzz_black_hole_information_bits` | M5 | — |
-| `tests/adversarial.rs` | `fuzz_cosmological_horizon_entropy` | M5 | — |
-| `tests/adversarial.rs` | `fuzz_entropy_ratio` | M5 | — |
-| `tests/adversarial.rs` | `fuzz_manifestation_intensity` | M5 | — |
-| `tests/adversarial.rs` | `fuzz_unity_parameter` | M5 | — |
+| `tests/adversarial.rs` | `fuzz_bekenstein_bound` | M5 | `tests/adversarial.tcyr:426` |
+| `tests/adversarial.rs` | `fuzz_holographic_bound` | M5 | `tests/adversarial.tcyr:426` |
+| `tests/adversarial.rs` | `fuzz_information_content_bits` | M5 | `tests/adversarial.tcyr:426` |
+| `tests/adversarial.rs` | `fuzz_black_hole_information_bits` | M5 | `tests/adversarial.tcyr:427` |
+| `tests/adversarial.rs` | `fuzz_cosmological_horizon_entropy` | M5 | `tests/adversarial.tcyr:427` |
+| `tests/adversarial.rs` | `fuzz_entropy_ratio` | M5 | `tests/adversarial.tcyr:459` |
+| `tests/adversarial.rs` | `fuzz_manifestation_intensity` | M5 | `tests/adversarial.tcyr:459` |
+| `tests/adversarial.rs` | `fuzz_unity_parameter` | M5 | `tests/adversarial.tcyr:459` |
 | `tests/adversarial.rs` | `fuzz_scale_coupling_qed` | M6 | — |
 | `tests/adversarial.rs` | `fuzz_scale_coupling_qcd` | M6 | — |
 | `tests/adversarial.rs` | `fuzz_bridge_scale_6` | M6 | — |
@@ -348,11 +348,11 @@
 | `tests/invariants.rs` | `casimir_force_scales_as_inverse_d4` | M4 | `tests/invariants.tcyr:311` |
 | `tests/invariants.rs` | `mandelstam_identity_s_t_u` | M4 | `tests/invariants.tcyr:367` |
 | `tests/invariants.rs` | `cross_section_positive_for_positive_inputs` | M4 | `tests/invariants.tcyr:367` |
-| `tests/invariants.rs` | `holographic_bound_matches_bh_entropy` | M5 | — |
-| `tests/invariants.rs` | `entropy_ratio_monotonic` | M5 | — |
-| `tests/invariants.rs` | `manifestation_intensity_complement_of_entropy_ratio` | M5 | — |
+| `tests/invariants.rs` | `holographic_bound_matches_bh_entropy` | M5 | `tests/invariants.tcyr:431` |
+| `tests/invariants.rs` | `entropy_ratio_monotonic` | M5 | `tests/invariants.tcyr:455` |
+| `tests/invariants.rs` | `manifestation_intensity_complement_of_entropy_ratio` | M5 | `tests/invariants.tcyr:455` |
 | `tests/invariants.rs` | `bridge_scale_6_bounded` | M6 | — |
-| `tests/invariants.rs` | `bridge_intensity_plus_unity_equals_one` | M5 | — |
+| `tests/invariants.rs` | `bridge_intensity_plus_unity_equals_one` | M5 | `tests/invariants.tcyr:456` |
 | `tests/serde_roundtrip.rs` | `roundtrip_four_vector` | M2 | `tests/serde_roundtrip.tcyr:27` |
 | `tests/serde_roundtrip.rs` | `roundtrip_interval_type` | M2 | `tests/serde_roundtrip.tcyr:151` |
 | `tests/serde_roundtrip.rs` | `roundtrip_geodesic_point` | M2 | `tests/serde_roundtrip.tcyr:43` |
@@ -367,8 +367,8 @@
 | `tests/serde_roundtrip.rs` | `roundtrip_particle_type` | M4 | `tests/serde_roundtrip.tcyr:111` |
 | `tests/serde_roundtrip.rs` | `roundtrip_coupling_analysis` | M4 | `tests/serde_roundtrip.tcyr:111` |
 | `tests/serde_roundtrip.rs` | `roundtrip_vertex` | M4 | `tests/serde_roundtrip.tcyr:111` |
-| `tests/serde_roundtrip.rs` | `roundtrip_cosmic_phase` | M5 | — |
-| `tests/serde_roundtrip.rs` | `roundtrip_fixed_point_state` | M5 | — |
+| `tests/serde_roundtrip.rs` | `roundtrip_cosmic_phase` | M5 | `tests/serde_roundtrip.tcyr:166` |
+| `tests/serde_roundtrip.rs` | `roundtrip_fixed_point_state` | M5 | `tests/serde_roundtrip.tcyr:166` |
 | `tests/serde_roundtrip.rs` | `roundtrip_bridge_output` | M6 | — |
 | `src/lib.rs` | `doc 54` | M7 | — |
 | `src/lib.rs` | `doc 63` | M7 | — |
@@ -395,9 +395,9 @@
 | `benches/benchmarks.rs` | `scalar_propagator_position_space_n4096` | M4 | `tests/quantum_field.bcyr:34` |
 | `benches/benchmarks.rs` | `zero_point_energy_sum_n1e6` | M4 | `tests/quantum_field.bcyr:32` |
 | `benches/benchmarks.rs` | `running_coupling_qcd_analytic` | M4 | `tests/quantum_field.bcyr:38` |
-| `benches/benchmarks.rs` | `holographic_bound` | M5 | — |
-| `benches/benchmarks.rs` | `entropy_ratio` | M5 | — |
-| `benches/benchmarks.rs` | `manifestation_intensity` | M5 | — |
+| `benches/benchmarks.rs` | `holographic_bound` | M5 | `tests/unified.bcyr:29` |
+| `benches/benchmarks.rs` | `entropy_ratio` | M5 | `tests/unified.bcyr:31` |
+| `benches/benchmarks.rs` | `manifestation_intensity` | M5 | `tests/unified.bcyr:33` |
 | `benches/benchmarks.rs` | `BridgeOutput::at_redshift` | M6 | — |
 | `examples/cosmology.rs` | `main` | M7 | — |
 | `examples/qft.rs` | `main` | M7 | — |

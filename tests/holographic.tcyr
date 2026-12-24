@@ -1,0 +1,161 @@
+# holographic.tcyr — 1.0.1's six tests of unified/holographic.rs, each held at least as tightly, and what ADR 007 row A7
+# has for the smallest arguments. Every value is the golden module `holographic`'s.
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/metric.cyr"
+include "src/black_hole.cyr"
+include "src/friedmann.cyr"
+include "src/holographic.cyr"
+include "tests/check.cyr"
+
+const M_SUN = 1989000000000000000000000000000.0;       # 1.0.1's 1.989e30 kg
+
+# 10 to the power n, for an n below 0.
+#must_use
+fn tenth(n): f64 {
+    var x: f64 = 1.0;
+    while (n < 0) {
+        x = x / 10.0;
+        n = n + 1;
+    }
+    return x;
+}
+
+# rust src/unified/holographic.rs: test_bekenstein_bound_positive, test_holographic_bound_matches_bh_entropy
+fn bounds() {
+    test_group("the two bounds");
+    var x: f64 = 0.0;
+    var s: f64 = got(mimamsa_bekenstein_bound(&x, 1.0, 1.0, 0), &x);
+    assert(off(s, 2743.887410315259) < 0.000000000000001, "one joule within one metre: 2744 J/K");
+    assert(got(mimamsa_bekenstein_bound(&x, 2.0, 4.0, 0), &x) == 8.0 * s, "it goes as R and as E");
+    var rs: f64 = got(mimamsa_schwarzschild_radius(&x, M_SUN, 0), &x);
+    var hole: f64 = got(mimamsa_bekenstein_hawking_entropy(&x, M_SUN, 0), &x);
+    s = got(mimamsa_holographic_bound(&x, 4.0 * _MIMAMSA_PI * rs * rs, 0), &x);
+    assert(off(s, hole) < 0.000000000000001, "a black hole has all that its horizon's area allows");
+    s = got(mimamsa_bekenstein_bound(&x, rs, M_SUN * MIMAMSA_C2, 0), &x);
+    assert(off(s, hole) < 0.000000000000002, "... and all that its radius and energy do");
+    return 0;
+}
+
+# rust src/unified/holographic.rs: test_information_1_bit, test_black_hole_information_positive
+fn information() {
+    test_group("information");
+    var x: f64 = 0.0;
+    var ln2: f64 = _mimamsa_ln(2.0);
+    assert(got(mimamsa_information_content_bits(&x, MIMAMSA_K_B * ln2, 0), &x) == 1.0, "k_B ln 2 is one bit");
+    assert(got(mimamsa_information_content_bits(&x, 0.0, 0), &x) == 0.0, "no entropy is none");
+    var bits: f64 = got(mimamsa_black_hole_information_bits(&x, M_SUN, 0), &x);
+    var million: f64 = 1000000.0;
+    var suns: f64 = bits * tenth(-77);
+    assert(off(suns, 1.5141288303455018) < 0.00000000000001, "1.51e77 bits for the sun's mass");
+    assert(off(got(mimamsa_black_hole_information_bits(&x, million * M_SUN, 0), &x), million * million * bits)
+      < 0.000000000000001, "a million times the mass has 10¹² times as much");
+    var hole: f64 = got(mimamsa_bekenstein_hawking_entropy(&x, M_SUN, 0), &x);
+    assert(off(got(mimamsa_information_content_bits(&x, hole, 0), &x), bits) < 0.000000000000001,
+      "it is the information of the hole's entropy");
+    return 0;
+}
+
+# rust src/unified/holographic.rs: test_cosmological_horizon_entropy_positive
+fn horizon() {
+    test_group("the horizon of the universe");
+    var p: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    var x: f64 = 0.0;
+    var h: f64 = got(mimamsa_hubble_parameter(&x, &p, 0.0, 0), &x);
+    var s: f64 = got(mimamsa_cosmological_horizon_entropy(&x, h, 0), &x);
+    var scaled: f64 = s * tenth(-99);
+    assert(off(scaled, 3.1277791670779444) < 0.00000000000001, "3.13e99 J/K for today's H₀");
+    var r: f64 = MIMAMSA_C / h;
+    assert(off(got(mimamsa_holographic_bound(&x, 4.0 * _MIMAMSA_PI * r * r, 0), &x), s) < 0.000000000000001,
+      "it is the holographic bound of the sphere of the radius c/H");
+    h = got(mimamsa_hubble_parameter(&x, &p, 1.0, 0), &x);
+    assert(got(mimamsa_cosmological_horizon_entropy(&x, h, 0), &x) < s, "it was smaller at z = 1");
+    return 0;
+}
+
+# What 1.0.1 has as 0 with success, or refuses, for an argument of these sizes (ADR 007 row A7).
+fn smallest() {
+    test_group("the smallest arguments");
+    var x: f64 = 0.0;
+    var one: f64 = got(mimamsa_bekenstein_bound(&x, 1.0, 1.0, 0), &x);
+    var tiny: f64 = got(mimamsa_bekenstein_bound(&x, tenth(-151), tenth(-151), 0), &x);
+    assert(off(tiny / tenth(-302), one) < 0.0000000000001, "Bekenstein's bound goes as R and as E there too");
+    one = got(mimamsa_holographic_bound(&x, 1.0, 0), &x);
+    tiny = got(mimamsa_holographic_bound(&x, tenth(-302), 0), &x);
+    assert(off(tiny / tenth(-302), one) < 0.0000000000001, "... and the holographic bound as A");
+    one = got(mimamsa_black_hole_information_bits(&x, 1.0, 0), &x);
+    tiny = got(mimamsa_black_hole_information_bits(&x, tenth(-130), 0), &x);
+    assert(off(tiny / tenth(-130) / tenth(-130), one) < 0.0000000000001, "... and a hole's information as M²");
+    assert(got(mimamsa_bekenstein_hawking_entropy(&x, tenth(-160), 0), &x) == 0.0
+      && got(mimamsa_black_hole_information_bits(&x, tenth(-160), 0), &x) > 0.0, "... where its entropy is 0");
+    one = got(mimamsa_cosmological_horizon_entropy(&x, 1.0, 0), &x);
+    var fast: f64 = 1.0 / tenth(-183);
+    tiny = got(mimamsa_cosmological_horizon_entropy(&x, fast, 0), &x);
+    assert(off(tiny * fast * fast, one) < 0.0000000000001, "... and the horizon's as 1/H²");
+    return 0;
+}
+
+# Each function by number, with `x` for its argument; Bekenstein's bound is two of them.
+fn of_holography(which, x: f64): i64 {
+    match which {
+        0 => { return mimamsa_bekenstein_bound(fresh(), x, 1.0, 0); }
+        1 => { return mimamsa_bekenstein_bound(fresh(), 1.0, x, 0); }
+        2 => { return mimamsa_holographic_bound(fresh(), x, 0); }
+        3 => { return mimamsa_black_hole_information_bits(fresh(), x, 0); }
+        4 => { return mimamsa_cosmological_horizon_entropy(fresh(), x, 0); }
+        _ => { return mimamsa_information_content_bits(fresh(), x, 0); }
+    }
+    return 0;
+}
+
+# rust src/unified/holographic.rs: test_negative_inputs_rejected
+fn refused() {
+    test_group("what is refused");
+    var below = 0;
+    var none = 0;
+    var endless = 0;
+    var which = 0;
+    while (which < 6) {
+        var e = of_holography(which, -1.0);
+        below = below + (e == MIMAMSA_ERR_COMPUTATION && sound(e, 1) == 1);
+        e = of_holography(which, 0.0);
+        var f = of_holography(which, -0.0);
+        none = none + (e == MIMAMSA_ERR_COMPUTATION && f == e && sound(e, 1) == 1);
+        e = of_holography(which, 0.0 / 0.0);
+        f = of_holography(which, 1.0 / 0.0);
+        endless = endless + (e == MIMAMSA_ERR_NON_FINITE && f == e && sound(e, 1) == 1);
+        which = which + 1;
+    }
+    assert_eq(below, 6, "an argument below 0");
+    assert_eq(none, 5, "... and of 0, but for an entropy");
+    assert_eq(endless, 6, "a NaN and an infinity");
+    var most: f64 = hostile(6);
+    var e = mimamsa_bekenstein_bound(fresh(), most, most, 0);
+    assert_eq(e != MIMAMSA_ERR_NONE && sound(e, 1) == 1, 1, "a bound past the largest f64");
+    e = mimamsa_cosmological_horizon_entropy(fresh(), hostile(9), 0);
+    assert_eq(e != MIMAMSA_ERR_NONE && sound(e, 1) == 1, 1, "... and an entropy");
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    bounds();
+    information();
+    horizon();
+    smallest();
+    refused();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

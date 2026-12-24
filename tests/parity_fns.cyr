@@ -481,5 +481,70 @@ fn _par_fn(p, n, err: *MimamsaError, text: *MimamsaBuf): i64 {
         _par_silent(code, mimamsa_total_cross_section_2to2_massless(&again, x0, x1, 0), &out, &again, 1);
         return 1 + _par_got_code(code, &out, "f", err, text);
     }
+    if (_par_eq(p, n, "unified::holographic::bekenstein_bound") == 1) {
+        var code = mimamsa_bekenstein_bound(&out, x0, x1, err);
+        _par_silent(code, mimamsa_bekenstein_bound(&again, x0, x1, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "unified::holographic::holographic_bound") == 1) {
+        var code = mimamsa_holographic_bound(&out, x0, err);
+        _par_silent(code, mimamsa_holographic_bound(&again, x0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "unified::holographic::information_content_bits") == 1) {
+        var code = mimamsa_information_content_bits(&out, x0, err);
+        _par_silent(code, mimamsa_information_content_bits(&again, x0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "unified::holographic::black_hole_information_bits") == 1) {
+        var code = mimamsa_black_hole_information_bits(&out, x0, err);
+        _par_silent(code, mimamsa_black_hole_information_bits(&again, x0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "unified::holographic::cosmological_horizon_entropy") == 1) {
+        var code = mimamsa_cosmological_horizon_entropy(&out, x0, err);
+        _par_silent(code, mimamsa_cosmological_horizon_entropy(&again, x0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "unified::fixed_point::cosmic_phase") == 1) {
+        var r0: MimamsaCosmologicalParameters;
+        memcpy(&r0, in_at + 0, 40);
+        var code = mimamsa_cosmic_phase(&out, &r0, x5, err);
+        _par_silent(code, mimamsa_cosmic_phase(&again, &r0, x5, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "i", err, text);
+    }
+    if (_par_eq(p, n, "unified::fixed_point::entropy_ratio") == 1) {
+        var r0: MimamsaCosmologicalParameters;
+        memcpy(&r0, in_at + 0, 40);
+        var code = mimamsa_entropy_ratio(&out, &r0, x5, err);
+        _par_silent(code, mimamsa_entropy_ratio(&again, &r0, x5, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "unified::fixed_point::manifestation_intensity") == 1) {
+        var r0: MimamsaCosmologicalParameters;
+        memcpy(&r0, in_at + 0, 40);
+        var code = mimamsa_manifestation_intensity(&out, &r0, x5, err);
+        _par_silent(code, mimamsa_manifestation_intensity(&again, &r0, x5, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "unified::fixed_point::manifestation_intensity_slope") == 1) {
+        var r0: MimamsaCosmologicalParameters;
+        memcpy(&r0, in_at + 0, 40);
+        var code = _mimamsa_manifestation_intensity_slope(&out, &r0, x5, err);
+        _par_silent(code, _mimamsa_manifestation_intensity_slope(&again, &r0, x5, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "unified::fixed_point::unity_parameter") == 1) {
+        var code = mimamsa_unity_parameter(&out, x0, err);
+        _par_silent(code, mimamsa_unity_parameter(&again, x0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "unified::fixed_point::FixedPointState::at_redshift") == 1) {
+        var r0: MimamsaCosmologicalParameters;
+        memcpy(&r0, in_at + 0, 40);
+        var code = mimamsa_fixed_point_state_at_redshift(&out, &r0, x5, err);
+        _par_silent(code, mimamsa_fixed_point_state_at_redshift(&again, &r0, x5, 0), &out, &again, 4);
+        return 1 + _par_got_code(code, &out, "ffif", err, text);
+    }
     return 0;
 }

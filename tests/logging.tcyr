@@ -28,6 +28,8 @@ include "src/propagator.cyr"
 include "src/vacuum.cyr"
 include "src/coupling.cyr"
 include "src/feynman.cyr"
+include "src/holographic.cyr"
+include "src/fixed_point.cyr"
 include "tests/parity_core.cyr"
 
 # What sakshi passed on since the last forget(): how many, the last one's level and text, and the text of all, each
@@ -490,6 +492,72 @@ fn returned() {
     return 0;
 }
 
+# The spans of entropy, information and the fixed point: at trace, but for the state's, which is at debug and sends
+# what it returns. A hole's information does not go by way of its entropy, so that span is not inside it (ADR 007 row
+# A7), and a state has its unity from the ratio, without unity_parameter's (row A2).
+fn unified_spans() {
+    test_group("the spans of holographic and fixed_point");
+    var out: f64 = 0.0;
+    var m: f64 = 1989000000000000000000000000000.0;
+    var p: MimamsaCosmologicalParameters;
+    var s: MimamsaFixedPointState;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    area = "unified::";
+    forget(SK_TRACE);
+    mimamsa_bekenstein_bound(&out, 1.0, 1.0, 0);
+    nested("holographic::bekenstein_bound", "\0");
+    mimamsa_holographic_bound(&out, 1.0, 0);
+    nested("holographic::holographic_bound", "\0");
+    mimamsa_information_content_bits(&out, 1.0, 0);
+    nested("holographic::information_content_bits", "\0");
+    mimamsa_cosmological_horizon_entropy(&out, 1.0, 0);
+    nested("holographic::cosmological_horizon_entropy", "\0");
+    mimamsa_cosmic_phase(&out, &p, 1.0, 0);
+    nested("fixed_point::cosmic_phase", "\0");
+    mimamsa_entropy_ratio(&out, &p, 1.0, 0);
+    nested("fixed_point::entropy_ratio", "\0");
+    mimamsa_manifestation_intensity(&out, &p, 1.0, 0);
+    nested("fixed_point::manifestation_intensity", "fixed_point::entropy_ratio\0\0");
+    mimamsa_unity_parameter(&out, 0.5, 0);
+    nested("fixed_point::unity_parameter", "\0");
+    area = "";
+    mimamsa_black_hole_information_bits(&out, m, 0);
+    nested("unified::holographic::black_hole_information_bits", "relativity::metric::schwarzschild_radius\0\0");
+    area = "relativity::";
+    var open = "10:hisab_mimamsa::unified::fixed_point::at_redshift ";
+    var close = "11:hisab_mimamsa::unified::fixed_point::at_redshift ";
+    var text = "hisab_mimamsa::unified::fixed_point: return=Ok(FixedPointState { intensity: 0.31509209605450983, "
+        + "unity_param: 0.6849079039454903, phase: DarkEnergyDominated, entropy_ratio: 0.6849079039454903 })";
+    var want: MimamsaBuf;
+    mimamsa_buf_init(&want, 0);
+    var e = _mimamsa_buf_cstr(&want, open) | _mimamsa_buf_cstr(&want, "4:") | _mimamsa_buf_cstr(&want, text);
+    e = e | _mimamsa_buf_cstr(&want, " ") | _mimamsa_buf_cstr(&want, close) | _mimamsa_buf_append(&want, "\0", 1, 1);
+    forget(SK_DEBUG);
+    assert_eq(mimamsa_fixed_point_state_at_redshift(&s, &p, 0.0, 0), MIMAMSA_ERR_NONE, "today's state");
+    assert_streq(&trail, want.ptr, text);
+    forget(SK_TRACE);
+    e = e | mimamsa_fixed_point_state_at_redshift(&s, &p, 0.0, 0);
+    assert_eq(seen, 11, "at trace five spans, open and closed, and the event");
+    want.len = 0;
+    e = e | _mimamsa_buf_cstr(&want, open) | _mimamsa_buf_cstr(&want, close) | _mimamsa_buf_append(&want, "\0", 1, 1);
+    forget(SK_DEBUG);
+    assert_eq(mimamsa_fixed_point_state_at_redshift(&s, &p, 1.0 / 0.0, 0), MIMAMSA_ERR_NON_FINITE, "a refusal");
+    assert_streq(&trail, want.ptr, "... has its span alone");
+    forget(SK_INFO);
+    e = e | mimamsa_fixed_point_state_at_redshift(&s, &p, 0.0, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && seen == 0, 1, "and at info nothing is sent");
+    mimamsa_buf_drop(&want);
+    forget(SK_DEBUG);
+    e = mimamsa_bekenstein_bound(&out, 1.0, 1.0, 0) | mimamsa_holographic_bound(&out, 1.0, 0);
+    e = e | mimamsa_information_content_bits(&out, 1.0, 0) | mimamsa_black_hole_information_bits(&out, m, 0);
+    e = e | mimamsa_cosmological_horizon_entropy(&out, 1.0, 0) | mimamsa_cosmic_phase(&out, &p, 1.0, 0);
+    e = e | mimamsa_manifestation_intensity(&out, &p, 1.0, 0) | mimamsa_unity_parameter(&out, 0.5, 0);
+    e = e | _mimamsa_manifestation_intensity_slope(&out, &p, 1.0, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && seen == 0, 1, "at debug the others are not sent");
+    assert_eq(sakshi_span_depth(), 0, "every span was closed");
+    return 0;
+}
+
 # Many more calls than sakshi's stack has places leave it empty, whatever the level.
 fn spans_balance() {
     test_group("spans over many calls");
@@ -509,6 +577,73 @@ fn spans_balance() {
     assert_eq(bad, 0, "no span is left open at any level");
     assert_eq(sakshi_spans_dropped_count(), 0, "... and none was dropped");
     return 0;
+}
+
+# Those of entropy, information and the fixed point, for raise(): 48 to 57.
+fn raise_unified(which, out, err: *MimamsaError): i64 {
+    var p: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    match which {
+        48 => { return mimamsa_bekenstein_bound(out, -1.0, 2.0, err); }
+        49 => { return mimamsa_bekenstein_bound(out, 1.0, 0.0, err); }
+        50 => { return mimamsa_holographic_bound(out, -4.0, err); }
+        51 => { return mimamsa_information_content_bits(out, -0.5, err); }
+        52 => { return mimamsa_black_hole_information_bits(out, 0.0, err); }
+        53 => { return mimamsa_cosmological_horizon_entropy(out, -2.0, err); }
+        54 => { return mimamsa_cosmic_phase(out, &p, -1.5, err); }
+        55 => { return mimamsa_entropy_ratio(out, &p, -2.5, err); }
+        56 => {
+            p.omega_m = 0.25;
+            p.omega_r = 0.0;
+            p.omega_lambda = 0.5;
+            p.omega_k = -1.0;
+            return mimamsa_entropy_ratio(out, &p, 0.0, err);
+        }
+        _ => { return mimamsa_unity_parameter(out, 1.5, err); }
+    }
+    return MIMAMSA_ERR_NONE;
+}
+
+# What raise_unified() sends.
+#must_use
+#pure
+fn said_unified(which): cstring {
+    match which {
+        48 => {
+            return "hisab_mimamsa::unified::holographic: bekenstein_bound: radius must be positive radius_m=-1.0";
+        }
+        49 => {
+            return "hisab_mimamsa::unified::holographic: bekenstein_bound: energy must be positive energy_j=0.0";
+        }
+        50 => {
+            return "hisab_mimamsa::unified::holographic: holographic_bound: area must be positive area_m2=-4.0";
+        }
+        51 => {
+            return "hisab_mimamsa::unified::holographic: information_content_bits: entropy must be non-negative "
+                + "entropy_j_per_k=-0.5";
+        }
+        52 => {
+            return "hisab_mimamsa::unified::holographic: black_hole_information_bits: mass must be positive "
+                + "mass_kg=0.0";
+        }
+        53 => {
+            return "hisab_mimamsa::unified::holographic: cosmological_horizon_entropy: H must be positive "
+                + "hubble_param_si=-2.0";
+        }
+        54 => {
+            return "hisab_mimamsa::unified::fixed_point: cosmic_phase: z < -1 is unphysical z=-1.5";
+        }
+        55 => {
+            return "hisab_mimamsa::unified::fixed_point: entropy_ratio: z < -1 is unphysical z=-2.5";
+        }
+        56 => {
+            return "hisab_mimamsa::unified::fixed_point: entropy_ratio: density sum non-positive denom=-0.25";
+        }
+        _ => {
+            return "hisab_mimamsa::unified::fixed_point: unity_parameter: intensity out of [0, 1] intensity=1.5";
+        }
+    }
+    return "";
 }
 
 # Those of the couplings and the cross sections, for raise(): 35 to 47, and 2 and 3.
@@ -670,9 +805,8 @@ fn said_quantum(which): cstring {
     return "";
 }
 
-# One of 1.0.1's events: error.rs's two, relativity's twelve, cosmology's seven and the momentum's, propagators' and
-# vacuum's twelve through the functions that send them, and two with a field of each kind that a module will give, made
-# as it will make them. Returns the function's code.
+# One of 1.0.1's events, through the function that sends it: error.rs's two, relativity's twelve, cosmology's seven,
+# quantum field theory's twenty-seven and the ten of holographic and fixed_point. Returns the function's code.
 fn raise(which): i64 {
     var err: MimamsaError;
     mimamsa_error_init(&err, 0);
@@ -716,7 +850,9 @@ fn raise(which): i64 {
         20 => { e = mimamsa_luminosity_distance(&out, &p, 1.0, 0, &err); }
         21 => { e = mimamsa_lookback_time(&out, &p, -1.0, 10, &err); }
         22 => { e = mimamsa_redshift_from_scale_factor(&out, -0.5, &err); }
-        _ => { e = raise_quantum(which, &out, &err); }
+        _ => {
+            if (which < 48) { e = raise_quantum(which, &out, &err); } else { e = raise_unified(which, &out, &err); }
+        }
     }
     mimamsa_error_drop(&err);
     return e;
@@ -815,12 +951,15 @@ fn said(which): cstring {
             return "hisab_mimamsa::relativity::geodesic: shapiro_delay: impact parameter exceeds endpoint distance "
                 + "r1=1000.0 r2=0.5 impact_parameter=2.0";
         }
-        _ => { return said_quantum(which); }
+        _ => {
+            if (which > 47) { return said_unified(which); }
+            return said_quantum(which);
+        }
     }
     return "";
 }
 
-const EVENTS = 48;
+const EVENTS = 58;
 
 # The code of each: what its function refuses with, or raise()'s own.
 #must_use
@@ -830,11 +969,12 @@ fn code_of(which): i64 {
     if (which >= 10 && which <= 12) { return MIMAMSA_ERR_SINGULARITY; }
     if (which == 5 || which == 13) { return MIMAMSA_ERR_DIVERGENCE; }
     if (which == 2 || which == 38 || which == 39 || which == 42) { return MIMAMSA_ERR_DIVERGENCE; }
+    if (which == 54 || which == 55) { return MIMAMSA_ERR_INVALID_COSMOLOGY; }
     if (which >= 16 && which <= 22 && which != 20) { return MIMAMSA_ERR_INVALID_COSMOLOGY; }
     return MIMAMSA_ERR_COMPUTATION;
 }
 
-# Each of the thirty-five, at its level, with its text; filtered out below it; and sent with no text without memory.
+# Each of them at its level, with its text; filtered out below it; and sent with no text without memory.
 fn events() {
     test_group("events");
     fl_poison_enable();
@@ -899,6 +1039,7 @@ fn main(): i64 {
     cosmology_spans();
     quantum_spans();
     collision_spans();
+    unified_spans();
     returned();
     events();
     test_group("golden levels");

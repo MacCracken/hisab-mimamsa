@@ -75,6 +75,13 @@ fn _mimamsa_json_put_list(out: *MimamsaBuf, b: *MimamsaBuf, write, size): i64 {
     return e | _mimamsa_buf_cstr(out, "]");
 }
 
+# The end of a `_to_json`, whose parts gave the codes that `e` joins by `|`: after a failure, `out.len` is `before`
+# again. A part gives MIMAMSA_ERR_COMPUTATION, 8, or MIMAMSA_ERR_OUT_OF_MEMORY, 10, and the two together are 10.
+fn _mimamsa_json_whole(out: *MimamsaBuf, before, e): i64 {
+    if (e != MIMAMSA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
 # ── reading ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 # bayan parses the document into a tree, and these read the tree by serde's rules. The first thing wrong is kept, and
 # every read after it does nothing, so a codec reads its fields in a row and looks at the outcome once:

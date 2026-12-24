@@ -279,6 +279,14 @@ def cosmological_horizon_entropy(h):
     return ensure_finite(div(PI * K_B * powi(C, 5), G * HBAR * (h * h)), "cosmological_horizon_entropy")
 
 
+def cosmic_phase(p, z):
+    z1 = 1.0 + z
+    rho_r, rho_m = p.omega_r * powi(z1, 4), p.omega_m * powi(z1, 3)
+    if rho_r >= rho_m and rho_r >= p.omega_lambda:
+        return "RadiationDominated"
+    return "MatterDominated" if rho_m >= p.omega_lambda else "DarkEnergyDominated"
+
+
 def entropy_ratio(p, z):
     z1 = 1.0 + z
     z2 = z1 * z1
@@ -306,7 +314,7 @@ def manifestation_intensity_slope(p, z):
 
 def fixed_point_at_redshift(p, z):
     i = manifestation_intensity(p, z)
-    return UN.FixedPointState(i, 1.0 - i, UN.cosmic_phase(p, z), entropy_ratio(p, z))
+    return UN.FixedPointState(i, 1.0 - i, cosmic_phase(p, z), entropy_ratio(p, z))
 
 
 def bridge_at_redshift(p, z):

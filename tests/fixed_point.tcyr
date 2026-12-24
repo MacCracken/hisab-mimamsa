@@ -1,0 +1,303 @@
+# fixed_point.tcyr — 1.0.1's fifteen tests of unified/fixed_point.rs, each held at least as tightly, and what ADR 007
+# rows A1, A2, A3 and A15 have. Every value is the golden module `fixed_point`'s.
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/friedmann.cyr"
+include "src/fixed_point.cyr"
+include "tests/check.cyr"
+
+const RADIATION = 0;                                    # MIMAMSA_COSMIC_PHASE_*
+const MATTER = 1;
+const DARK_ENERGY = 2;
+
+# The phase of p at z, or minus its code where it is refused.
+fn phase(p: *MimamsaCosmologicalParameters, z: f64): i64 {
+    var k = 7;
+    var e = mimamsa_cosmic_phase(&k, p, z, 0);
+    if (e != MIMAMSA_ERR_NONE) { return -e; }
+    return k;
+}
+
+# The entropy ratio of p at z, or a NaN where it is refused.
+fn share(p: *MimamsaCosmologicalParameters, z: f64): f64 {
+    var x: f64 = 0.0;
+    return got(mimamsa_entropy_ratio(&x, p, z, 0), &x);
+}
+
+# The manifestation intensity of p at z, or a NaN where it is refused.
+fn intensity(p: *MimamsaCosmologicalParameters, z: f64): f64 {
+    var x: f64 = 0.0;
+    return got(mimamsa_manifestation_intensity(&x, p, z, 0), &x);
+}
+
+# The redshifts of 1.0.1's tests: 0, 0.5, 1, 5, 10, 50, 100 and 1100, for k = 0 to 7.
+#must_use
+fn epoch(k): f64 {
+    match k {
+        0 => { return 0.0; }
+        1 => { return 0.5; }
+        2 => { return 1.0; }
+        3 => { return 5.0; }
+        4 => { return 10.0; }
+        5 => { return 50.0; }
+        6 => { return 100.0; }
+        _ => { return 1100.0; }
+    }
+    return 0.0;
+}
+const EPOCHS = 8;
+
+# rust src/unified/fixed_point.rs: test_cosmic_phase_radiation_early, test_cosmic_phase_matter_intermediate
+# rust src/unified/fixed_point.rs: test_cosmic_phase_dark_energy_now
+fn phases() {
+    test_group("what leads the expansion");
+    var p: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    assert_eq(phase(&p, 10000.0), RADIATION, "radiation at z = 10,000");
+    assert_eq(phase(&p, 10.0), MATTER, "matter at 10");
+    assert_eq(phase(&p, 0.0), DARK_ENERGY, "dark energy today");
+    assert_eq(phase(&p, -1.0), DARK_ENERGY, "... and at the end");
+    var equal: f64 = p.omega_m / p.omega_r;                 # 1 + z where the two are as large
+    assert(phase(&p, 1.001 * equal) == RADIATION && phase(&p, 0.999 * equal) == MATTER, "they change at Ω_m/Ω_r");
+    cosmos(&p, 70.0, 0.5, 0.0, 0.5, 0.0);
+    assert_eq(phase(&p, 0.0), MATTER, "of equals the first: matter before dark energy");
+    cosmos(&p, 70.0, 0.25, 0.25, 0.25, 0.25);
+    assert_eq(phase(&p, 0.0), RADIATION, "... and radiation before both");
+    # Past z of 10¹⁰² the cube of 1 + z is an infinity (ADR 007 row A15).
+    var far: f64 = 1.0;
+    var i = 0;
+    while (i < 103) {
+        far = far * 10.0;
+        i = i + 1;
+    }
+    cosmos(&p, 70.0, 0.0, 0.0001, 0.9999, 0.0);
+    assert_eq(phase(&p, far), RADIATION, "at z = 10¹⁰³ radiation leads a universe without matter");
+    cosmos(&p, 70.0, 0.3, 0.0, 0.7, 0.0);
+    assert_eq(phase(&p, far), MATTER, "... matter one without radiation");
+    cosmos(&p, 70.0, 0.0, 0.0, 1.0, 0.0);
+    assert_eq(phase(&p, far), DARK_ENERGY, "... and dark energy one without either");
+    return 0;
+}
+
+# rust src/unified/fixed_point.rs: test_entropy_ratio_z0, test_entropy_ratio_monotonic_decreasing_with_z
+# rust src/unified/fixed_point.rs: test_entropy_ratio_bounds, test_entropy_ratio_zero_density
+fn ratios() {
+    test_group("the entropy ratio");
+    var p: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    assert(share(&p, 0.0) == p.omega_lambda, "today it is Ω_Λ");
+    assert(share(&p, -1.0) == 1.0, "... and 1 at the end");
+    var falling = 0;
+    var before: f64 = 1.0;
+    var k = 0;
+    while (k < EPOCHS) {
+        var r: f64 = share(&p, epoch(k));
+        if (r < before && r > 0.0) { falling = falling + 1; }
+        before = r;
+        k = k + 1;
+    }
+    assert_eq(falling, EPOCHS, "it falls with z, and stays above 0");
+    assert(off(before, 0.0000000012324288046303464) < 0.000000000000001, "1.23e-9 at z = 1100");
+    var x: f64 = 0.0;
+    var now: f64 = got(mimamsa_hubble_parameter(&x, &p, 0.0, 0), &x);
+    var then: f64 = got(mimamsa_hubble_parameter(&x, &p, 5.0, 0), &x);
+    assert(off(share(&p, 5.0), p.omega_lambda * now * now / (then * then)) < 0.000000000000001, "it is Ω_Λ H₀²/H²");
+    cosmos(&p, 67.4, 0.0, 0.0, 0.0, 0.0);
+    var e = mimamsa_entropy_ratio(fresh(), &p, 0.0, 0);
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && sound(e, 1) == 1, 1, "a universe with nothing in it has none");
+    cosmos(&p, 67.4, 0.3, 0.0, -0.1, 0.0);
+    assert(share(&p, 0.0) == 0.0 && intensity(&p, 0.0) == 1.0, "with Ω_Λ below 0 it is held at 0");
+    # The square of 1 + z is an infinity (ADR 007 row A3).
+    var far: f64 = 1.0;
+    k = 0;
+    while (k < 160) {
+        far = far * 10.0;
+        k = k + 1;
+    }
+    cosmos(&p, 70.0, 0.0, 0.0, 1.0, 0.0);
+    assert(share(&p, far) == 1.0 && intensity(&p, far) == 0.0, "dark energy alone is at its end, at z = 10¹⁶⁰ too");
+    return 0;
+}
+
+# rust src/unified/fixed_point.rs: test_manifestation_intensity_z0, test_manifestation_intensity_increases_with_z
+# rust src/unified/fixed_point.rs: test_unity_parameter_complement, test_unity_parameter_rejects_out_of_range
+fn intensities() {
+    test_group("the manifestation intensity, and the unity parameter");
+    var p: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    assert(off(intensity(&p, 0.0), 0.3150920960545098) < 0.0000000000000005, "0.315 today: what is not Ω_Λ");
+    var rising = 0;
+    var whole = 0;
+    var before: f64 = 0.0;
+    var x: f64 = 0.0;
+    var k = 0;
+    while (k < EPOCHS) {
+        var i: f64 = intensity(&p, epoch(k));
+        if (i > before && i < 1.0) { rising = rising + 1; }
+        if (got(mimamsa_unity_parameter(&x, i, 0), &x) == 1.0 - i) { whole = whole + 1; }
+        before = i;
+        k = k + 1;
+    }
+    assert_eq(rising, EPOCHS, "it rises with z, and stays below 1");
+    assert_eq(whole, EPOCHS, "the unity parameter is what is left of 1");
+    # 1 less the ratio is 0 here (ADR 007 row A1).
+    assert(off(intensity(&p, -0.999999), 0.000000000000000000459915848984479) < 0.000000000000001,
+      "near the end it has its digits: 4.6e-19 at z = −0.999999");
+    assert(intensity(&p, -1.0) == 0.0, "... and is 0 there");
+    var e = mimamsa_unity_parameter(fresh(), 1.5, 0);
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && sound(e, 1) == 1, 1, "no intensity is 1.5");
+    e = mimamsa_unity_parameter(fresh(), -0.1, 0);
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && sound(e, 1) == 1, 1, "... or −0.1");
+    assert(got(mimamsa_unity_parameter(&x, 1.0, 0), &x) == 0.0
+      && got(mimamsa_unity_parameter(&x, 0.0, 0), &x) == 1.0, "... but 0 and 1 are");
+    return 0;
+}
+
+# The slope of the intensity of p at z, or a NaN where it is refused.
+fn slope(p: *MimamsaCosmologicalParameters, z: f64): f64 {
+    var x: f64 = 0.0;
+    return got(_mimamsa_manifestation_intensity_slope(&x, p, z, 0), &x);
+}
+
+# rust src/unified/fixed_point.rs: test_intensity_slope_matches_finite_difference
+fn slopes() {
+    test_group("how fast the intensity changes");
+    var p: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    var near = 0;
+    var k = 0;
+    while (k < 4) {
+        var z: f64 = 0.5 * f64_from(k);                                            # 1.0.1's 0, 0.5, 3 and 50
+        if (k == 2) { z = 3.0; }
+        if (k == 3) { z = 50.0; }
+        var h: f64 = 0.00001 * (1.0 + z);
+        var up: f64 = intensity(&p, z + h);
+        var down: f64 = intensity(&p, z - h);
+        if (off(slope(&p, z), f64_abs((up - down) / (2.0 * h))) < 0.000001) { near = near + 1; }
+        k = k + 1;
+    }
+    assert_eq(near, 4, "it is the difference quotient's, to 1e-6");
+    assert(off(slope(&p, 0.0), 0.6474902784911121) < 0.000000000000001, "0.647 today");
+    assert(slope(&p, -1.0) == 0.0, "0 at the end");
+    assert(off(slope(&p, -0.999999), 0.0000000000013797475470482264) < 0.000000000000001,
+      "... and not before it, where the ratio rounds to 1");
+    cosmos(&p, 67.4, 0.3, 0.0, -0.1, 0.0);
+    assert(slope(&p, 0.0) == 0.0, "0 where the ratio is held at 0");
+    return 0;
+}
+
+# rust src/unified/fixed_point.rs: test_fixed_point_state_at_z0
+fn states() {
+    test_group("the state at a redshift");
+    var p: MimamsaCosmologicalParameters;
+    var s: MimamsaFixedPointState;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    assert_eq(mimamsa_fixed_point_state_at_redshift(&s, &p, 0.0, 0), MIMAMSA_ERR_NONE, "today");
+    assert_eq(s.phase, DARK_ENERGY, "dark energy leads");
+    assert(f64_abs(s.intensity + s.unity_param - 1.0) < 0.0000000000000003, "the intensity and the unity make 1");
+    assert(s.entropy_ratio == s.unity_param, "... which is the entropy ratio");
+    var same = 0;
+    var k = 0;
+    while (k < EPOCHS) {
+        var z: f64 = epoch(k);
+        var e = mimamsa_fixed_point_state_at_redshift(&s, &p, z, 0);
+        if (e == MIMAMSA_ERR_NONE && s.phase == phase(&p, z)) {
+            if (s.intensity == intensity(&p, z) && s.entropy_ratio == share(&p, z)) { same = same + 1; }
+        }
+        k = k + 1;
+    }
+    assert_eq(same, EPOCHS, "each part is its own function's");
+    # 1 − (1 − ratio) is off by 2e-8 of itself here (ADR 007 row A2).
+    assert(off(s.unity_param, 0.0000000012324288046303464) < 0.000000000000001, "the unity has its digits at z = 1100");
+    return 0;
+}
+
+# Asserts that all four functions refuse p at z with the code `want`, and that none has written.
+fn none_of(p: *MimamsaCosmologicalParameters, z: f64, want, what: cstring): i64 {
+    var good = 0;
+    var e = mimamsa_cosmic_phase(fresh(), p, z, 0);
+    good = good + (e == want && sound(e, 1) == 1);
+    e = mimamsa_entropy_ratio(fresh(), p, z, 0);
+    good = good + (e == want && sound(e, 1) == 1);
+    e = mimamsa_manifestation_intensity(fresh(), p, z, 0);
+    good = good + (e == want && sound(e, 1) == 1);
+    e = mimamsa_fixed_point_state_at_redshift(fresh(), p, z, 0);
+    good = good + (e == want && sound(e, 4) == 1);
+    return assert_eq(good, 4, what);
+}
+
+# rust src/unified/fixed_point.rs: test_unphysical_z_rejected, test_non_finite_params_rejected
+fn refused() {
+    test_group("what is refused");
+    var p: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    none_of(&p, -2.0, MIMAMSA_ERR_INVALID_COSMOLOGY, "a redshift below −1");
+    none_of(&p, 0.0 / 0.0, MIMAMSA_ERR_NON_FINITE, "a NaN");
+    none_of(&p, 1.0 / 0.0, MIMAMSA_ERR_NON_FINITE, "an infinity");
+    p.omega_lambda = 0.0 / 0.0;
+    none_of(&p, 0.0, MIMAMSA_ERR_INVALID_COSMOLOGY, "a NaN of dark energy");
+    mimamsa_cosmological_parameters_planck2018(&p);
+    p.h0 = 0.0;
+    none_of(&p, 0.0, MIMAMSA_ERR_INVALID_COSMOLOGY, "an h0 of 0");
+    cosmos(&p, 70.0, 0.01, 0.0, 1.79, -0.8);
+    var e = mimamsa_fixed_point_state_at_redshift(fresh(), &p, 2.0, 0);
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && sound(e, 4) == 1, 1, "a bounce: no state at z = 2");
+    assert_eq(phase(&p, 2.0), DARK_ENERGY, "... though 1.0.1 has a phase");
+    return 0;
+}
+
+# Asserts that `text` is refused as a state, and leaves it as it was.
+fn no_state(text: cstring): i64 {
+    var e = mimamsa_fixed_point_state_from_json(fresh(), text, strlen(text), 0);
+    return assert_eq(e == MIMAMSA_ERR_DESERIALIZE && sound(MIMAMSA_ERR_COMPUTATION, 0) == 1, 1, text);
+}
+
+# The two codecs, on what they refuse. tests/serde_roundtrip.tcyr has what they take.
+fn json() {
+    test_group("JSON");
+    var s: MimamsaFixedPointState;
+    var by_position = "[0.25,0.75,\"MatterDominated\",0.5]";
+    var e = mimamsa_fixed_point_state_from_json(&s, by_position, strlen(by_position), 0);
+    assert(e == MIMAMSA_ERR_NONE && s.intensity == 0.25 && s.unity_param == 0.75, "a state by position");
+    assert(s.phase == MATTER && s.entropy_ratio == 0.5, "... whose numbers need not agree");
+    no_state("[0.25,0.75,\"MatterDominated\"]");
+    no_state("[0.25,0.75,1,0.5]");
+    no_state("[0.25,0.75,\"Matter\",0.5]");
+    no_state("{\"intensity\":0.25,\"unity_param\":0.75,\"phase\":\"MatterDominated\"}");
+    var out: MimamsaBuf;
+    mimamsa_buf_init(&out, 0);
+    s.phase = 3;
+    e = mimamsa_fixed_point_state_to_json(&s, &out);
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && out.len == 0, 1, "a phase that is none is not written");
+    e = mimamsa_cosmic_phase_to_json(-1, &out);
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && out.len == 0, 1, "... nor alone");
+    var k = 7;
+    e = mimamsa_cosmic_phase_from_json(&k, "\"Matter\"", 8, 0);
+    assert_eq(e == MIMAMSA_ERR_DESERIALIZE && k == 7, 1, "... nor read");
+    mimamsa_buf_drop(&out);
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    phases();
+    ratios();
+    intensities();
+    slopes();
+    states();
+    refused();
+    json();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

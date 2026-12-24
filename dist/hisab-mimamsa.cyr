@@ -1319,6 +1319,13 @@ fn _mimamsa_json_put_list(out: *MimamsaBuf, b: *MimamsaBuf, write, size): i64 {
     return e | _mimamsa_buf_cstr(out, "]");
 }
 
+# The end of a `_to_json`, whose parts gave the codes that `e` joins by `|`: after a failure, `out.len` is `before`
+# again. A part gives MIMAMSA_ERR_COMPUTATION, 8, or MIMAMSA_ERR_OUT_OF_MEMORY, 10, and the two together are 10.
+fn _mimamsa_json_whole(out: *MimamsaBuf, before, e): i64 {
+    if (e != MIMAMSA_ERR_NONE) { out.len = before; }
+    return e;
+}
+
 # ── reading ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 # bayan parses the document into a tree, and these read the tree by serde's rules. The first thing wrong is kept, and
 # every read after it does nothing, so a codec reads its fields in a row and looks at the outcome once:
@@ -2106,12 +2113,13 @@ fn mimamsa_hawking_temperature(out, mass_kg: f64, err: *MimamsaError): i64 {
     return mimamsa_ensure_finite(out, t, "hawking_temperature", err);
 }
 
-# πk_B/l_P², with Planck's length squared l_P² = ħG/c³: a horizon's entropy over its radius squared (J/(K m²)).
+# Planck's length squared, l_P² = ħG/c³ (m²).
 #must_use
-fn _mimamsa_entropy_per_rs2(): f64 {
-    var lp2: f64 = MIMAMSA_HBAR * MIMAMSA_G / _mimamsa_powi(MIMAMSA_C, 3);
-    return _MIMAMSA_PI * MIMAMSA_K_B / lp2;
-}
+fn _mimamsa_planck_area(): f64 { return MIMAMSA_HBAR * MIMAMSA_G / _mimamsa_powi(MIMAMSA_C, 3); }
+
+# πk_B/l_P²: a horizon's entropy over its radius squared (J/(K m²)).
+#must_use
+fn _mimamsa_entropy_per_rs2(): f64 { return _MIMAMSA_PI * MIMAMSA_K_B / _mimamsa_planck_area(); }
 
 # Bekenstein and Hawking's entropy k_B A/(4l_P²) (J/K) at `out`, A = 4πr_s² being the horizon's area. Multiplied by r_s
 # twice, so that r_s² does not underflow (ADR 007 row A7).
@@ -3971,13 +3979,6 @@ fn mimamsa_particle_type_from_json(out, p, n, err: *MimamsaError): i64 {
     return _mimamsa_json_read_variant(out, p, n, err, &_mimamsa_particle_type_name, 3);
 }
 
-# The end of a `_to_json`, whose parts gave the codes that `e` joins by `|`: after a failure, `out.len` is `before`
-# again. A part gives MIMAMSA_ERR_COMPUTATION, 8, or MIMAMSA_ERR_OUT_OF_MEMORY, 10, and the two together are 10.
-fn _mimamsa_json_whole(out: *MimamsaBuf, before, e): i64 {
-    if (e != MIMAMSA_ERR_NONE) { out.len = before; }
-    return e;
-}
-
 # Appends the JSON of the particle whose number is the word at `p`.
 fn _mimamsa_json_put_particle(p, out: *MimamsaBuf): i64 { return mimamsa_particle_type_to_json(load64(p), out); }
 
@@ -4130,4 +4131,361 @@ fn mimamsa_tree_diagram_from_json(out: *MimamsaTreeDiagram, p, n, err: *MimamsaE
     mimamsa_tree_diagram_drop(out);
     memcpy(out, &read, sizeof(MimamsaTreeDiagram));
     return MIMAMSA_ERR_NONE;
+}
+
+# --- holographic.cyr ---
+
+# holographic.cyr — how much entropy a region can hold, and that entropy as information: Bekenstein's bound, the
+# holographic bound, and the horizons of a black hole and of the universe (unified/holographic.rs).
+# spec: unified/holographic.rs
+#
+# SI units: entropies in J/K. Each function multiplies its constants first, so that a small argument does not underflow
+# their product (ADR 007 row A7).
+
+# Bekenstein's bound 2πk_B R E/(ħc) (J/K) at `out`: the most entropy that a system of the energy E (J) can have inside a
+# sphere of the radius R (m). Both must be above 0.
+fn mimamsa_bekenstein_bound(out, radius_m: f64, energy_j: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::holographic::bekenstein_bound");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = _mimamsa_require_both_finite(radius_m, energy_j, "bekenstein_bound", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (radius_m <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::unified::holographic", "bekenstein_bound: radius must be positive",
+          "radius_m={:?}", radius_m);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "bekenstein_bound: radius must be positive");
+    }
+    if (energy_j <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::unified::holographic", "bekenstein_bound: energy must be positive",
+          "energy_j={:?}", energy_j);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "bekenstein_bound: energy must be positive");
+    }
+    var k: f64 = 2.0 * _MIMAMSA_PI * MIMAMSA_K_B / (MIMAMSA_HBAR * MIMAMSA_C);
+    return mimamsa_ensure_finite(out, k * radius_m * energy_j, "bekenstein_bound", err);
+}
+
+# The holographic bound k_B A/(4l_P²) (J/K) at `out`, with l_P² = ħG/c³: the most entropy that a region can have inside
+# a surface of the area A (m²), which must be above 0. A black hole has as much as its horizon allows.
+fn mimamsa_holographic_bound(out, area_m2: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::holographic::holographic_bound");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_finite(area_m2, "holographic_bound", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (area_m2 <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::unified::holographic", "holographic_bound: area must be positive",
+          "area_m2={:?}", area_m2);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "holographic_bound: area must be positive");
+    }
+    var k: f64 = MIMAMSA_K_B / (4.0 * _mimamsa_planck_area());
+    return mimamsa_ensure_finite(out, k * area_m2, "holographic_bound", err);
+}
+
+# An entropy S (J/K), 0 or more, as information S/(k_B ln 2) (bits) at `out`.
+fn mimamsa_information_content_bits(out, entropy_j_per_k: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::holographic::information_content_bits");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_finite(entropy_j_per_k, "information_content_bits", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (entropy_j_per_k < 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::unified::holographic",
+          "information_content_bits: entropy must be non-negative", "entropy_j_per_k={:?}", entropy_j_per_k);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "information_content_bits: entropy must be non-negative");
+    }
+    var ln2: f64 = _mimamsa_ln(2.0);
+    return mimamsa_ensure_finite(out, entropy_j_per_k / (MIMAMSA_K_B * ln2), "information_content_bits", err);
+}
+
+# The information πr_s²/(l_P² ln 2) (bits) of a black hole without spin or charge at `out`, for a mass (kg) above 0: its
+# mimamsa_bekenstein_hawking_entropy in bits, but not by way of that entropy, which can be below the smallest f64 where
+# the information is not (ADR 007 row A7).
+fn mimamsa_black_hole_information_bits(out, mass_kg: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::holographic::black_hole_information_bits");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_finite(mass_kg, "black_hole_information_bits", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (mass_kg <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::unified::holographic",
+          "black_hole_information_bits: mass must be positive", "mass_kg={:?}", mass_kg);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "black_hole_information_bits: mass must be positive");
+    }
+    var rs: f64 = 0.0;     # lit: the out-pointer's start
+    e = mimamsa_schwarzschild_radius(&rs, mass_kg, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var ln2: f64 = _mimamsa_ln(2.0);                                                        # lit: in bits (A7)
+    var k: f64 = _MIMAMSA_PI / (_mimamsa_planck_area() * ln2);
+    return mimamsa_ensure_finite(out, k * rs * rs, "information_content_bits", err);
+}
+
+# Gibbons and Hawking's entropy πk_B c⁵/(GħH²) (J/K) at `out` of the horizon of a de Sitter universe, whose Hubble
+# parameter H is in s⁻¹ and above 0. For today's H₀ it is 3·10⁹⁹.
+fn mimamsa_cosmological_horizon_entropy(out, hubble_param_si: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::holographic::cosmological_horizon_entropy");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_finite(hubble_param_si, "cosmological_horizon_entropy", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (hubble_param_si <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::unified::holographic",
+          "cosmological_horizon_entropy: H must be positive", "hubble_param_si={:?}", hubble_param_si);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "cosmological_horizon_entropy: H must be positive");
+    }
+    var k: f64 = _MIMAMSA_PI * MIMAMSA_K_B * _mimamsa_powi(MIMAMSA_C, 5) / (MIMAMSA_G * MIMAMSA_HBAR);
+    return mimamsa_ensure_finite(out, k / hubble_param_si / hubble_param_si, "cosmological_horizon_entropy", err);
+}
+
+# --- fixed_point.cyr ---
+
+# fixed_point.cyr — how far the universe is from its end, an expansion by dark energy alone: which part of its density
+# leads, the share of the most entropy it can have, and the manifestation intensity (unified/fixed_point.rs).
+# spec: unified/fixed_point.rs
+#
+# The entropy of the horizon goes as 1/H², and as z → −1 H falls to H₀√Ω_Λ. So the share of the most entropy reached at
+# z is Ω_Λ/E², with E² = H²/H₀². The unity parameter is that share, and the intensity is what is left of 1 (ADR 004).
+
+# What leads the expansion: 1.0.1's CosmicPhase. Append-only, compared as integers.
+enum MimamsaCosmicPhase {
+    # Radiation: in Planck's universe, before z of about 3,400.
+    MIMAMSA_COSMIC_PHASE_RADIATION_DOMINATED = 0;
+    # Matter: from there to z of about 0.3.
+    MIMAMSA_COSMIC_PHASE_MATTER_DOMINATED = 1;
+    # Dark energy: since then.
+    MIMAMSA_COSMIC_PHASE_DARK_ENERGY_DOMINATED = 2;
+}
+
+# The largest of Ω_r(1+z)⁴, Ω_m(1+z)³ and Ω_Λ, a MIMAMSA_COSMIC_PHASE_* in the word at `out`; of equals the first. z is
+# −1 or more.
+#
+# The first two are compared without the (1+z)³ that they share. Past z of 10¹⁰² it is an infinity, and 1.0.1's 0 · ∞
+# made a universe without matter one that dark energy leads (ADR 007 row A15).
+fn mimamsa_cosmic_phase(out, params: *MimamsaCosmologicalParameters, z: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::fixed_point::cosmic_phase");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_finite(z, "cosmic_phase", err);
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_cosmology_validate(params, "cosmic_phase", err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (z < -1.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::unified::fixed_point", "cosmic_phase: z < -1 is unphysical", "z={:?}",
+          z);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_INVALID_COSMOLOGY, "z < -1 is unphysical");
+    }
+    var z1: f64 = 1.0 + z;
+    var phase = MIMAMSA_COSMIC_PHASE_RADIATION_DOMINATED;
+    var lead: f64 = params.omega_r * z1;
+    if (z1 != 0.0 && lead < params.omega_m) {                                               # lit: at z = −1
+        phase = MIMAMSA_COSMIC_PHASE_MATTER_DOMINATED;
+        lead = params.omega_m;
+    }
+    var rho: f64 = 0.0;                                                                     # lit: nothing times 1 + z
+    if (lead != 0.0) { rho = lead * _mimamsa_powi(z1, 3); }                                 # lit: not 0 · ∞ (A15)
+    if (rho < params.omega_lambda) { phase = MIMAMSA_COSMIC_PHASE_DARK_ENERGY_DOMINATED; }
+    store64(out, phase);
+    return MIMAMSA_ERR_NONE;
+}
+
+# E² less Ω_Λ where 1 + z is `z1`: the part of radiation, matter and curvature. 0 where the universe has none of them,
+# though z1² may be an infinity.
+#must_use
+fn _mimamsa_e2_rest(p: *MimamsaCosmologicalParameters, z1: f64): f64 {
+    var rest: f64 = (p.omega_r * z1 + p.omega_m) * z1 + p.omega_k;
+    if (rest == 0.0) { return rest; }
+    return rest * (z1 * z1);
+}
+
+# The share Ω_Λ/E² of the most entropy that the universe can have, at `out`, held to 0 to 1: it rises towards 1 as z
+# falls. z is −1 or more, and a z where E² is not above 0 is MIMAMSA_ERR_COMPUTATION.
+fn mimamsa_entropy_ratio(out, params: *MimamsaCosmologicalParameters, z: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::fixed_point::entropy_ratio");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_finite(z, "entropy_ratio", err);
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_cosmology_validate(params, "entropy_ratio", err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (z < -1.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::unified::fixed_point", "entropy_ratio: z < -1 is unphysical",
+          "z={:?}", z);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_INVALID_COSMOLOGY, "entropy_ratio: z < -1 is unphysical");
+    }
+    var denom: f64 = _mimamsa_e2_rest(params, 1.0 + z);
+    denom = denom + params.omega_lambda;
+    if (denom <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::unified::fixed_point", "entropy_ratio: density sum non-positive",
+          "denom={:?}", denom);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "entropy_ratio: density sum non-positive");
+    }
+    var ratio: f64 = _mimamsa_clamp(params.omega_lambda / denom, 0.0, 1.0);
+    return mimamsa_ensure_finite(out, ratio, "entropy_ratio", err);
+}
+
+# The manifestation intensity, 1 less the entropy ratio, at `out`: near 1 in a young universe, 0.315 in Planck's today,
+# and 0 at its end. Refused where mimamsa_entropy_ratio is.
+#
+# Where the ratio is above ½ it is (E² − Ω_Λ)/E². 1 less a ratio near 1 has lost its digits, and as z → −1 all of them
+# (ADR 007 row A1).
+fn mimamsa_manifestation_intensity(out, params: *MimamsaCosmologicalParameters, z: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::fixed_point::manifestation_intensity");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var ratio: f64 = 0.0;     # lit: the out-pointer's start
+    var e = mimamsa_entropy_ratio(&ratio, params, z, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var intensity: f64 = 1.0 - ratio;
+    if (ratio > 0.5) {                                                                      # lit: A1's bound
+        var rest: f64 = _mimamsa_e2_rest(params, 1.0 + z);
+        intensity = _mimamsa_clamp(rest / (rest + params.omega_lambda), 0.0, 1.0);          # lit: held as the ratio is
+    }
+    return mimamsa_ensure_finite(out, intensity, "manifestation_intensity", err);
+}
+
+# |dI/dz| = (Ω_Λ/E²)(dE²/dz)/E² at `out`, how fast the intensity I changes with z; 0 where the entropy ratio is held at
+# 0 or 1. Whether it is held is seen by its parts: the rounded ratio is 1 long before the exact one (ADR 007 row A3).
+fn _mimamsa_manifestation_intensity_slope(out, params: *MimamsaCosmologicalParameters, z: f64,
+  err: *MimamsaError): i64 {
+    var ratio: f64 = 0.0;     # lit: the out-pointer's start
+    var e = mimamsa_entropy_ratio(&ratio, params, z, err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var z1: f64 = 1.0 + z;
+    var rest: f64 = _mimamsa_e2_rest(params, z1);
+    var slope: f64 = 0.0;
+    if (ratio > 0.0 && rest > 0.0) {
+        var de2: f64 = ((4.0 * params.omega_r * z1 + 3.0 * params.omega_m) * z1 + 2.0 * params.omega_k) * z1;
+        slope = f64_abs(ratio * (de2 / (rest + params.omega_lambda)));
+    }
+    return mimamsa_ensure_finite(out, slope, "manifestation_intensity_slope", err);
+}
+
+# The unity parameter 1 − I at `out` of an intensity I from 0 to 1. Near I = 1 it has lost its digits;
+# mimamsa_fixed_point_state_at_redshift has them, for it takes the entropy ratio.
+fn mimamsa_unity_parameter(out, intensity: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::fixed_point::unity_parameter");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_finite(intensity, "unity_parameter", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (intensity < 0.0 || intensity > 1.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::unified::fixed_point", "unity_parameter: intensity out of [0, 1]",
+          "intensity={:?}", intensity);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "unity_parameter: intensity must be in [0, 1]");
+    }
+    return mimamsa_ensure_finite(out, 1.0 - intensity, "unity_parameter", err);
+}
+
+# Where a universe stands at one redshift: the intensity, the unity parameter, its MIMAMSA_COSMIC_PHASE_* and the
+# entropy ratio, which is the unity parameter too.
+struct MimamsaFixedPointState { intensity: f64; unity_param: f64; phase; entropy_ratio: f64; }
+
+# Makes `out` the state at the redshift `z`, −1 or more. When one of its parts is refused, so is the whole, with that
+# one's error, and `out` is as it was.
+#
+# The unity parameter is the entropy ratio itself. 1.0.1 has 1 − (1 − ratio), which is off by 2·10⁻⁸ of itself at
+# z = 1100 (ADR 007 row A2).
+fn mimamsa_fixed_point_state_at_redshift(out: *MimamsaFixedPointState, params: *MimamsaCosmologicalParameters, z: f64,
+  err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_DEBUG, "hisab_mimamsa::unified::fixed_point::at_redshift");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var phase = MIMAMSA_COSMIC_PHASE_RADIATION_DOMINATED;
+    var ratio: f64 = 0.0;     # lit: the out-pointer's start
+    var intensity: f64 = 0.0;     # lit: the out-pointer's start
+    var e = mimamsa_cosmic_phase(&phase, params, z, err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_entropy_ratio(&ratio, params, z, err); }
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_manifestation_intensity(&intensity, params, z, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_event(SK_DEBUG, "hisab_mimamsa::unified::fixed_point", "return=Ok(FixedPointState {",
+      "intensity: {:?}, unity_param: {:?}, phase: {s}, entropy_ratio: {:?} })", intensity, ratio,
+      _mimamsa_cosmic_phase_name(phase), ratio);
+    #endif
+    out.intensity = intensity;
+    out.unity_param = ratio;
+    out.phase = phase;
+    out.entropy_ratio = ratio;
+    return MIMAMSA_ERR_NONE;
+}
+
+# ── JSON ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The name serde gives a CosmicPhase, or "" for a number that is none.
+#must_use
+#pure
+fn _mimamsa_cosmic_phase_name(k): cstring {
+    match k {
+        MIMAMSA_COSMIC_PHASE_RADIATION_DOMINATED => { return "RadiationDominated"; }
+        MIMAMSA_COSMIC_PHASE_MATTER_DOMINATED => { return "MatterDominated"; }
+        MIMAMSA_COSMIC_PHASE_DARK_ENERGY_DOMINATED => { return "DarkEnergyDominated"; }
+        _ => { return ""; }
+    }
+    return "";
+}
+
+# Appends the CosmicPhase `k` as serde_json writes it. A number that is none is MIMAMSA_ERR_COMPUTATION, with nothing
+# written.
+fn mimamsa_cosmic_phase_to_json(k, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_write_variant(k, &_mimamsa_cosmic_phase_name, 3, out);
+}
+
+# Reads the `n` bytes at `p` as a CosmicPhase into the word at `out`, as mimamsa_interval_type_from_json does.
+fn mimamsa_cosmic_phase_from_json(out, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_variant(out, p, n, err, &_mimamsa_cosmic_phase_name, 3);
+}
+
+# Appends `s` as serde_json writes 1.0.1's FixedPointState. A phase that is none is MIMAMSA_ERR_COMPUTATION, and memory
+# that is refused MIMAMSA_ERR_OUT_OF_MEMORY; `out` is then as it was.
+fn mimamsa_fixed_point_state_to_json(s: *MimamsaFixedPointState, out: *MimamsaBuf): i64 {
+    var before = out.len;
+    var e = _mimamsa_buf_cstr(out, "{") | _mimamsa_json_put_key(out, "intensity");
+    e = e | _mimamsa_json_put_f64(out, s.intensity) | _mimamsa_json_put_key(out, "unity_param");
+    e = e | _mimamsa_json_put_f64(out, s.unity_param) | _mimamsa_json_put_key(out, "phase");
+    e = e | mimamsa_cosmic_phase_to_json(s.phase, out) | _mimamsa_json_put_key(out, "entropy_ratio");
+    e = e | _mimamsa_json_put_f64(out, s.entropy_ratio) | _mimamsa_buf_cstr(out, "}");
+    return _mimamsa_json_whole(out, before, e);
+}
+
+# Reads the `n` bytes at `p` as 1.0.1 reads a FixedPointState, by name or by position. Whether its numbers belong to one
+# redshift is not checked, as in 1.0.1. Anything else is MIMAMSA_ERR_DESERIALIZE with the reason, and `out` is then as
+# it was.
+fn mimamsa_fixed_point_state_from_json(out: *MimamsaFixedPointState, p, n, err: *MimamsaError): i64 {
+    var read: MimamsaFixedPointState;
+    var r: MimamsaJson;
+    var v = _mimamsa_json_struct(&r, _mimamsa_json_open(&r, p, n, err), 4);
+    read.intensity = _mimamsa_json_f64(&r, _mimamsa_json_field(&r, v, 0, "intensity"));
+    read.unity_param = _mimamsa_json_f64(&r, _mimamsa_json_field(&r, v, 1, "unity_param"));
+    read.phase = _mimamsa_json_variant(&r, _mimamsa_json_field(&r, v, 2, "phase"), &_mimamsa_cosmic_phase_name, 3);
+    read.entropy_ratio = _mimamsa_json_f64(&r, _mimamsa_json_field(&r, v, 3, "entropy_ratio"));
+    var e = _mimamsa_json_close(&r);
+    if (e == MIMAMSA_ERR_NONE) { memcpy(out, &read, sizeof(MimamsaFixedPointState)); }
+    return e;
 }

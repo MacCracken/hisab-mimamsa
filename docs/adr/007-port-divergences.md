@@ -43,15 +43,15 @@ the surface gate. `docs/guides/migration-2.0.md` (M7) is written from this regis
 
 ### Accuracy
 
-Values the port repairs (D7). P3 and P4 confirmed these on 2026-12-22, and the maintainer accepted the constants of A11 to A13 the same day ([port-parity](../development/port-parity.md)); R*n* is the candidate in
+Values the port repairs (D7). P3 and P4 confirmed A1 to A14 on 2026-12-22, and the maintainer accepted the constants of A11 to A13 the same day ([port-parity](../development/port-parity.md)); M5 found A15 on 2026-12-23. R*n* is the candidate in
 the [port plan](../development/hisab-mimamsa-port-plan.md) §3.3. "Units" are the truth gate's ([ADR 008](008-two-gates-truth-and-bits.md)), whose
 limit is 16. `truth_check.py --old` runs 1.0.1's formula of every row and requires it to fail somewhere, so no row is here without a reason.
 
 | # | Where | Rust 1.0.1 | Cyrius 2.0.0 | Measured |
 |---|---|---|---|---|
 | A1 (R1) | `manifestation_intensity`; so `FixedPointState`, `BridgeOutput`, Scales 6 and 7 | `1 − Ω_Λ/E²`, two nearly equal numbers as z → −1 | `(E² − Ω_Λ)/E²` where the ratio is above ½, the first term summed without Ω_Λ | 3·10¹⁰ units against 1.9. At z = −0.999999, Planck's parameters: **0**, and exactly 4.599·10⁻¹⁹ |
-| A2 (R2) | `unity_param` in `FixedPointState` and `BridgeOutput` | `1 − (1 − ratio)` | the entropy ratio itself, which is the same quantity | 2·10¹⁵ units against 2.4. At z = 10⁵: 1.11·10⁻¹⁶, and exactly 7.19·10⁻¹⁷ |
-| A3 (R3) | `manifestation_intensity_slope`, `convergence_rate`, `entropy_ratio` | the slope is 0 once the rounded ratio reaches 0 or 1, and E⁴ overflows. `entropy_ratio` is refused as NaN past z of about 10⁷⁷ without radiation | the slope as `(Ω_Λ/E²)·(E²′/E²)`, 0 only where the exact ratio is held; E² by Horner's rule | At z = −0.999999: **0**, and exactly 1.380·10⁻¹² |
+| A2 (R2) | `unity_param` in `FixedPointState` and `BridgeOutput` | `1 − (1 − ratio)` | the entropy ratio itself, which is the same quantity. `at_redshift` does not call `unity_parameter`, so its trace has no span of that name | 2·10¹⁵ units against 2.4. At z = 10⁵: 1.11·10⁻¹⁶, and exactly 7.19·10⁻¹⁷ |
+| A3 (R3) | `manifestation_intensity_slope`, `convergence_rate`, `entropy_ratio` | the slope is 0 once the rounded ratio reaches 0 or 1, and E⁴ overflows. `entropy_ratio` is refused as NaN past z of about 10⁷⁷ without radiation, with matter or not | the slope as `(Ω_Λ/E²)·(E²′/E²)`, 0 only where the exact ratio is held; E² by Horner's rule, and a universe of Ω_Λ alone has a ratio of 1 at every z | At z = −0.999999: **0**, and exactly 1.380·10⁻¹² |
 | A4 (R4) | `scalar_propagator_position_space`, the cutoff's logarithm | `ln((Λ − m)/(Λ + m))`, the logarithm of a number near 1 | `ln_1p(−2m/(Λ + m))` | At t = 0, m = 1 the imaginary part is off by 2·10⁻⁵ of itself at Λ = 10¹², and is **0** at 10¹⁷ |
 | A5 (R5) | `age_of_universe`, `lookback_time`, the four distances; `scalar_propagator_position_space`'s sum | each node from the one before by a multiplication, and a plain sum | the node afresh from `exp` every 16 steps, and a compensated sum. The rule and its step count stay | At n = 3,000: 103 to 391 units against 2 to 6. The lookback time to z = 3 is off by 1.3·10⁻¹³ of itself, against 7·10⁻¹⁶ |
 | A6 (R9) | the sign of a longitude (`element_balance`, `modality_balance`), its house (`house_emphasis`), and an aspect's angle (`aspect_tension_harmony`) | the longitude is rounded into [0, 360) first | decided from the exact remainder | 58 of 415 longitudes on and beside a boundary had the next sign's index, 57 of 402 the wrong house. A tiny negative longitude was in Aries, not Pisces. An aspect of −82.00000000000001° was no square: tension 0, not 1 |
@@ -63,6 +63,7 @@ limit is 16. `truth_check.py --old` runs 1.0.1's formula of every row and requir
 | A12 (R12) | `scale_coupling_qed` | runs from M_Z with α's value at zero energy, 1/137.036 | runs from the PDG's α̂(M_Z) = 1/127.952, a new constant `MIMAMSA_ALPHA_MZ`. | every result was 6.6 % low: α(1 TeV) is 0.007847, not 0.007325 |
 | A13 (R11) | `planck2018()`'s Ω_r | 9.15·10⁻⁵, with no source; it belongs to h = 0.676 | photons at 2.7255 K and 3.046 massless neutrinos at h = 0.674: 9.209605450980756·10⁻⁵, and Ω_Λ closes with it. | +0.65 % |
 | A14 (R14) | `running_coupling_qed`, `running_coupling_qcd` | hisab 1.4.0's `rk4` adds the same correction again at every step, so more steps make it worse | hisab 3.6.0's `num_rk4_steps` | 3.6·10⁴ units against 3.3. α_s from M_Z to 1 TeV in 10,000 steps: off by 8·10⁻¹², against an ulp |
+| A15 | `cosmic_phase`; so `FixedPointState` | Ω_r(1 + z)⁴ against Ω_m(1 + z)³ and Ω_Λ. Past z of 5.6·10¹⁰² the cube is an infinity, and an Ω_m of 0 times it is NaN | the first two are compared without the (1 + z)³ that they share, and a density of 0 stays 0 | Ω_r = 10⁻⁴, Ω_Λ = 0.9999 and no matter, at z = 10¹⁰³: **`DarkEnergyDominated` with success**, and exactly `RadiationDominated` |
 
 **A7's functions.** Each formula is 1.0.1's with its factors in another order, unless a cell says more.
 
@@ -70,7 +71,7 @@ limit is 16. `truth_check.py --old` runs 1.0.1's formula of every row and requir
 |---|---|---|
 | `kinetic_energy` | m = 10³⁰⁰ kg, v = 10⁻¹⁶⁰ m/s | β² underflows: 0 with success |
 | `hawking_temperature` | m = 10⁻²⁸⁰ kg | the last four digits lost, and more below |
-| `bekenstein_hawking_entropy`, `black_hole_information_bits` | m = 10⁻¹³⁰ kg: 0 with success, and exactly 3.66·10⁻²⁶⁷ J/K | r_s² underflows. The information is computed directly |
+| `bekenstein_hawking_entropy`, `black_hole_information_bits` | m = 10⁻¹³⁰ kg: 0 with success, and exactly 3.66·10⁻²⁶⁷ J/K | r_s² underflows. The information is computed directly: its trace has the span of `schwarzschild_radius` alone, and a result past the largest double is always called `information_content_bits`, where 1.0.1 has `bekenstein_hawking_entropy` for the largest masses |
 | `evaporation_time` | m = 5.4·10¹⁰⁴ kg | refused, and exactly 1.3·10²⁹⁸ s |
 | `schwarzschild_effective_potential` | r and ℓ below 10⁻¹⁶² m or above 10¹⁵⁴ | refused as NaN, or 0. (ℓ/r)² is the square of the quotient |
 | `light_deflection_weak_field` | b = 10²⁹² m | 0 with success |
@@ -94,6 +95,10 @@ limit is 16. `truth_check.py --old` runs 1.0.1's formula of every row and requir
 - **A result within a factor of the constant in front of the largest double can still be refused**: the dimensional regularisation, the
   Bekenstein bound and the cross sections. So can a weak-field angle past 10²⁸¹ radians.
 - **`thermal_temperament`** (Scale 4) is the difference of two logarithms near 2,400 K, at 7.8 units.
+- **H(z) in a universe of Ω_Λ alone** is refused as NaN past z of about 1.3·10¹⁵⁴, where (1 + z)² is an infinity, and so are the integrals over it.
+  It is a refusal of an ordinary number, not a wrong one.
+- **`cosmic_phase` where a density leaves the range**: an Ω_Λ above 10¹⁷³ against another density below 10⁻¹⁷⁵ can be given the wrong phase, 10 times
+  in 300,000 universes drawn to provoke it. 1.0.1 was wrong 25,077 times on the same ones.
 - **The orbital speed** never passed c in 120,000 radii just outside 1.5 r_s, so it keeps 1.0.1's formula.
 
 ## Consequences

@@ -28,6 +28,8 @@ include "src/propagator.cyr"
 include "src/vacuum.cyr"
 include "src/coupling.cyr"
 include "src/feynman.cyr"
+include "src/holographic.cyr"
+include "src/fixed_point.cyr"
 include "tests/json_types.cyr"
 
 const ROUNDS = 60000;

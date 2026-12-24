@@ -423,6 +423,63 @@ fn said(code, yes): i64 {
     return sound(code, 0);
 }
 
+# rust tests/adversarial.rs: fuzz_bekenstein_bound, fuzz_holographic_bound, fuzz_information_content_bits
+# rust tests/adversarial.rs: fuzz_black_hole_information_bits, fuzz_cosmological_horizon_entropy
+fn holographic() {
+    test_group("entropy and information");
+    each_pair(&mimamsa_bekenstein_bound, "mimamsa_bekenstein_bound");
+    var i = 0;
+    while (i < HOSTILE) {
+        sound(mimamsa_bekenstein_bound(fresh(), hostile(i), 1.0, 0), 1);
+        sound(mimamsa_bekenstein_bound(fresh(), 1.0, hostile(i), 0), 1);
+        i = i + 1;
+    }
+    verdict(2 * HOSTILE, "... with 1 for the other");
+    each_one(&mimamsa_holographic_bound, "mimamsa_holographic_bound");
+    each_one(&mimamsa_information_content_bits, "mimamsa_information_content_bits");
+    each_one(&mimamsa_black_hole_information_bits, "mimamsa_black_hole_information_bits");
+    return each_one(&mimamsa_cosmological_horizon_entropy, "mimamsa_cosmological_horizon_entropy");
+}
+
+# Judges the functions of the fixed point on the parameters at `p` and a redshift.
+fn each_of_fixed_point(p: *MimamsaCosmologicalParameters, z: f64): i64 {
+    sound(mimamsa_entropy_ratio(fresh(), p, z, 0), 1);
+    sound(mimamsa_manifestation_intensity(fresh(), p, z, 0), 1);
+    sound(_mimamsa_manifestation_intensity_slope(fresh(), p, z, 0), 1);
+    sound(mimamsa_fixed_point_state_at_redshift(fresh(), p, z, 0), 4);
+    var k = 7;
+    var e = mimamsa_cosmic_phase(&k, p, z, 0);
+    if (e == MIMAMSA_ERR_NONE && (k < 0 || k > 2)) { e = -1; }
+    if (e != MIMAMSA_ERR_NONE && k != 7) { e = -1; }
+    fresh();
+    return sound(e, 0);
+}
+const OF_FIXED_POINT = 5;
+
+# rust tests/adversarial.rs: fuzz_entropy_ratio, fuzz_manifestation_intensity, fuzz_unity_parameter
+fn fixed_point() {
+    test_group("the fixed point");
+    each_one(&mimamsa_unity_parameter, "mimamsa_unity_parameter");
+    var p: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    var i = 0;
+    while (i < HOSTILE) {
+        each_of_fixed_point(&p, hostile(i));
+        i = i + 1;
+    }
+    verdict(OF_FIXED_POINT * HOSTILE, "a hostile redshift");
+    i = 0;
+    while (i < 5 * HOSTILE * HOSTILE) {
+        mimamsa_cosmological_parameters_planck2018(&p);
+        var x: f64 = hostile(i / 5 % HOSTILE);
+        var fields = &p;
+        store64(fields + 8 * (i % 5), load64(&x));
+        each_of_fixed_point(&p, hostile(i / 5 / HOSTILE));
+        i = i + 1;
+    }
+    return verdict(5 * OF_FIXED_POINT * HOSTILE * HOSTILE, "... and a hostile value for each parameter");
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
@@ -437,6 +494,8 @@ fn main(): i64 {
     vacuum();
     couplings();
     collisions();
+    holographic();
+    fixed_point();
     return assert_summary();
 }
 

@@ -26,6 +26,8 @@ include "src/propagator.cyr"
 include "src/vacuum.cyr"
 include "src/coupling.cyr"
 include "src/feynman.cyr"
+include "src/holographic.cyr"
+include "src/fixed_point.cyr"
 include "tests/parity_const.cyr"
 include "tests/parity_fns.cyr"
 include "tests/parity_core.cyr"
@@ -392,7 +394,7 @@ fn main(): i64 {
         modules = modules + 1;
         at = end + 1;
     }
-    assert_eq(modules, 18, "modules.txt lists the golden modules");
+    assert_eq(modules, 20, "modules.txt lists the golden modules");
     assert_eq(fl_poison_violations(), 0, "no write outside a block or after its free");
     _par_summary();
     assert_eq(_par_failed, 0, "every golden row is bit-identical");

@@ -75,3 +75,5 @@ formula of them in the port's order; **C** with a correctly rounded operation of
 | `vacuum` | 2,308 | B, C | the six of `src/vacuum.cyr`, with counts of modes up to the largest `i64` |
 | `coupling` | 3,741 | C, B, A | the seven of `src/coupling.cyr`: both sides of each Landau pole, scales whose quotient leaves the range, and numbers of flavours that Rust's `u8` has not |
 | `feynman` | 2,733 | B | the eight of `src/feynman.cyr`; `emit/diagrams.py` makes the rows of the three that take lists |
+| `holographic` | 2,201 | B, C | the five of `src/holographic.cyr`, down to arguments whose products leave the range |
+| `fixed_point` | 12,494 | B, C | the six of `src/fixed_point.cyr`: universes with a density missing, held ratios, and redshifts from −1 to 10³⁰⁰. A state's row holds all four values |

@@ -22,6 +22,7 @@ from emit import jsonread as JR
 from model import cosmology as CO
 from model import quantum as QU
 from model import relativity as RE
+from model import unified as UN
 from model.consts import C
 from model.num import MimamsaError
 from truth import cases as T
@@ -43,6 +44,12 @@ def member(enum, fn):
     return lambda *a: JR.J.ENUMS[enum].index(fn(*a))
 
 
+def state(p, z):
+    """FixedPointState::at_redshift's four values, the phase as the port's integer."""
+    s = UN.fixed_point_at_redshift(p, z)
+    return (*s[:2], JR.J.ENUMS["CosmicPhase"].index(s.phase), s.entropy_ratio)
+
+
 def same(a, b):
     """1.0.1's derived PartialEq of a record of f64s."""
     return int(all(x == y for x, y in zip(a, b)))
@@ -60,6 +67,8 @@ PR = "quantum_field::propagator::"
 VA = "quantum_field::vacuum::"
 CU = "quantum_field::coupling::"
 FE = "quantum_field::feynman::"
+HO = "unified::holographic::"
+FP = "unified::fixed_point::"
 FNS = [
     Fn(SR + "lorentz_factor", "mimamsa_lorentz_factor", "lorentz", "f", "!f", "B", RE.lorentz_factor),
     Fn(SR + "beta", "mimamsa_beta", "lorentz", "f", "!f", "B", RE.beta),
@@ -153,6 +162,18 @@ FNS = [
        QU.differential_cross_section_2to2),
     Fn(FE + "total_cross_section_2to2_massless", "mimamsa_total_cross_section_2to2_massless", "feynman", "ff", "!f", "B",
        QU.total_cross_section_2to2_massless),
+    Fn(HO + "bekenstein_bound", "mimamsa_bekenstein_bound", "holographic", "ff", "!f", "B", UN.bekenstein_bound),
+    Fn(HO + "holographic_bound", "mimamsa_holographic_bound", "holographic", "f", "!f", "C", UN.holographic_bound),
+    Fn(HO + "information_content_bits", "mimamsa_information_content_bits", "holographic", "f", "!f", "C", UN.information_content_bits),
+    Fn(HO + "black_hole_information_bits", "mimamsa_black_hole_information_bits", "holographic", "f", "!f", "C", UN.black_hole_information_bits),
+    Fn(HO + "cosmological_horizon_entropy", "mimamsa_cosmological_horizon_entropy", "holographic", "f", "!f", "C", UN.cosmological_horizon_entropy),
+    Fn(FP + "cosmic_phase", "mimamsa_cosmic_phase", "fixed_point", "Pf", "!i", "C", member("CosmicPhase", UN.cosmic_phase)),
+    Fn(FP + "entropy_ratio", "mimamsa_entropy_ratio", "fixed_point", "Pf", "!f", "B", UN.entropy_ratio),
+    Fn(FP + "manifestation_intensity", "mimamsa_manifestation_intensity", "fixed_point", "Pf", "!f", "B", UN.manifestation_intensity),
+    Fn(FP + "manifestation_intensity_slope", "_mimamsa_manifestation_intensity_slope", "fixed_point", "Pf", "!f", "B",
+       UN.manifestation_intensity_slope),
+    Fn(FP + "unity_parameter", "mimamsa_unity_parameter", "fixed_point", "f", "!f", "B", UN.unity_parameter),
+    Fn(FP + "FixedPointState::at_redshift", "mimamsa_fixed_point_state_at_redshift", "fixed_point", "Pf", "!ffif", "C", state, "fixed_point.at_redshift"),
 ]
 KINDS = JR.J.ENUMS["GeodesicType"]
 # a record argument: its cells, the model's type and the port's
@@ -269,7 +290,18 @@ RUNS = [*each_wild(AT_Z, *about(91.1876)), (0.1, 1e200, 1e-200), (0.1, 1e-200, 1
 QED_RUNS, QCD_RUNS = [*RUNS, *poles(QED_SLOPE)], [*((*x, 5) for x in RUNS), *poles(QCD_SLOPE, (5,)), *((*AT_Z, k) for k in FLAVOURS), (NAN, 1.0, 1.0, 256),
                                                   (-1.0, 1.0, 1.0, -1), *((0.1179, 91.1876, x, k) for x in (0.01, 1e30) for k in FLAVOURS)]
 COUNTS = [-2 ** 63, -1, 0, 1, 2, 3, 100, 1000]
-MASSES = product([*WILD, M_SUN, *(10.0 ** k for k in range(-320, 309, 8))])
+LAMBDA, NO_MATTER = (70.0, 0.0, 0.0, 1.0, 0.0), (70.0, 0.0, 1e-4, 0.9999, 0.0)                    # past 10¹⁰² and 10¹⁵⁴, 0 · ∞ in 1.0.1
+FAR = [*about(1e76), 1e77, 1.3e77, 1e102, *about(5.6e102), 1e103, 1.3e154, 1.4e154, 1e160, 1e300, MOST, -1.0 + 2.0 ** -53, -1.0 + 1e-9, -0.999999]
+EPOCHS = [*((*p, z) for p in UNIVERSES for z in (0.0, 1.0)), *((*PLANCK, z) for z in about(1.0 / 3.0)), (NAN, 1.0, 0.0, 0.0, 0.0, -2.0),
+          *((*p, z) for p in (PLANCK, BOUNCE, LAMBDA, NO_MATTER, (70.0, 0.3, 0.0, 0.7, 0.0), (70.0, 0.0, 0.0, 0.0, 1.0), (70.0, 0.0, 0.0, -1.0, 2.0),
+                              (70.0, 1.0, 1e-110, 0.0, 0.0), (70.0, 0.0, 0.0, 0.0, 0.0)) for z in (*REDSHIFTS, *FAR, 0.1, 0.5, 0.7, 72.0)),
+          # two terms equal, all three, and a ratio of one half; and each a little off
+          *((70.0, m, r, l, 0.0, z) for m, r, l in ((0.25, 0.125, 0.5), (0.25, 0.125, 2.0), (0.25, 0.0, 2.0), (0.0, 0.125, 2.0), (0.25, 0.0, 0.25),
+                                                   (0.5, 0.0, 4.0)) for z in (*about(0.0), *about(1.0))),
+          *((70.0, x, 0.0, 0.5, 0.0, 0.0) for x in about(0.5)), *((70.0, 0.25, x, 1.0, 0.0, 1.0) for x in about(0.125))]
+ENERGIES = [*WILD, 1e-302, 1e-200, 1e200, 1e264, 1e265, 1e266, 1e300, 1e-39, 1e30]
+MASSES_KG = [*WILD, M_SUN, *(10.0 ** k for k in range(-320, 309, 8))]
+MASSES = product(MASSES_KG)
 KPC, AU = 3.086e19, 1.496e11
 PAIRS = product(WILD, SPEEDS)
 EDGES = {
@@ -326,6 +358,12 @@ EDGES = {
     **{f: [(*a, *b) for a in MOMENTA for b in MOMENTA] for f in ("mandelstam_s", "mandelstam_t", "mandelstam_u")},
     **{f: [*product([*WILD, 100.0], [*WILD, 100.0]), (1e300, 1e306), (1e300, 1e307), (1e-300, 1e-306), (1e300, 1e-10), (-0.5, 0.0), (1e-160, 1e160)]
        for f in ("differential_cross_section_2to2", "total_cross_section_2to2_massless")},
+    "bekenstein_bound": [*product(ENERGIES, ENERGIES), *each_wild((1.0, 1.0)), (NAN, INF), (-1.0, -1.0), (0.0, 0.0)],
+    "holographic_bound": product([*LENGTHS, 1.7e285, 1.3e261, 1e250]), "information_content_bits": product([*LENGTHS, 1.3806e-23, 1.7e285, 1.8e285, -1e-300]),
+    "black_hole_information_bits": product([*MASSES_KG, *(10.0 ** k for k in range(144, 153)), *(10.0 ** k for k in range(-160, -140, 2))]),
+    "cosmological_horizon_entropy": product([*LENGTHS, 2.184285241085502e-18, 1e-87, 1e-88, 1e-86, 1e182, 1e183, 1e194]),
+    **{f: EPOCHS for f in ("cosmic_phase", "entropy_ratio", "manifestation_intensity", "manifestation_intensity_slope", "FixedPointState::at_redshift")},
+    "unity_parameter": product([*WILD, *about(1.0), *about(0.5), 0.315, 1e-17, 1.5, -0.1]),
 }
 
 

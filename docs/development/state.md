@@ -25,9 +25,10 @@ The plan of record is [`hisab-mimamsa-port-plan.md`](hisab-mimamsa-port-plan.md)
 | M2 part 2: `black_hole`, `geodesic`, `lensing`. It closes M2 | done 2026-12-23 (67dcd5c) |
 | M3: `friedmann` and `expansion`, in one part | done 2026-12-23 (03e26eb) |
 | M4 part 1: `quantum_field` (the momenta), `propagator`, `vacuum` | done 2026-12-23 (aeed2be) |
-| M4 part 2: `coupling`, `feynman`. It closes M4 | done 2026-12-23, awaiting the maintainer's commit |
-| M5: `holographic`, `fixed_point` | next |
-| M6, M7 | — |
+| M4 part 2: `coupling`, `feynman`. It closes M4 | done 2026-12-23 (9468c20) |
+| M5: `holographic`, `fixed_point`, in one part. The primary port is complete with it | done 2026-12-23, awaiting the maintainer's commit |
+| M6: `scale_bridge` | next |
+| M7 | — |
 
 **The constants are settled**: the maintainer accepted R10 to R13 on 2026-12-22 (plan §14). `src/constants.cyr` is generated from them.
 
@@ -231,6 +232,28 @@ to A14.
   the examples (M7) and the guides' code blocks. The CI job's commands pass on a fresh copy of the files git would commit; the workflow itself has
   not run, which needs a push.
 
+### M5, 2026-12-23
+
+- **`src/holographic.cyr`**: Bekenstein's bound, the holographic bound, an entropy in bits, a black hole's information, and the entropy of the
+  universe's horizon. **`src/fixed_point.cyr`**: `MIMAMSA_COSMIC_PHASE_*`, the entropy ratio, the manifestation intensity and its slope, the unity
+  parameter, and `MimamsaFixedPointState`. **The primary port is complete**: only `scale_bridge` (M6) is left of 1.0.1's modules.
+- **One new row in [ADR 007](../adr/007-port-divergences.md)**, A15. The truth gate now samples these functions to z = 10³⁰⁰, and there 1.0.1's
+  `cosmic_phase` says that dark energy leads a universe which has radiation and no matter: 0 times an infinity is NaN, and NaN is larger than
+  nothing. The model had the same fault and is repaired. So is a second one, in row A3: a universe of Ω_Λ alone was refused past z = 1.3·10¹⁵⁴.
+- **What stays**: `hubble_parameter` and the integrals of M3 still refuse that universe there, as 1.0.1 does.
+- **14,695 golden rows**, bit for bit on the three targets: 2,201 of `holographic` and 12,494 of `fixed_point`.
+- **M5's 35 tests are all ported**, as are its 3 benches ([figures](../benchmarks-rust-v-cyrius.md)) and its 40 public items, and the gates now
+  require them. Its two types left the stand-ins of `tests/json_types.cyr`; only `scale_bridge`'s remain there.
+- **A new fuzz harness**, `tests/unified.fcyr`: 110,000 calls over 11 functions. It also holds what one function gives by another, such as a phase
+  that has the largest density. It shares its random universes with `tests/cosmology.fcyr` by `tests/universe.cyr`.
+- **340 faults planted in copies, by script this time**: 319 are reported. The other 21 change nothing that a caller can see: ten levels of a
+  span's exit, which sakshi takes from its entry, six start values that are always written over, and five on ways that no argument reaches. The
+  first eight had shown a gap in the `logging` suite, which now looks for a span at `debug` in place of `trace` here too.
+- **Checks**, at 6.7.24: all 55 steps of `gates.sh` are green. Its sections ran at the same time, each in its own copy of the repo, and the benches
+  alone; that took two minutes in place of seventeen. The script itself is as it was, and was not run whole. The suites run all 156 public
+  functions. It skips by name the examples (M7) and the guides' code blocks. The CI job's commands pass on a fresh copy of the files git would
+  commit; the workflow itself has not run, which needs a push.
+
 ## Toolchain
 
 - **Cyrius pin**: 6.7.24 (`cyrius.cyml` `[package].cyrius`), hisab 3.6.0's own
@@ -242,16 +265,17 @@ to A14.
   at `rust-old/`.
 - **Cyrius port**: `constants`, `crmath_ext`, `mathx`, `numtext`, `owned`, `error`, `logging`, `json`, `lorentz`,
   `metric`, `black_hole`, `geodesic`, `lensing`,
-  `friedmann`, `expansion`, `quantum_field`, `propagator`, `vacuum`, `coupling` and `feynman`, 4,133 lines as a bundle, and the scaffold's binary, `src/main.cyr`.
+  `friedmann`, `expansion`, `quantum_field`, `propagator`, `vacuum`, `coupling`, `feynman`, `holographic` and `fixed_point`, 4,416 lines as a bundle, and the scaffold's binary, `src/main.cyr`.
 
 ## Tests
 
-1,721 assertions in 23 suites: `logging` 559, `mathx` 393, `feynman` 83, `crmath` 61, `foundation` 60, `adversarial` 59, `lorentz` 55, `coupling`
-46, `invariants` 42, `buffers` 34, `friedmann` 34, `propagator` 34, `serde_roundtrip` 34, `quantum_field` 30, `geodesic` 27, `vacuum` 27,
-`expansion` 26, `metric` 26, `black_hole` 25, `lensing` 21, `constants` 14, `hisab` 10 and `parity` 21, which replays the corpus (72,662 rows;
+1,924 assertions in 25 suites: `logging` 666, `mathx` 393, `feynman` 83, `adversarial` 68, `crmath` 61, `foundation` 60, `lorentz` 55,
+`fixed_point` 53, `invariants` 47, `coupling` 46, `serde_roundtrip` 39, `buffers` 34, `friedmann` 34, `propagator` 34, `quantum_field` 30,
+`geodesic` 27, `vacuum` 27, `expansion` 26, `metric` 26, `black_hole` 25, `holographic` 22, `lensing` 21, `constants` 14, `hisab` 10 and
+`parity` 23, which replays the corpus (87,357 rows;
 `logging` replays its own 560). `adversarial`, `invariants` and `serde_roundtrip` run on the bundle, as a consumer takes it. The [Rust test
-ledger](rust-test-ledger.md) stands at 267 of 360 (222 unit, 74 adversarial, 34 invariant, 17 serde, 4 integration, 9 doc), and the public surface
-at 285 of 369 items: those of M1 (33), M2 (105), M3 (36) and M4 (111) are all there.
+ledger](rust-test-ledger.md) stands at 302 of 360 (222 unit, 74 adversarial, 34 invariant, 17 serde, 4 integration, 9 doc), and the public
+surface at 325 of 369 items: those of M1 (33), M2 (105), M3 (36), M4 (111) and M5 (40) are all there.
 
 ## Dependencies
 
@@ -269,6 +293,7 @@ No project beside this one on the maintainer's machine names hisab-mimamsa in it
 
 ## Next
 
-M5 (plan §7): `holographic` and `fixed_point`, in one part. Their truth and models stand since M0 part 3.
+M6 (plan §7): `scale_bridge`, Scales 3 to 7. Its truth and models stand since M0 part 3. Its case `at_redshift` samples redshifts only as far as
+those of `fixed_point` did before M5, and may want the same reach.
 
 `rust-old/` is still needed: `spec_facts.py --check` compares the record with it.

@@ -66,15 +66,20 @@ class FixedPointState(NamedTuple):
 
 
 def cosmic_phase(p, z):
+    """Radiation and matter are compared without the (1 + z)³ that they share, which is infinite past z of 10¹⁰²: 1.0.1's 0 · ∞ is no
+    number, and compares as less than anything (row A15)."""
     require_finite(z, "cosmic_phase")
     CO.validate(p, "cosmic_phase")
     if z < -1.0:
         raise cosmology("z < -1 is unphysical")
     z1 = 1.0 + z
-    rho_r, rho_m = p.omega_r * powi(z1, 4), p.omega_m * powi(z1, 3)
-    if rho_r >= rho_m and rho_r >= p.omega_lambda:
-        return "RadiationDominated"
-    return "MatterDominated" if rho_m >= p.omega_lambda else "DarkEnergyDominated"
+    first = p.omega_r * z1
+    radiation = z1 == 0.0 or first >= p.omega_m
+    lead = first if radiation else p.omega_m
+    rho = 0.0 if lead == 0.0 else lead * powi(z1, 3)
+    if rho < p.omega_lambda:
+        return "DarkEnergyDominated"
+    return "RadiationDominated" if radiation else "MatterDominated"
 
 
 def _expansion(p, z):
@@ -84,7 +89,9 @@ def _expansion(p, z):
     if z < -1.0:
         raise cosmology("entropy_ratio: z < -1 is unphysical")
     z1 = 1.0 + z
-    rest = ((p.omega_r * z1 + p.omega_m) * z1 + p.omega_k) * (z1 * z1)
+    rest = (p.omega_r * z1 + p.omega_m) * z1 + p.omega_k
+    if rest != 0.0:                                                     # with Λ alone, 0 · ∞ past z of 10¹⁵⁴ (row A3)
+        rest = rest * (z1 * z1)
     e2 = rest + p.omega_lambda
     if e2 <= 0.0:
         raise computation("entropy_ratio: density sum non-positive")
