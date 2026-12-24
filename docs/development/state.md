@@ -5,7 +5,7 @@
 
 ## Version
 
-**1.0.1** in `VERSION`. All else of 2.0.0 is ready: it is set on the maintainer's word, with the CHANGELOG's section named for it. The Rust crate
+**2.0.0** in `VERSION`, since 2026-12-24, on the maintainer's word. The tag is the maintainer's too. The Rust crate
 1.0.1 (tag `1.0.1`, commit 9f28e14, crates.io 2026-12-14) is the last Rust release and the port's functional spec.
 
 ## Port progress
@@ -28,7 +28,7 @@ The plan of record is [`hisab-mimamsa-port-plan.md`](hisab-mimamsa-port-plan.md)
 | M4 part 2: `coupling`, `feynman`. It closes M4 | done 2026-12-23 (9468c20) |
 | M5: `holographic`, `fixed_point`, in one part. The primary port is complete with it | done 2026-12-23 (8911676) |
 | M6: `scale_bridge`, Scales 3 to 7, in one part. Every module of 1.0.1 is ported with it | done 2026-12-23 (18f1eca) |
-| M7: the release: the examples, the doc tests, the guides, the workflows | done 2026-12-23 but for `VERSION`, awaiting the maintainer's commit |
+| M7: the release: the examples, the doc tests, the guides, the workflows | done 2026-12-23 (61ae16d); `VERSION` 2.0.0 on 2026-12-24. **The port is complete with it** |
 
 **The constants are settled**: the maintainer accepted R10 to R13 on 2026-12-22 (plan §14). `src/constants.cyr` is generated from them.
 
@@ -279,7 +279,7 @@ to A14.
   not run whole. The suites run all 177 public functions. It skips by name the examples (M7) and the guides' code blocks. The CI job's commands
   pass on a fresh copy of the files git would commit; the workflow itself has not run, which needs a push.
 
-### M7, 2026-12-23: the release, but for `VERSION`
+### M7, 2026-12-23: the release
 
 - **The four examples**, `docs/examples/`: relativity, cosmology, qft and unified, 1.0.1's. Each prints its `.expected`, which `gen.py` writes from
   the models (`scripts/oracle/emit/examples.py`), on all three targets. The one of quantum fields differs from 1.0.1's in substance: that
@@ -342,9 +342,8 @@ No project beside this one on the maintainer's machine names hisab-mimamsa in it
 
 ## Next
 
-1. **`VERSION` and the CHANGELOG's section for 2.0.0**, on the maintainer's word, with `cyrius distlib` for the bundle's version line.
-2. **The tag**, which is the maintainer's, once CI has passed on the commit. The release workflow does the rest.
-3. **What names a published release**, after it: zugot's recipe (`marketplace/hisab-mimamsa.cyml`), which needs the source tarball's checksum and
+1. **The tag 2.0.0**, which is the maintainer's, once CI has passed on the commit. The release workflow does the rest.
+2. **What names a published release**, after it: zugot's recipe (`marketplace/hisab-mimamsa.cyml`), which needs the source tarball's checksum and
    takes brahmanda's shape, a `native-binary` with no Rust; and the agnosticos registry, whose page (`docs/applications/libs/hisab-mimamsa.md`) and
    version column still say Rust and 1.0.1.
 

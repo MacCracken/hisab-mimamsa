@@ -2,7 +2,7 @@
 
 > **Plan of record.** The maintainer accepted D1–D20 (§0.2) on 2026-12-20 ("Accept all").
 > [ADR 006](../adr/006-cyrius-port-rust-spec-accuracy-reference.md) records them.
-> **M0 to M7 are done (2026-12-22 to 2026-12-23), but for `VERSION`**, which the maintainer sets. M0 began on the maintainer's word
+> **M0 to M7 are done (2026-12-22 to 2026-12-23), and `VERSION` is 2.0.0.** The tag is the maintainer's. M0 began on the maintainer's word
 > ("Start M0"). Its start gate was a hisab release that meets §5: **hisab 3.6.0**, tagged 2026-12-20, checked here on 2026-12-22. The Rust
 > tree is in `rust-old/`. How each part went is in [`state.md`](state.md).
 >
@@ -434,3 +434,5 @@ about six times Rust's whole call. hisab records 6.4 µs for 100 steps of
   guides, the benches on a quiet machine and the workflows. The test ledger, the surface and the literals are checked for completeness in
   every gate run now, and CI runs the whole gate in four parts. The zugot recipe and the agnosticos page wait for the published release,
   whose checksum and version they name. No decision changed, and ADR 007 has no new row.
+- **2026-12-24**: the maintainer committed M7 (`61ae16d`) and gave the word for the version ("Committed, set 2.0.0"). `VERSION`, the bundle and
+  the CHANGELOG's section are 2.0.0's. **The port is complete**; what follows is in §12.

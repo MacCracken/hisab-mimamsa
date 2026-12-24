@@ -1,6 +1,6 @@
 # Contributing to Hisab-Mimamsa
 
-Hisab-Mimamsa is being ported from Rust to Cyrius ([port plan](docs/development/hisab-mimamsa-port-plan.md)). The Rust crate 1.0.1 is frozen in
+Hisab-Mimamsa was ported from Rust to Cyrius ([port plan](docs/development/hisab-mimamsa-port-plan.md)). The Rust crate 1.0.1 is frozen in
 `rust-old/` as the functional spec: it is read as text, never edited, compiled or run.
 
 ## Getting Started
