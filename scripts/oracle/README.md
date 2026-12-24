@@ -11,6 +11,7 @@ python3 -I -B scripts/oracle/spec_facts.py --check .       # the record equals r
 python3 -I -B scripts/oracle/gen.py --write .              # write tests/golden/ and the generated files
 python3 -I -B scripts/oracle/gen.py --check .              # every generated file is current
 python3 -I -B scripts/oracle/gen.py --digests .            # the corpus matches digests.txt
+python3 -I -B scripts/oracle/portable.py --check           # ... and would on any machine: made with the C library's mathematics refused
 python3 -I -B scripts/oracle/mpfr_ref.py --check .         # every single-primitive class-C row against MPFR
 python3 -I -B scripts/oracle/published.py --check .        # the sources' numbers; --fetch gets the files again
 python3 -I -B scripts/oracle/constants.py --check .        # P3: every constant and literal (--list, --self-test)
@@ -36,10 +37,11 @@ bash scripts/gates.sh                                      # all of it, and the 
 | `rustsrc.py` | the readers of `rust-old/`: a tokenizer and an item parser that raise on any form they do not know |
 | `spec_facts.py`, `spec_facts.txt` | the readers' recorded answers (D19). Every tool reads the record, so deleting `rust-old/` breaks nothing |
 | `gen.py`, `digests.txt` | the golden corpus, and the generated files `src/constants.cyr`, `tests/parity_const.cyr`, `tests/parity_fns.cyr` and `docs/examples/*.expected`; the corpus is never committed, its digests are |
+| `portable.py` | the generator again, where a use of the C library's `exp`, `log`, `pow` and the like raises: their last digit is not the same everywhere, and the digests have to be |
 | `model/hisab.py` | hisab's complex arithmetic and RK4, bit for bit, from their documented rules; the unbounded forms are exact rationals |
 | `published.py`, `published.txt` | the published sources at pinned hashes, and the numbers read out of them. `downloads/` is not committed |
 | `constants.py` | P3: each constant rounded once from its definition, against 1.0.1's |
-| `truth/` | the exact mathematics: `real.py` (256-bit arithmetic), `gravity.py`, `fields.py`, `rules.py` (the stepped rules), `signs.py` (Scales 3 to 5, in rationals), and `cases.py`, which samples each function's domain |
+| `truth/` | the exact mathematics: `real.py` (256-bit arithmetic), `gravity.py`, `fields.py`, `rules.py` (the stepped rules), `signs.py` (Scales 3 to 5, in rationals), and `cases.py`, which samples each function's domain, on the sizes of `draws.py` |
 | `model/` (the rest) | the port's binary64 formulas, by module. `v101.py` has 1.0.1's own where they differ, `jsontext.py` its JSON text |
 | `emit/physics.py` | the golden modules of the numeric functions: a table with each function's arguments, results and model. Its arguments are the truth gate's samples, and the branch points on both sides with every hostile value. It writes `tests/parity_fns.cyr`, which calls them |
 | `emit/examples.py` | what the four examples print, transcribed from 1.0.1's on the models |

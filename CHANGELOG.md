@@ -38,7 +38,8 @@ In 2.0.0 and not in 1.x:
 
 ### Added
 
-- **the truth gate** judges a refusal by the result that is refused, where a case's excuse covered every row; a finite answer to a result past the largest f64; and holds the truth itself to its value at twice the precision. It has 98 cases, for 95, and plants 1,025 faults in them, for 322.
+- **the truth gate** judges a refusal by the result that is refused, where a case's excuse covered every row; a finite answer to a result past the largest f64; and holds the truth itself to its value at twice the precision. It has 98 cases, for 95, and plants 1,024 faults in them, for 322.
+- **the golden corpus** is the same on every machine. Some arguments were drawn with the C library's `exp`, `log` and `pow`, whose last digit is not the same in every glibc and on every processor, so the recorded digests held only where the library agreed. They are drawn with MPFR or by plain arithmetic, and `scripts/oracle/portable.py`, two steps of the gate, refuses the C library's mathematics while the corpus is made.
 - `truth_check.py --salt` draws other rows, and `scripts/oracle/sweep.py` takes the bits gate beyond the corpus, with hostile arguments.
 - **the tests** have 2,309 assertions, for 2,167: a repair of a result that is taken out again fails a suite, and not the golden rows alone.
 - **the gate** has the number of suites, fuzzers and benches written in it, asks that every public function run, holds `src/crmath_ext.cyr` to its recorded hash where falak is not at hand, and holds `HISAB_MIMAMSA_LOG` with a list it does not understand to the default on three targets.

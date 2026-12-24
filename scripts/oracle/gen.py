@@ -231,12 +231,12 @@ def math_rows():
             xs += [s * ulps(e, d) for d in (-2, -1, 0, 1, 2) for s in (1.0, -1.0)]
         lo, hi = RANGE[name]
         xs += [rng.uniform(lo, hi) for _ in range(120)]
-        xs += [math.copysign(2.0 ** rng.uniform(-40, 9), rng.random() - 0.5) for _ in range(60)]
+        xs += [math.copysign(M.pow(2.0, rng.uniform(-40, 9)), rng.random() - 0.5) for _ in range(60)]
         for x in dict.fromkeys(map(M.bits, xs)):
             x = M.from_bits(x)
             m.row(RUST_NAME.get(name, f"f64::{name}"), "C", [G.f(x)], [G.f(fn(x))])
     for n in M.POWI_N:
-        for x in SPECIAL + [rng.uniform(-10.0, 10.0) for _ in range(60)] + [2.0 ** rng.uniform(-300, 300) for _ in range(60)]:
+        for x in SPECIAL + [rng.uniform(-10.0, 10.0) for _ in range(60)] + [M.pow(2.0, rng.uniform(-300, 300)) for _ in range(60)]:
             m.row("f64::powi", "C", [G.f(x), G.i(n)], [G.f(M.powi(x, n))])
     float_rows(m, rng)
     return m
@@ -245,7 +245,7 @@ def math_rows():
 def float_rows(m, rng):
     """Rust's float methods that are no transcendental, as model/num.py has them (ADR 009): the ones that 1.0.1 or a repair calls."""
     near = [k + d for k in range(-3, 4) for d in (0.25, 0.5, 0.75)] + [ulps(float(k), d) for k in (-2, -1, 1, 2) for d in (-1, 1)]
-    some = [rng.uniform(-1000.0, 1000.0) for _ in range(40)] + [math.copysign(2.0 ** rng.uniform(-300, 300), rng.random() - 0.5) for _ in range(40)]
+    some = [rng.uniform(-1000.0, 1000.0) for _ in range(40)] + [math.copysign(M.pow(2.0, rng.uniform(-300, 300)), rng.random() - 0.5) for _ in range(40)]
     for x in SPECIAL + near + some:
         m.row("f64::sqrt", "B", [G.f(x)], [G.f(N.sqrt(x))])
         m.row("f64::abs", "B", [G.f(x)], [G.f(N.abs_(x))])
@@ -347,9 +347,11 @@ def main(argv):
             record.write_text(text, encoding="utf-8")
             print(f"gen --record: {len(files)} digests")
             return 0
-        same = record.is_file() and record.read_text(encoding="utf-8") == text
-        print(f"gen --digests: {len(files)} files, " + ("every digest as recorded" if same else "NOT as recorded"))
-        return 0 if same else 1
+        want = record.read_text(encoding="utf-8") if record.is_file() else ""
+        for line in sorted(set(text.splitlines()) ^ set(want.splitlines()), key=lambda x: x.split()[-1]):
+            print(f"  {'made' if line in text else 'recorded'}: {line}")
+        print(f"gen --digests: {len(files)} files, " + ("every digest as recorded" if text == want else "NOT as recorded"))
+        return 0 if text == want else 1
     files = {**committed(), **corpus()}
     if what == "--check":
         stray = {f"tests/golden/{p.name}" for p in (root / "tests/golden").glob("*")} - files.keys()

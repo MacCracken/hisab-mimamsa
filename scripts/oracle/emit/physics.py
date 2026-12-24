@@ -16,6 +16,7 @@ import random
 from typing import Callable, NamedTuple
 
 import golden as G
+import mpfr_ref as M
 from emit import diagrams
 from emit import error
 from emit import jsonread as JR
@@ -216,6 +217,11 @@ def about(x):
     return [math.nextafter(x, -INF), x, math.nextafter(x, INF)]
 
 
+def tens(powers):
+    """10^k, each rounded once: `10.0 ** k` is the C library's."""
+    return [M.pow(10.0, k) for k in powers]
+
+
 def product(*values):
     return list(itertools.product(*values))
 
@@ -303,7 +309,7 @@ TIMES = [
     *((1.0, 0.0, 16, x) for x in (*about(1.0), *about(3.0))), (1.0, -1.0, 256, 50.0), (1.0, 1.0, 256, 50.0),
     (1.0, 1.0, 4096, 50.0), (2.0, 3.0, 2000, 1000.0), (1e-300, 1e300, 8, 1e-299), (1e-300, 1e10, 8, 1e10), (1e300, 1e-300, 8, 1e301), (1e-309, 1.0, 4, 1.0),
     (1e308, 1.0, 4, 1.7e308), (5e-324, 0.0, 2, 1e-323), (1.0, 1e300, 5, 1e10), (1.0, 1e22, 5, 50.0)]
-LENGTHS = [*WILD, *(10.0 ** k for k in range(-320, 309, 8)), 1e-6, 2e-6, 1e-9, 1e-80, 1e-81, 1e-82, 1e-107, 1e-108, 1e-109, 1e76, 1e77, 3e77, 1e78]
+LENGTHS = [*WILD, *tens(range(-320, 309, 8)), 1e-6, 2e-6, 1e-9, 1e-80, 1e-81, 1e-82, 1e-107, 1e-108, 1e-109, 1e76, 1e77, 3e77, 1e78]
 MODES = [-2 ** 63, -1, 0, 1, 2, 10, 1000, 10 ** 6, 2 ** 53 - 1, 2 ** 53, 2 ** 53 + 1, 2 ** 63 - 513, 2 ** 63 - 512, 2 ** 63 - 1]
 FLAVOURS = [-2 ** 63, -1, 0, 1, 5, 6, 16, 17, 18, 255, 256, 2 ** 63 - 1]
 AT_Z = (0.1179, 91.1876, 1000.0)
@@ -313,7 +319,7 @@ def poles(slope, flavours=()):
     """Runs from 91.1876 GeV whose end is beside the Landau pole, where 1 + slope·α₀·ln(μ/μ₀) is 0, and on either side of it."""
     out = []
     for a in (0.1179, 0.5, 1.0 / 137.0):
-        end = 91.1876 * math.exp(-1.0 / (slope * a))
+        end = 91.1876 * M.exp(-1.0 / (slope * a))
         out += [(a, 91.1876, x, *flavours) for x in (*about(end), 0.999999 * end, 1.000001 * end, 0.5 * end, 2.0 * end)]
     return out
 
@@ -334,16 +340,16 @@ EPOCHS = [*((*p, z) for p in UNIVERSES for z in (0.0, 1.0)), *((*PLANCK, z) for 
                                                    (0.5, 0.0, 4.0)) for z in (*about(0.0), *about(1.0))),
           *((70.0, x, 0.0, 0.5, 0.0, 0.0) for x in about(0.5)), *((70.0, 0.25, x, 1.0, 0.0, 1.0) for x in about(0.125))]
 ENERGIES = [*WILD, 1e-302, 1e-200, 1e200, 1e264, 1e265, 1e266, 1e300, 1e-39, 1e30]
-MASSES_KG = [*WILD, M_SUN, *(10.0 ** k for k in range(-320, 309, 8))]
+MASSES_KG = [*WILD, M_SUN, *tens(range(-320, 309, 8))]
 MASSES = product(MASSES_KG)
 KPC, AU = 3.086e19, 1.496e11
 MU = [*WILD, *about(91.1876), 0.000511, 1.0, 1000.0, 1e16, 1e19, 1e-300, 1e200, 1e264, 1e300]
-QED_END = 91.1876 * math.exp(1.5 * math.pi / ALPHA_MZ)                                                    # ln(μ/M_Z) = 602
+QED_END = 91.1876 * M.exp(1.5 * math.pi / ALPHA_MZ)                                                    # ln(μ/M_Z) = 602
 
 
 def strong_end(n_f):
     """Below M_Z, the scale of QCD's Landau pole with n_f flavours; above it, with more than 16."""
-    return 91.1876 * math.exp(-6.0 * math.pi / ((33.0 - 2.0 * n_f) * 0.1179))
+    return 91.1876 * M.exp(-6.0 * math.pi / ((33.0 - 2.0 * n_f) * 0.1179))
 
 
 TEN, CUSPS = planets.LONGITUDES, planets.CUSPS
@@ -444,7 +450,7 @@ EDGES = {
     "zero_point_energy": product([*LENGTHS, 1e15]), "zero_point_energy_sum": product([*WILD, 1e-6, 1e302, 1e-310, 2.0], MODES),
     **{f: product(LENGTHS) for f in ("casimir_force_per_area", "casimir_energy_per_area", "regularized_vacuum_energy_density")},
     "vacuum_energy_density_dimreg": [*product(WILD, WILD), *each_wild((1.0, 1.0)), (1.2e77, 1.2e77), (1.0, 1e-170), (1.0, 1e170), (1e-160, 1e155),
-                                     (1e-160, 1e148), (1e160, 1e-150), (1e-200, 1e108), (1e-200, 1e107), *((1.0, x) for x in about(math.exp(-0.75)))],
+                                     (1e-160, 1e148), (1e160, 1e-150), (1e-200, 1e108), (1e-200, 1e107), *((1.0, x) for x in about(M.exp(-0.75)))],
     "beta_qed_one_loop": product([*WILD, 0.1179, -0.1179, 1e-160, 1e160, 1e154]), "is_asymptotically_free": product(FLAVOURS),
     "beta_qcd_one_loop": product([*WILD, 0.1179, -0.1179, 1e-160, 1e160, 1e153], FLAVOURS),
     "running_coupling_qed_analytic": QED_RUNS, "running_coupling_qcd_analytic": QCD_RUNS,
@@ -458,7 +464,7 @@ EDGES = {
        for f in ("differential_cross_section_2to2", "total_cross_section_2to2_massless")},
     "bekenstein_bound": [*product(ENERGIES, ENERGIES), *each_wild((1.0, 1.0)), (NAN, INF), (-1.0, -1.0), (0.0, 0.0)],
     "holographic_bound": product([*LENGTHS, 1.7e285, 1.3e261, 1e250]), "information_content_bits": product([*LENGTHS, 1.3806e-23, 1.7e285, 1.8e285, -1e-300]),
-    "black_hole_information_bits": product([*MASSES_KG, *(10.0 ** k for k in range(144, 153)), *(10.0 ** k for k in range(-160, -140, 2))]),
+    "black_hole_information_bits": product([*MASSES_KG, *tens(range(144, 153)), *tens(range(-160, -140, 2))]),
     "cosmological_horizon_entropy": product([*LENGTHS, 2.184285241085502e-18, 1e-87, 1e-88, 1e-86, 1e182, 1e183, 1e194]),
     **{f: EPOCHS for f in ("cosmic_phase", "entropy_ratio", "manifestation_intensity", "manifestation_intensity_slope", "FixedPointState::at_redshift")},
     "unity_parameter": product([*WILD, *about(1.0), *about(0.5), 0.315, 1e-17, 1.5, -0.1]),

@@ -170,6 +170,11 @@ def human(tok):
     return {"n": "None", "v": f"[{body}]"}.get(kind, body)
 
 
+def unsigned(tok):
+    """A result's token. Any NaN is written as one: its sign is the processor's, and every comparison counts two NaNs as equal."""
+    return "f:7ff8000000000000" if tok[0] == "f" and math.isnan(M.from_bits(int(tok[2:], 16))) else tok
+
+
 class Module:
     """The rows of one tests/golden/<name>.tsv, in emission order."""
 
@@ -179,7 +184,7 @@ class Module:
     def row(self, fn, cls, ins, outs, extra=""):
         if cls not in CLASSES:
             raise ValueError(f"class {cls}")
-        ins, outs = list(ins), list(outs)                                              # an iterator can be read only once
+        ins, outs = list(ins), list(map(unsigned, outs))                               # an iterator can be read only once
         if not outs:
             raise ValueError(f"{fn}: a row without outputs")
         note = f"{fn}({', '.join(map(human, ins))}) -> {', '.join(map(human, outs))}" + (f" [{extra}]" if extra else "")
@@ -223,6 +228,9 @@ def self_checks():
         assert serde_text(x) == want, (x, serde_text(x))
     for x in (0.1, 1 / 3, 5e-324, 1.5e300, 2.0 ** -1022, 2.0 ** 60, 9.5e-7):      # every form reads back
         assert float(rust_display(x)) == float(rust_shortest_exp(x)) == x and M.from_decimal(serde_text(x)) == x, x
+    m = Module("m")
+    m.row("f", "A", ["f:fff8000000000001"], iter(("f:fff8000000000000", f(-1.0))))                # an argument keeps its bits
+    assert m.rows == ["f\tA\tf:fff8000000000001\tf:7ff8000000000000 f:bff0000000000000\tf(nan) -> nan, -1.0"], m.rows
     try:
         Module("m").row("f", "A", [], iter(()))
     except ValueError:

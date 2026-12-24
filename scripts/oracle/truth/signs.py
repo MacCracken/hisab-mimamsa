@@ -9,6 +9,7 @@ from fractions import Fraction as Q
 from model import bridge as B
 from model import v101 as V
 
+from .draws import lg
 from .real import Real, log10
 
 ORB = 8
@@ -91,9 +92,6 @@ def galactic(c, delta, growth, sfr, oh, l1, l2, l3):
 # ── arguments ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 def cases(Case):
-    def lg(r, lo, hi):
-        return math.exp(r.uniform(math.log(lo), math.log(hi)))
-
     def beside(r, x):
         for _ in range(r.randrange(4)):
             x = math.nextafter(x, r.choice((-math.inf, math.inf)))

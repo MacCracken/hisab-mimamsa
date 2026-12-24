@@ -30,7 +30,7 @@ The plan of record is [`hisab-mimamsa-port-plan.md`](hisab-mimamsa-port-plan.md)
 | M5: `holographic`, `fixed_point`, in one part. The primary port is complete with it | done 2026-12-23 (8911676) |
 | M6: `scale_bridge`, Scales 3 to 7, in one part. Every module of 1.0.1 is ported with it | done 2026-12-23 (18f1eca) |
 | M7: the release: the examples, the doc tests, the guides, the workflows | done 2026-12-23 (61ae16d); `VERSION` 2.0.0 on 2026-12-24. **The port is complete with it** |
-| 2.0.1: the audit and its repairs | done 2026-12-24 |
+| 2.0.1: the audit and its repairs | done 2026-12-24 (3afca2d). One step failed in CI, the corpus's digests; repaired after that commit |
 
 **The constants are settled**: the maintainer accepted R10 to R13 on 2026-12-22 (plan §14). `src/constants.cyr` is generated from them.
 
@@ -315,13 +315,17 @@ The record is [`docs/audit/2026-12-24-audit.md`](../audit/2026-12-24-audit.md), 
   or two steps, and at the ends of an f64's range. What a user could meet on an ordinary day was in the words: a lens's distances, the unit of an
   amplitude, a record copied with `memcpy`.
 - **The corpus** has 1,175 rows more than 2.0.0's, and `scripts/oracle/sweep.py` goes beyond it: some 753,000 rows of 2.0.1, 0 differ.
+- **The corpus is the same on every machine** (`scripts/oracle/portable.py`): tried under glibc 2.36, 2.39, 2.43 and 2.44, musl, and emulated aarch64.
 - **The truth gate**: 98 cases, for 95. It judges each refusal by itself, and holds the truth to twice its precision.
 - **The speed**: the short formulas take 0.45 to 0.84 of 2.0.0's time, and the distances and times by steps 1 to 5 % more
   ([figures](../benchmarks-rust-v-cyrius.md)).
-- **Checks**, at 6.7.24: all 98 steps of `gates.sh` are green on this tree, with nothing skipped. Its four parts ran at the same time, each in its own copy of
-  the repo; the script was not run whole in one go. The 27 suites pass on x86_64 ELF, on aarch64 under qemu and as PE under wine, and run all 177 public
-  functions. The CI job's commands pass on a fresh copy of the files git would commit, where a runner's four checks without their files are skipped or
-  done in part. The release job's steps pass on a local copy tagged 2.0.1, but for the publishing itself, which needs GitHub.
+- **Checks**, at 6.7.24: the four parts of `gates.sh` are green on this tree, 100 steps, with nothing skipped. They ran at the same time, each in its own
+  copy of the repo; the script was not run whole in one go, which is 90 steps, since the parts have some in common. The 27 suites pass on x86_64 ELF, on
+  aarch64 under qemu and as PE under wine, and run all 177 public functions. The CI job's commands pass on a fresh copy of the files git would commit,
+  where a runner's four checks without their files are skipped or done in part. **In CI itself 3afca2d failed one step**, `gen-digests`: the corpus was
+  drawn with the C library's mathematics, whose `cosh` differs in the last digit between glibc 2.44 here and 2.43 there. It is drawn without it now, and
+  `portable.py` holds it to that; the reference part passes in a container of the runner's Ubuntu 26.04 too. The release job's steps pass on a local copy
+  tagged 2.0.1, but for the publishing itself, which needs GitHub.
 
 ## Toolchain
 

@@ -244,7 +244,7 @@ def self_checks():
         assert _place((_X.of(x) * _X.of(0.3)).q, False) == x * 0.3 or _small(x * 0.3)
         assert _place((_X.of(x) + _X.of(0.3)).q, False) == x + 0.3
     assert rk4_steps(lambda t, y: 2.0 * t, 0.0, 0.0, 3.0, 4) == 9.0 and rk4_steps(lambda t, y: y, 0.0, 1.0, 1.0, 0) is None
-    assert abs(rk4_steps(lambda t, y: -y, 0.0, 1.0, 1.0, 1000) - math.exp(-1.0)) < 1e-13
+    assert abs(rk4_steps(lambda t, y: -y, 0.0, 1.0, 1.0, 1000) - 0.36787944117144233) < 1e-13                         # 1/e
 
 
 if __name__ == "__main__":

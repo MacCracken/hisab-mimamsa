@@ -159,6 +159,9 @@ if want reference; then
     fi
     beside gen-check '^gen --check: .* 0 not current$' $PY scripts/oracle/gen.py --check .
     beside gen-digests 'every digest as recorded$' $PY scripts/oracle/gen.py --digests .
+    # The digests are recorded on one machine and compared on others: nothing in the corpus may come from the C library's mathematics.
+    beside portable-self-test '^portable --self-test: ([1-9][0-9]*) of \1 cases right$' $PY scripts/oracle/portable.py --self-test
+    beside portable '^portable: [1-9][0-9]* golden files .* 0 not as recorded$' $PY scripts/oracle/portable.py --check
     beside mpfr-self '^mpfr_ref: self-checks pass' $PY scripts/oracle/mpfr_ref.py
     beside mpfr-ref '^mpfr_ref --check: [1-9][0-9]* .* 0 failed' $PY scripts/oracle/mpfr_ref.py --check .
     beside golden-self '^golden: self-checks pass' $PY scripts/oracle/golden.py

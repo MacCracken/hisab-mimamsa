@@ -10,6 +10,7 @@ import math
 import sys
 from typing import Callable, NamedTuple
 
+import mpfr_ref as M
 from model import bridge as B
 from model import cosmology as CO
 from model import quantum as QU
@@ -23,6 +24,7 @@ from . import fields as F
 from . import gravity as GR
 from . import rules as RU
 from . import signs as S
+from .draws import lg
 
 
 class Case(NamedTuple):
@@ -41,10 +43,6 @@ class Case(NamedTuple):
 
 
 # ── arguments ───────────────────────────────────────────────────────────────────────────────────────────────────────
-
-def lg(r, lo, hi):
-    return math.exp(r.uniform(math.log(lo), math.log(hi)))
-
 
 def sgn(r):
     return r.choice((-1.0, 1.0))
@@ -178,19 +176,20 @@ def epoch(far):
         while True:
             p, z = universe(r), redshift(r) if r.random() < 0.83 else lg(r, 1.0, far)
             z1, h0, om, orad, ol, ok = 1.0 + z, *p
-            terms = (orad * z1 ** 2 * z1 ** 2 if z1 < 1e76 else 0.0, om * z1 ** 3 if z1 < 1e76 else 0.0, ok * z1 ** 2 if z1 < 1e76 else 0.0, ol)
-            if z1 >= 1e76 and om + orad > 0.0 and ok >= 0.0 or sum(terms) > 1e-3 * max(map(abs, terms)):
+            sq = z1 * z1
+            terms = (orad * sq * sq if z1 < 1e76 else 0.0, om * z1 * sq if z1 < 1e76 else 0.0, ok * sq if z1 < 1e76 else 0.0, ol)
+            if z1 >= 1e76 and om + orad > 0.0 and ok >= 0.0 or math.fsum(terms) > 1e-3 * max(map(abs, terms)):
                 return (*p, z)
     return draw
 
 
 def loitering(r):
-    """A closed universe whose Ω_Λ is near the one past which it has bounced and had no beginning, on either side of it: 4Ω_m c³, where c is
-    cos or cosh of a third of its inverse at (1 − Ω_m)/Ω_m (Carroll, Press and Turner 1992, equation 11)."""
-    h0, om = lg(r, 1.0, 1000.0), r.uniform(0.05, 1.0)
-    c = (1.0 - om) / om
-    c = math.cosh(math.acosh(c) / 3.0) if c >= 1.0 else math.cos(math.acos(c) / 3.0)
-    ol = 4.0 * om * c ** 3 * (1.0 + sgn(r) * lg(r, 1e-9, 0.3))
+    """A closed universe whose Ω_Λ is near the one past which it has bounced and had no beginning, on either side of it: 4Ω_m c³, where
+    4c³ − 3c = (1 − Ω_m)/Ω_m (Carroll, Press and Turner 1992, equation 11, whose cos or cosh of a third of an angle is that c). c is what is
+    drawn, so that Ω_m, of 0.05 to 1, comes from it by plain arithmetic."""
+    h0, c = lg(r, 1.0, 1000.0), r.uniform(0.8661, 1.8292)
+    om = 1.0 / (1.0 + c * (4.0 * c * c - 3.0))
+    ol = 4.0 * om * c * c * c * (1.0 + sgn(r) * lg(r, 1e-9, 0.3))
     return h0, om, 0.0, ol, 1.0 - om - ol
 
 
@@ -200,7 +199,7 @@ def path(r):
         return (r.choice((1, 2, 3, 10, r.randrange(1, 101), r.randrange(60, 200))), *loitering(r), lg(r, 1.0, 1e4))
     while True:
         p, z = universe(r), redshift(r)
-        if all(CO.e2_at(CO.Params(*p), (1.0 + z) ** (k / 16.0)) > 1e-2 for k in range(17)):
+        if all(CO.e2_at(CO.Params(*p), M.pow(1.0 + z, k / 16.0)) > 1e-2 for k in range(17)):
             return (r.choice((1, 2, 3, 10, r.randrange(1, 101), r.randrange(60, 200))), *p, z)
 
 
@@ -271,7 +270,7 @@ def rk4_args(qcd):
             a, (mu0, mu) = r.choice((0.1179, lg(r, 1e-3, 0.5))), scales(r)
             n, n_f = r.choice((1, 2, 3, 10, 100, r.randrange(1, 200))), flavours(r) if qcd else 0
             k = (33 - 2 * n_f) / (6 * math.pi) if qcd else -2 / (3 * math.pi)
-            x = math.log(mu / mu0)
+            x = M.log(mu / mu0)
             if 1 + k * a * x > 0.05 and abs(k * a * x) / n < 0.5 * min(1.0, 1 + k * a * x):
                 return (a, mu0, mu, n_f, n) if qcd else (a, mu0, mu, n)
     return draw
@@ -335,7 +334,7 @@ def invariants(r):
     k = lg(r, 1e-6, 1e12) if r.random() < 0.67 else lg(r, 1e-290, 1e290)
     masses = [math.sqrt(k) * lg(r, 1e-3, 1.0) for _ in range(r.randrange(0, 5))]
     s, t = k * r.uniform(1.0, 5.0), -k * r.uniform(0.0, 1.0)
-    u = sum(m * m for m in masses) - s - t
+    u = math.fsum(m * m for m in masses) - s - t                          # sum() of floats adds otherwise before Python 3.12
     return (s, t, u * (1.0 + r.choice((0.0, 0.0, lg(r, 1e-14, 1e-11), lg(r, 1e-7, 0.1)))), *masses)
 
 
@@ -492,7 +491,7 @@ QUANTUM = [
          old=V.casimir_energy_per_area, edges=((1e-110,),)),
     Case("vacuum.regularized_vacuum_energy_density", each(size(1e-3, 1e19)), QU.regularized_vacuum_energy_density, F.cutoff_density, "r",
          old=V.regularized_vacuum_energy_density, edges=((3e77,),)),
-    Case("vacuum.vacuum_energy_density_dimreg", lambda r: (lambda m: (m, m * r.choice((lg(r, 1e-6, 1e6), 1.0, math.exp(-0.75), lg(r, 1e-150, 1e150)))))
+    Case("vacuum.vacuum_energy_density_dimreg", lambda r: (lambda m: (m, m * r.choice((lg(r, 1e-6, 1e6), 1.0, M.exp(-0.75), lg(r, 1e-150, 1e150)))))
          (r.choice((lg(r, 1e-4, 1e4), lg(r, 1e-150, 1e76)))), QU.vacuum_energy_density_dimreg, F.dimreg_density, "r",
          old=V.vacuum_energy_density_dimreg, edges=((1.2e77, 1.2e77), (1.0, 1e-170), (1.0, 1e170))),
     Case("feynman.check_momentum_conservation", legs, legs_model(QU.check_momentum_conservation), F.conserved, "s",

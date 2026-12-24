@@ -135,7 +135,7 @@ The sweep is of the model. It was taken before any Cyrius module existed, and ag
 |---|---:|---:|---|
 | the port's formulas, the record (`--rows 2400`) | 98 | 213,817 | 0 problems; the worst row is 7.93 units, and K = 16 |
 | 1.0.1's formulas, where the port's differ (`--old`) | 58 | 20,097 | each of the 58 fails somewhere |
-| planted faults (`--self-test`) | — | 1,025 | 0 not reported |
+| planted faults (`--self-test`) | — | 1,024 | 0 not reported |
 | published numbers (`--published`) | — | 10 | 0 problems |
 
 **K = 16 stands.** 79 of the 98 cases stay within 2 units, 94 within 4. The twelve worst:

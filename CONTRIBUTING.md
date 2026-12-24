@@ -14,7 +14,7 @@ python3 -I -B scripts/oracle/gen.py --write .    # writes tests/golden/, which t
 cyrius test
 ```
 
-You need the Cyrius toolchain at the version pinned in `cyrius.cyml`. The reference tooling also needs Python 3 (standard
+You need the Cyrius toolchain at the version pinned in `cyrius.cyml`. The reference tooling also needs Python 3.11 or later (3.14 in CI; standard
 library only) and MPFR (`libmpfr.so.6`); the three-target runs need `qemu-aarch64` and `wine`. No Rust.
 
 ## Development Process
