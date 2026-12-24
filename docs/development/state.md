@@ -5,7 +5,8 @@
 
 ## Version
 
-**2.0.1** in `VERSION`, since 2026-12-24, on the maintainer's word: the audit of 2.0.0 and its repairs. The tag is the maintainer's too. 2.0.0 (tag
+**2.0.1** in `VERSION`, since 2026-12-24, on the maintainer's word: the audit of 2.0.0 and its repairs. Tag `2.0.1`, commit 64f9fdf,
+published 2026-12-24. 2.0.0 (tag
 `2.0.0`, commit 420447a, published 2026-12-24) is the port. The Rust crate 1.0.1 (tag `1.0.1`, commit 9f28e14, crates.io 2026-12-14) is the last
 Rust release and the port's functional spec.
 
@@ -30,7 +31,7 @@ The plan of record is [`hisab-mimamsa-port-plan.md`](hisab-mimamsa-port-plan.md)
 | M5: `holographic`, `fixed_point`, in one part. The primary port is complete with it | done 2026-12-23 (8911676) |
 | M6: `scale_bridge`, Scales 3 to 7, in one part. Every module of 1.0.1 is ported with it | done 2026-12-23 (18f1eca) |
 | M7: the release: the examples, the doc tests, the guides, the workflows | done 2026-12-23 (61ae16d); `VERSION` 2.0.0 on 2026-12-24. **The port is complete with it** |
-| 2.0.1: the audit and its repairs | done 2026-12-24 (3afca2d). One step failed in CI, the corpus's digests; repaired after that commit |
+| 2.0.1: the audit and its repairs | done 2026-12-24 (3afca2d). One step failed in CI, the corpus's digests; repaired in 64f9fdf, where CI passed |
 
 **The constants are settled**: the maintainer accepted R10 to R13 on 2026-12-22 (plan §14). `src/constants.cyr` is generated from them.
 
@@ -367,13 +368,8 @@ No project beside this one on the maintainer's machine names hisab-mimamsa in it
 
 ## Next
 
-1. **The tag 2.0.1**, which is the maintainer's, once CI has passed on the commit. The release workflow does the rest.
-2. **What names a published release**, after it: zugot's recipe (`marketplace/hisab-mimamsa.cyml`), which needs the source tarball's checksum and
+1. **What names a published release**, after it: zugot's recipe (`marketplace/hisab-mimamsa.cyml`), which needs the source tarball's checksum and
    takes brahmanda's shape, a `native-binary` with no Rust; and the agnosticos registry, whose page (`docs/applications/libs/hisab-mimamsa.md`) and
    version column still say Rust and 1.0.1.
-3. **What the audit leaves to the maintainer**: whether curvature belongs in the entropy ratio (it needs an ADR), and whether house cusps that go
-   round more than once are to be refused.
-
-After that: `rust-old/` goes by the maintainer's word, and then the bridges and consumers (plan §12).
-
-`rust-old/` is still needed: `spec_facts.py --check` compares the record with it.
+2. **`rust-old/`** goes by the maintainer's word. One step reads it, `spec_facts.py --check`, and is skipped without it.
+3. **2.1.x, the bridges.** The releases after that, and what the audit leaves to the maintainer to decide, are in the [roadmap](roadmap.md).
