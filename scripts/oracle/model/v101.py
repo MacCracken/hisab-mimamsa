@@ -19,8 +19,18 @@ from .num import (PI, abs_, clamp, computation, cos, div, divergence, ensure_fin
 
 # ── relativity ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
+def lorentz_factor(v):
+    b = abs_(v / C)
+    return ensure_finite(div(1.0, sqrt((1.0 - b) * (1.0 + b))), "lorentz_factor")
+
+
+def doppler_factor(v):
+    b = v / C
+    return ensure_finite(sqrt((1.0 - b) / (1.0 + b)), "doppler_factor")
+
+
 def kinetic_energy(mass_kg, v):
-    gamma, b = RE.lorentz_factor(v), v / C
+    gamma, b = lorentz_factor(v), v / C
     return ensure_finite(b * b * gamma * gamma / (gamma + 1.0) * mass_kg * C2, "kinetic_energy")
 
 
@@ -28,10 +38,19 @@ def velocity_addition(u, v):
     return ensure_finite(div(u + v, 1.0 + u * v / C2), "velocity_addition")
 
 
+def boost_x(p, v):
+    gamma, b = lorentz_factor(v), v / C
+    return gamma * (p.ct - b * p.x), gamma * (p.x - b * p.ct), p.y, p.z
+
+
 def interval_type(p):
     s2 = RE.invariant_interval(p)
     tol = 1e-12 * (p.ct * p.ct + p.x * p.x + p.y * p.y + p.z * p.z)
     return "Timelike" if s2 < -tol else "Spacelike" if s2 > tol else "Lightlike"
+
+
+def schwarzschild_orbital_velocity(mass_kg, r):
+    return ensure_finite(sqrt(G * mass_kg / r) / sqrt(1.0 - RE.schwarzschild_radius(mass_kg) / r), "schwarzschild_orbital_velocity")
 
 
 def hawking_temperature(mass_kg):
@@ -75,6 +94,10 @@ def critical_surface_density(d_lens, d_source):
 
 
 # ── cosmology ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+def redshift_from_scale_factor(a):
+    return ensure_finite(1.0 / a - 1.0, "redshift_from_scale_factor")
+
 
 def integrate_ln1pz(p, z, n, weight, context):
     h = ln_1p(z) / float(n)

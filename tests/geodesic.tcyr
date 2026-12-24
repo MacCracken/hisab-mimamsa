@@ -30,6 +30,13 @@ fn deflection() {
     var seconds: f64 = angle * 180.0 / _MIMAMSA_PI * 3600.0;
     assert(f64_abs(seconds - 1.7517100517691688) < 0.00000000000001, "1.75 arcseconds at the sun's edge");
     assert(got(mimamsa_light_deflection_weak_field(&x, 0.0, R_SUN, 0), &x) == 0.0, "none for no mass");
+    var heavy: f64 = 0x7E37E43C8800759C;       # 10³⁰⁰ kg at 10⁻¹⁰ m: M/b alone is past the largest f64 (ADR 007 row A7)
+    var bent: f64 = 0x7AC991BBD811122E;
+    assert(off(got(mimamsa_light_deflection_weak_field(&x, heavy, 0.0000000001, 0), &x), bent) < 0.000000000000001,
+      "an angle that is an f64 is given");
+    var tiny: f64 = 0x0170000000000000;        # 2^-1000, whose product with 4G/c² is no f64
+    bent = got(mimamsa_light_deflection_weak_field(&x, 1.0, 1.0, 0), &x);
+    assert(got(mimamsa_light_deflection_weak_field(&x, tiny, tiny, 0), &x) == bent, "... for a tiny mass and b too");
     x = 7.0;
     assert_eq(mimamsa_light_deflection_weak_field(&x, M_SUN, 0.0, 0), MIMAMSA_ERR_COMPUTATION, "b = 0 is refused");
     assert_eq(mimamsa_light_deflection_weak_field(&x, M_SUN, -R_SUN, 0), MIMAMSA_ERR_COMPUTATION, "... and b < 0");
@@ -50,6 +57,20 @@ fn delay() {
     assert(off(echo, plain) < 0.000000000000001, "... as 1.0.1's formula has it");
     var least: f64 = got(mimamsa_shapiro_delay(&x, M_SUN, AU, AU, AU, 0), &x);
     assert(off(least, size * _mimamsa_ln(4.0)) < 0.000000000000001, "b may be as large as r₁ and r₂");
+    # Where 4r₁r₂/b² is past the largest f64 its logarithm is an ordinary number (ADR 007 row A7).
+    var far: f64 = 0x6570000000000000;         # 2^600 m
+    var near: f64 = 0x1A70000000000000;        # 2^-600 m
+    var long: f64 = got(mimamsa_shapiro_delay(&x, M_SUN, far, far, near, 0), &x);
+    assert(off(long, size * 2402.0 * _mimamsa_ln(2.0)) < 0.000000000000001, "ln 2^2402, where 2^2402 is no f64");
+    var less: f64 = 0x5F30000000000000;        # 2^500 m
+    long = got(mimamsa_shapiro_delay(&x, M_SUN, far, less, near, 0), &x);
+    assert(off(long, size * 2302.0 * _mimamsa_ln(2.0)) < 0.000000000000001, "... ln 2^2302 between two distances");
+    assert(got(mimamsa_shapiro_delay(&x, M_SUN, less, far, near, 0), &x) == long, "... either way");
+    # The difference of two logarithms near 693 has not the digits of ln 64/9, so it is taken there alone.
+    far = 0x7E70000000000000;                  # 2^1000 m
+    near = 0.75 * far;
+    long = got(mimamsa_shapiro_delay(&x, M_SUN, far, far, near, 0), &x);
+    assert(off(long, size * 1.9616585060234524) < 0.000000000000001, "ln 64/9 far away, with its digits");
     x = 7.0;
     var b: f64 = 5000000000.0;
     assert_eq(mimamsa_shapiro_delay(&x, M_SUN, 0.2 * b, 200.0 * b, b, 0), MIMAMSA_ERR_COMPUTATION, "b > r₁");
@@ -84,6 +105,30 @@ fn potentials() {
     }
     assert(higher == 0 && off(peak, 4.0 / 27.0) < 0.000000000000001, "light's peaks at the photon sphere, at 4/27");
     assert(potential(1.0, 1.0, 5.0, MIMAMSA_GEODESIC_TYPE_TIMELIKE) == 0.0, "each is 0 at the horizon");
+    # A micrometre above the horizon every digit is there (ADR 007 row A17). By 80-digit decimals.
+    var beside: f64 = potential(2953.0, 2953.000001, 5000.0, MIMAMSA_GEODESIC_TYPE_TIMELIKE);
+    assert(off(beside, 0.0000000013094830039960093) < 0.000000000000001, "... and has its digits beside it");
+    # At r_s = r/2, with |ℓ| 2^-30 past r = 1: half of 2^-30(2 + 2^-30), which needs no rounding (row A17).
+    var past: f64 = 1.0 + 0.000000000931322574615478515625;
+    var turn: f64 = potential(0.5, 1.0, past, MIMAMSA_GEODESIC_TYPE_SPACELIKE);
+    assert(turn == 0.5 * (past - 1.0) * (past + 1.0), "a spacelike one has its digits where it goes through 0");
+    turn = turn - potential(1.0, 2.0, -2.0 * past, MIMAMSA_GEODESIC_TYPE_SPACELIKE);
+    assert(turn == 0.0, "... the other way round too, and at twice the size");
+    var parts = 0;
+    i = 1;
+    while (i < 1000) {
+        var at_rest: f64 = potential(f64_from(i), 1000.0, 0.0, MIMAMSA_GEODESIC_TYPE_TIMELIKE);
+        if (off(at_rest, f64_from(1000 - i) / 1000.0) < 0.0000000000000005) { parts = parts + 1; }
+        i = i + 1;
+    }
+    assert_eq(parts, 999, "without ℓ it is 1 − r_s/r, here in thousandths");
+    # ℓ/r is 2^512, whose square is no f64; a quarter of it is, and beside it 1 is nothing (row A7).
+    var turns: f64 = 0x6010000000000000;       # 2^514 m
+    var quarter: f64 = 0x7FD0000000000000;     # 2^1022
+    var kinds = potential(3.0, 4.0, turns, MIMAMSA_GEODESIC_TYPE_TIMELIKE) == quarter;
+    kinds = kinds + (potential(3.0, 4.0, turns, MIMAMSA_GEODESIC_TYPE_NULL) == quarter);
+    kinds = kinds + (potential(3.0, 4.0, turns, MIMAMSA_GEODESIC_TYPE_SPACELIKE) == quarter);
+    assert_eq(kinds, 3, "a potential that is an f64 is given for each kind");
     var x: f64 = 7.0;
     var e = mimamsa_schwarzschild_effective_potential(&x, 2953.0, 0.0, 1.0, MIMAMSA_GEODESIC_TYPE_TIMELIKE, 0);
     assert_eq(e, MIMAMSA_ERR_COMPUTATION, "r = 0 is refused");

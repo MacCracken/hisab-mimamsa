@@ -5,6 +5,49 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] — 2026-12-24
+
+The [audit](docs/audit/2026-12-24-audit.md) of 2.0.0, and its repairs. No ordinary result of 2.0.0 was wrong; what was wrong lies beside c, in a closed universe that has bounced, in a run by one or two steps, and at the ends of an f64's range. Two to know of: **an age or a distance to a redshift that a closed universe never had is refused now**, where some step counts gave one, and **the comments and the guide say how to give a lens its distances at a redshift**, which the difference of two angular diameter distances is not. No name or signature has changed.
+
+### Fixed
+
+In 1.x too, and what each moves is in [ADR 007](docs/adr/007-port-divergences.md):
+
+- **friedmann, expansion** — `mimamsa_age_of_universe`, `mimamsa_lookback_time` and the four distances refuse a redshift on the far side of a bounce, `MIMAMSA_ERR_INVALID_COSMOLOGY`, for every `n`. With H₀ = 70, Ω_m = 0.3 and Ω_Λ = 1.72, 10 steps gave an age from z = 1100, and 1,000 "result is NaN" (row A18).
+- **expansion** — `mimamsa_comoving_distance` and the three distances made from it were too short, with success, past z of 1.3·10¹⁵⁴ in a curved universe without matter (row A19). `mimamsa_redshift_from_scale_factor` keeps its digits beside a = 1 (row A22).
+- **lorentz** — γ, and all that takes it, and `mimamsa_doppler_factor` keep their digits beside c: γ was 5·10⁻⁹ off at c − 1 m/s and 5 % an ulp below c. So do `mimamsa_velocity_addition` for two opposite speeds, and `mimamsa_four_vector_boost_x` for light and what is close to it: a photon's energy was 5·10⁻⁹ off at c − 1 m/s (row A16).
+- **metric, geodesic** — `mimamsa_schwarzschild_orbital_velocity` was 0 with success, or had lost digits, where GM or GM/r is below 10⁻³⁰⁸ (row A7). `mimamsa_schwarzschild_effective_potential` keeps its digits just outside the horizon, and for a spacelike geodesic where r is close to |ℓ| (row A17). `mimamsa_shapiro_delay` was refused where 4r₁r₂/b² passes the largest f64, though its logarithm is an ordinary number: 2.0.0's entry below said it was not (row A7).
+- **coupling** — `mimamsa_running_coupling_qed` and `mimamsa_running_coupling_qcd` refuse a number of steps so small that the coupling came to 0 or below: α_s from the Z's mass to 10¹⁶ GeV was −10.7 by one step (row A20). They take their steps in ln(μ/μ₀), so a run between two close scales keeps its digits (row A21). The Landau pole of 17 flavours or more is called ultraviolet, which it is (row 24).
+- **the comments and the guide** — what a caller has to know, and 1.0.1 did not say or said wrongly: which distances a lens takes; that `mimamsa_scalar_propagator_position_space` gives the propagator of zero momentum; that a tree-level amplitude has a regulator of 10⁻¹⁰ GeV² and leaves out each vertex's −i; that a total cross section counts two different particles; the unit of a diagram's coupling and amplitude, whose external spinors are the caller's; that `mimamsa_scale_coupling_qed` runs with the electron's loop alone, for scales near the Z's mass, and `mimamsa_scale_coupling_qcd` by one loop with one n_f, 16 % low at the tau's mass; that Casimir's plates conduct perfectly, where metal ones have half the force at 0.1 µm; that an evaporation time is an estimate, 1.6 to 14 times that of Page's rates; that distances past a closed universe's far side are below 0; and that cusps have to go round the circle once.
+
+In 2.0.0 and not in 1.x:
+
+- **holographic, geodesic, feynman** — `mimamsa_bekenstein_bound` refused every radius above 6.5·10³⁰⁴ m, however small the bound, `mimamsa_light_deflection_weak_field` an angle past 5·10²⁸¹, and the two cross sections a result within a factor of 632 and 50 of the largest f64.
+- **propagator** — `mimamsa_scalar_propagator_position_space` lost digits for a cutoff just above the mass, and refused the next f64 above a mass of 1 (row A4).
+- **fixed_point** — `mimamsa_entropy_ratio` was 0 past z of 1.3·10¹⁵⁴ beside a small curvature alone (row A3).
+- **logging** — an event longer than a line of sakshi's lost its end, as the one that shows a black hole's properties always did. It goes as two (row 21). `mimamsa_bridge_output_at_redshift` opens 1.0.1's eight spans, and no ninth.
+- **feynman** — `mimamsa_vertex_clone` and `mimamsa_tree_diagram_clone` of a record onto itself lost what it held.
+- **the guides and the README** — the migration guide said to copy any other record with `memcpy`, which gives a `MimamsaBuf` or a `MimamsaError` two owners. The README's way to turn logging on left out `mimamsa_log_init` and sakshi. The first guide now says that `MIMAMSA_H0` and every H are in s⁻¹, how many steps a run needs, and that a count of `1000.0` is 4.7·10¹⁸ steps.
+
+### Performance
+
+2.0.0 and 2.0.1 in turn on one core of a quiet Ryzen 7 5800H, the least of 90 windows each ([figures](docs/benchmarks-rust-v-cyrius.md)):
+
+- **The short formulas take 0.45 to 0.84 of 2.0.0's time.** The checks of an argument and of a result are inlined, products of constants are generated once, and the scale bridge works the entropy ratio out once. `mimamsa_hawking_temperature` 24.9 → 11.2 ns, `mimamsa_light_deflection_weak_field` 34.4 → 17.2, `mimamsa_lorentz_factor` 22.6 → 16.5, `mimamsa_four_vector_boost_x` 65.9 → 40.8, `mimamsa_entropy_ratio` 38.5 → 26.4, `mimamsa_bridge_output_at_redshift` 197 → 135.
+- **Four are slower**: an age by 100 steps by 5 % (1.77 → 1.85 µs) and two distances by 1 and 2 %, for the looks at a bounce and at an E² past the largest f64; and the propagator by time by 4 % (556 → 575 µs), though its loop has not changed.
+
+### Added
+
+- **the truth gate** judges a refusal by the result that is refused, where a case's excuse covered every row; a finite answer to a result past the largest f64; and holds the truth itself to its value at twice the precision. It has 98 cases, for 95, and plants 1,025 faults in them, for 322.
+- `truth_check.py --salt` draws other rows, and `scripts/oracle/sweep.py` takes the bits gate beyond the corpus, with hostile arguments.
+- **the tests** have 2,309 assertions, for 2,167: a repair of a result that is taken out again fails a suite, and not the golden rows alone.
+- **the gate** has the number of suites, fuzzers and benches written in it, asks that every public function run, holds `src/crmath_ext.cyr` to its recorded hash where falak is not at hand, and holds `HISAB_MIMAMSA_LOG` with a list it does not understand to the default on three targets.
+- **six private constants**, generated: c³, c⁴, c⁵, ln 2, and the logarithms of the stellar field's two ends.
+
+### Changed
+
+- **release workflow** — nothing is fetched and run where the token can write: the CI gate has checked the lock and the bundle at the same commit. CI takes the installer of the pinned toolchain, not the newest.
+
 ## [2.0.0] — 2026-12-24
 
 The port of the Rust crate 1.0.1 to Cyrius ([port plan](docs/development/hisab-mimamsa-port-plan.md)): every public item, test, benchmark and example, correct by two accuracy gates, and the same to the bit on x86_64, aarch64 and Windows.

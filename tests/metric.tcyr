@@ -75,6 +75,30 @@ fn orbits() {
     var newton: f64 = f64_sqrt(MIMAMSA_G * M_SUN / au);
     v = got(mimamsa_schwarzschild_orbital_velocity(&x, M_SUN, au, 0), &x);
     assert(off(v, newton) < 0.00000001 && v > newton, "√(GM/r) and a hundred millionth at 1 au");
+    # Where GM/r is below every normal number its root is not (ADR 007 row A7).
+    var far: f64 = 0x7E70000000000000;         # 2^1000 m
+    var slow: f64 = 0x20B0000000000000;        # 2^-500
+    v = got(mimamsa_schwarzschild_orbital_velocity(&x, 1.0, far, 0), &x);
+    assert(v == f64_sqrt(MIMAMSA_G) * slow, "1 kg at 2^1000 m, where GM/r has few digits");
+    var light: f64 = 0x39B0000000000000;       # 2^-100 kg
+    far = 0x7BF0000000000000;                  # 2^960 m
+    slow = 0x1ED0000000000000;                 # 2^-530
+    v = got(mimamsa_schwarzschild_orbital_velocity(&x, light, far, 0), &x);
+    assert(v == f64_sqrt(MIMAMSA_G) * slow, "2^-100 kg at 2^960 m, where it has none");
+    light = 0x0170000000000000;                # 2^-1000 kg, and as many m
+    v = got(mimamsa_schwarzschild_orbital_velocity(&x, light, light, 0), &x);
+    assert(v == f64_sqrt(MIMAMSA_G), "... and where it is GM that has few digits");
+    # The roots taken apart give c itself for some of these.
+    var below = 0;
+    var k = 1;
+    while (k <= 1000) {
+        var near: f64 = 1.5 * got(mimamsa_schwarzschild_radius(&x, f64_from(k), 0), &x);
+        near = load64(&near) + 1;
+        v = got(mimamsa_schwarzschild_orbital_velocity(&x, f64_from(k), near, 0), &x);
+        if (v < c) { below = below + 1; }
+        k = k + 1;
+    }
+    assert_eq(below, 1000, "below c at the f64 after the photon sphere, for 1 to 1,000 kg");
     return 0;
 }
 

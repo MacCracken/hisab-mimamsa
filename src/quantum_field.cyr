@@ -8,28 +8,26 @@
 # A four-momentum (E, px, py, pz) (GeV).
 struct MimamsaFourMomentum { e: f64; px: f64; py: f64; pz: f64; }
 
-# Makes `out` the four-momentum of these components, each finite and none above 1.34·10¹⁵⁴ in size, √(f64::MAX), so
-# that the square of one cannot overflow.
+# Makes `out` the four-momentum of these components, each finite and none above 1.34·10¹⁵⁴ in size, just under
+# √(f64::MAX), so that the square of one cannot overflow.
 fn mimamsa_four_momentum_new(out: *MimamsaFourMomentum, e: f64, px: f64, py: f64, pz: f64, err: *MimamsaError): i64 {
-    var made: MimamsaFourMomentum;
-    made.e = e;
-    made.px = px;
-    made.py = py;
-    made.pz = pz;
-    var code = mimamsa_require_all_finite(&made, 4, "FourMomentum::new", err);
-    if (code != MIMAMSA_ERR_NONE) { return code; }
-    if (_mimamsa_max(f64_abs(e), _mimamsa_momentum_size(&made)) > _MIMAMSA_MAX_MOMENTUM_COMPONENT) {
-        #ifdef MIMAMSA_LOGGING
-        _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field", "FourMomentum component magnitude too large",
-          "e={:?} px={:?} py={:?} pz={:?}", e, px, py, pz);
-        #endif
-        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "FourMomentum component magnitude too large");
+    var most: f64 = _MIMAMSA_MAX_MOMENTUM_COMPONENT;
+    # No NaN and no infinity is within the bound, so for a success these four comparisons are all the checks.
+    if (f64_abs(e) <= most && f64_abs(px) <= most && f64_abs(py) <= most && f64_abs(pz) <= most) {
+        out.e = e;
+        out.px = px;
+        out.py = py;
+        out.pz = pz;
+        return MIMAMSA_ERR_NONE;
     }
-    out.e = e;
-    out.px = px;
-    out.py = py;
-    out.pz = pz;
-    return MIMAMSA_ERR_NONE;
+    var code = _mimamsa_require_both_finite(e, px, "FourMomentum::new", err);
+    if (code == MIMAMSA_ERR_NONE) { code = _mimamsa_require_both_finite(py, pz, "FourMomentum::new", err); }
+    if (code != MIMAMSA_ERR_NONE) { return code; }
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_event(SK_WARN, "hisab_mimamsa::quantum_field", "FourMomentum component magnitude too large",
+      "e={:?} px={:?} py={:?} pz={:?}", e, px, py, pz);
+    #endif
+    return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "FourMomentum component magnitude too large");
 }
 
 # 1 when the components of `a` and `b` are equal as Rust's `==` compares them: a NaN equals nothing, and 0.0 is −0.0.

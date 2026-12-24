@@ -99,6 +99,25 @@ fn refusals() {
     e = mimamsa_error_display(&fresh, &out);
     var kind = memeq(out.ptr + before, "computation error: ", out.len - before);
     assert_eq(e == MIMAMSA_ERR_NONE && kind == 1, 1, "... whose display is the kind");
+    var text = "{s}: {s} must be {s} (got {})";
+    var name = "a name of forty letters, to fill a block";
+    e = _mimamsa_fail(&fresh, MIMAMSA_ERR_COMPUTATION, text, name, name, name, -1.5);
+    var whole = fresh.msg.len;
+    var none = 0;
+    var halves = 0;
+    for (var step = 0; step < 8; step = step + 1) {           # and when it runs out part-way
+        mimamsa_error_drop(&fresh);
+        fl_fail_after(step);
+        e = _mimamsa_fail(&fresh, MIMAMSA_ERR_COMPUTATION, text, name, name, name, -1.5);
+        fl_fail_after(-1);
+        if (fresh.msg.len == 0) {
+            none = none + 1;
+        } elif (fresh.msg.len != whole) {
+            halves = halves + 1;
+        }
+    }
+    assert_eq(whole > 128 && none > 1 && none < 8, 1, "a long message takes several blocks");
+    assert_eq(halves, 0, "... and is whole or empty, wherever memory runs out");
     mimamsa_error_drop(&fresh);
     mimamsa_error_drop(&err);
     mimamsa_buf_drop(&out);
@@ -152,6 +171,34 @@ fn regions() {
     return 0;
 }
 
+# 1 when `p` is in the last block of `r`.
+#must_use
+fn from_region(r: *MimamsaRegion, p): i64 { return p > r.block && p < r.end; }
+
+# What is dropped keeps its owner: the next thing it holds comes from the same Allocator, here a region.
+fn owners() {
+    test_group("the owner after a drop");
+    var r: MimamsaRegion;
+    var b: MimamsaBuf;
+    var err: MimamsaError;
+    _mimamsa_region_init(&r);
+    mimamsa_buf_init(&b, &r);
+    mimamsa_error_init(&err, &r);
+    var e = _mimamsa_buf_cstr(&b, "a text") | _mimamsa_buf_cstr(&b, ", longer than its first block");
+    assert_eq(e == MIMAMSA_ERR_NONE && from_region(&r, b.ptr) == 1, 1, "a buffer's block is the owner's");
+    mimamsa_buf_drop(&b);
+    e = _mimamsa_buf_cstr(&b, "again");
+    assert_eq(holds(&b, "again") == 1 && from_region(&r, b.ptr) == 1, 1, "... and so is its next one after a drop");
+    e = _mimamsa_fail(&err, MIMAMSA_ERR_COMPUTATION, "one");
+    mimamsa_error_drop(&err);
+    e = _mimamsa_fail(&err, MIMAMSA_ERR_COMPUTATION, "another");
+    assert_eq(err.msg.len == 7 && from_region(&r, err.msg.ptr) == 1, 1, "... and an error's message");
+    mimamsa_error_drop(&err);
+    mimamsa_buf_drop(&b);
+    _mimamsa_region_drop(&r);
+    return 0;
+}
+
 # Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
 fn main(): i64 {
     alloc_init();
@@ -161,6 +208,7 @@ fn main(): i64 {
     refusals();
     texts();
     regions();
+    owners();
     test_group("what is left");
     assert_eq(fl_live_count(), live, "no block is left behind");
     assert_eq(fl_poison_violations(), 0, "nothing was written outside a block or after its free");

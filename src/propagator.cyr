@@ -1,4 +1,4 @@
-# propagator.cyr — Feynman's propagators of free fields: by momentum, and by time at one place
+# propagator.cyr — Feynman's propagators of free fields: by momentum, and the scalar's of zero momentum by time
 # (quantum_field/propagator.rs).
 # spec: quantum_field/propagator.rs
 #
@@ -6,7 +6,7 @@
 # the divisor as 1.0.1's did: that gave 0 with success above an energy of about 1.2·10⁷⁷ GeV (ADR 007 row A9).
 
 # The scalar propagator Δ_F(p) = i/(p² − m² + iε) (GeV⁻²) at `out`, for a mass in GeV. `epsilon`, above 0, keeps it off
-# its pole: MIMAMSA_DEFAULT_EPSILON is 10⁻¹⁰ GeV².
+# its pole: MIMAMSA_DEFAULT_EPSILON is 10⁻¹⁰ GeV². Off the shell it has to be far below |p² − m²|.
 fn mimamsa_scalar_propagator(out: *MimamsaComplex, p: *MimamsaFourMomentum, mass_gev: f64, epsilon: f64,
   err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
@@ -94,17 +94,33 @@ fn _mimamsa_regular_term(m: f64, half_t: f64, energy: f64): f64 {
     return -2.0 * far * near / sum;
 }
 
-# The scalar propagator at `out` between two events at one place, `time_separation` t apart (GeV⁻¹):
+# ln((Λ − m)/(Λ + m)), for Λ above m. Λ − m has no error beside m, so below ½ the quotient is taken as it is. Above, it
+# is near 1, and the logarithm is worked out from its small argument (ADR 007 row A4).
+#must_use
+fn _mimamsa_cutoff_log(m: f64, cutoff: f64): f64 {
+    var quotient: f64 = (cutoff - m) / (cutoff + m);
+    var log: f64 = 0.0;
+    if (quotient < 0.5) {
+        log = _mimamsa_ln(quotient);
+    } else {
+        log = _mimamsa_log1p(-2.0 * m / (cutoff + m));
+    }
+    return log;
+}
+
+# The scalar propagator of zero momentum at `out` (GeV⁻¹), between two times `time_separation` t apart (GeV⁻¹):
 # ∫ dE/(2π) e^(−iEt) i/(E² − m² + i0) over |E| below the cutoff `e_max` (GeV), which has to be above the mass, and that
 # above 0.
 #
+# That is ∫ d³x Δ_F(t, x). It is not Δ_F(t, 0), between two events at one place, as 1.0.1 has it: that is a sum over all
+# momenta, in GeV². For the mode of another momentum p, give √(p² + m²) as the mass.
+#
 # The poles at ±m give the real part, cos(mt)/(2m). The imaginary part is the principal value over 2π. The pole's own
 # share of that is known, cos(mt) ln((Λ − m)/(Λ + m))/m, and the smooth rest is summed by the midpoint rule on
-# `n_points` nodes, at least 1; the time taken grows with them. The logarithm is worked out from its small argument
-# (ADR 007 row A4), and the sum is Neumaier's (row A5).
+# `n_points` nodes, at least 1; the time taken grows with them. The sum is Neumaier's (ADR 007 row A5).
 #
-# As the cutoff grows this tends to e^(−im|t|)/(2m). The imaginary part is then off by about 1/(Λ²|t|), and by 1/(πΛ) at
-# t = 0. The rule needs many more nodes than Λ|t|.
+# As the cutoff grows this tends to e^(−im|t|)/(2m). The imaginary part is then off by up to about 1/(πΛ²|t|), and by
+# 1/(πΛ) at t = 0. The rule needs many more nodes than Λ|t|.
 fn mimamsa_scalar_propagator_position_space(out: *MimamsaComplex, mass_gev: f64, time_separation: f64, n_points,
   e_max: f64, err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
@@ -157,7 +173,7 @@ fn mimamsa_scalar_propagator_position_space(out: *MimamsaComplex, mass_gev: f64,
     }
     var regular: f64 = 2.0 * (sum + lost) * step;                    # the integrand is even
     var turn: f64 = _mimamsa_cos(mass_gev * time_separation);
-    var edge: f64 = _mimamsa_log1p(-2.0 * mass_gev / (e_max + mass_gev));
+    var edge: f64 = _mimamsa_cutoff_log(mass_gev, e_max);
     var principal: f64 = regular + turn * edge / mass_gev;
     var value: MimamsaComplex;
     value.re = turn / (2.0 * mass_gev);

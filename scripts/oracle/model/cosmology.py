@@ -9,7 +9,7 @@ from typing import NamedTuple
 import constants as K
 
 from .consts import C, G, MPC_IN_KM
-from .num import (PI, abs_, computation, cosmology, div, ensure_finite, exp, ln_1p, require_finite, shown, sin, sinh, sqrt)
+from .num import (PI, abs_, computation, cosmology, div, ensure_finite, exp, ln_1p, max_, min_, require_finite, shown, sin, sinh, sqrt)
 
 ANCHOR = 16                              # a Simpson node is taken from exp again after this many steps: P4 measured 64 past K
 
@@ -62,6 +62,19 @@ def hubble_parameter(p, z):
     return ensure_finite(h0_si(p) * sqrt(e2), "hubble_parameter")
 
 
+def expands_from(p, z1):
+    """Whether E² is above 0 from 1 + z = z1 to today: at both, and where its slope is 0 between them (row A18)."""
+    if e2_at(p, 1.0) <= 0.0 or e2_at(p, z1) <= 0.0:
+        return False
+    if p.omega_r >= 0.0 and p.omega_m >= 0.0 and p.omega_k >= 0.0:
+        return True
+    b = 3.0 * p.omega_m
+    root = sqrt(b * b - 32.0 * p.omega_r * p.omega_k)
+    s = b - root if b < 0.0 else b + root
+    lo, hi = min_(1.0, z1), max_(1.0, z1)
+    return not any(lo < x < hi and e2_at(p, x) <= 0.0 for x in (div(-4.0 * p.omega_k, s), div(-s, 8.0 * p.omega_r)))
+
+
 def integrate_ln1pz(p, z, n, weight, context):
     """Simpson's rule in x = ln(1 + z) with n steps. A node comes from the one before, and afresh from exp every ANCHOR steps, and
     the sum is Neumaier's (row A5)."""
@@ -71,10 +84,17 @@ def integrate_ln1pz(p, z, n, weight, context):
         raise computation(f"{context}: n must be at least 1")
     if z <= -1.0:
         raise cosmology(f"{context}: z must be > -1 (got {shown(z)})")
+    if not expands_from(p, 1.0 + z):
+        raise cosmology(f"{context}: H² is not above 0 all the way to z = {shown(z)}")
     h = ln_1p(z) / float(n)
 
     def integrand(z1):
         return div(z1 if weight else 1.0, sqrt(e2_at(p, z1)))
+
+    def far_integrand(z1):
+        """Where E² is an infinity: (1 + z)² comes out of the root (row A19)."""
+        f = div(1.0, sqrt((p.omega_r * z1 + p.omega_m) * z1 + p.omega_k))
+        return f if weight else f / z1
     ratio, half_ratio = exp(h), exp(0.5 * h)
     left, total, lost, f_left = 1.0, 0.0, 0.0, integrand(1.0)
     for i in range(n):
@@ -84,7 +104,10 @@ def integrate_ln1pz(p, z, n, weight, context):
             right = exp(float(i + 1) * h)
         else:
             right = left * ratio
-        f_mid, f_right = integrand(left * half_ratio), integrand(right)
+        mid = left * half_ratio
+        f_mid, f_right = integrand(mid), integrand(right)
+        if f_right == 0.0:
+            f_mid, f_right = far_integrand(mid) if f_mid == 0.0 else f_mid, far_integrand(right)
         term = f_left + 4.0 * f_mid + f_right
         t = total + term
         lost += (total - t) + term if abs_(total) >= abs_(term) else (term - t) + total
@@ -151,6 +174,8 @@ def redshift_from_scale_factor(a):
     require_finite(a, "redshift_from_scale_factor")
     if a <= 0.0:
         raise cosmology(f"redshift_from_scale_factor: scale factor must be positive (got {shown(a)})")
+    if 0.5 <= a <= 2.0:                                                                              # 1 − a is exact here (row A22)
+        return ensure_finite((1.0 - a) / a, "redshift_from_scale_factor")
     return ensure_finite(1.0 / a - 1.0, "redshift_from_scale_factor")
 
 

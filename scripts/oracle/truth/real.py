@@ -9,6 +9,7 @@ import contextlib
 import ctypes
 import ctypes.util
 import math
+import sys
 from fractions import Fraction
 
 _m = ctypes.CDLL(ctypes.util.find_library("mpfr") or "libmpfr.so.6")
@@ -201,8 +202,8 @@ def norm(a):
 
 
 def ulp(x):
-    """The spacing of binary64 at a float's magnitude."""
-    return math.ulp(x) if math.isfinite(x) else math.inf
+    """The spacing of binary64 at a float's magnitude; past the largest double the last one, or every finite number would be near."""
+    return math.ulp(x if math.isfinite(x) else sys.float_info.max)
 
 
 @contextlib.contextmanager

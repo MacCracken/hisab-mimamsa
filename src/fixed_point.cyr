@@ -4,6 +4,9 @@
 #
 # The entropy of the horizon goes as 1/H², and as z → −1 H falls to H₀√Ω_Λ. So the share of the most entropy reached at
 # z is Ω_Λ/E², with E² = H²/H₀². The unity parameter is that share, and the intensity is what is left of 1 (ADR 004).
+# That is a flat universe's horizon. In a closed one E² can be below Ω_Λ long before the end, today too: the share is
+# then held at 1, and the intensity at 0. Each function looks at z alone, and does not ask whether a universe that has
+# bounced was ever there.
 
 # What leads the expansion: 1.0.1's CosmicPhase. Append-only, compared as integers.
 enum MimamsaCosmicPhase {
@@ -75,8 +78,9 @@ fn mimamsa_entropy_ratio(out, params: *MimamsaCosmologicalParameters, z: f64, er
         #endif
         return _mimamsa_fail(err, MIMAMSA_ERR_INVALID_COSMOLOGY, "entropy_ratio: z < -1 is unphysical");
     }
-    var denom: f64 = _mimamsa_e2_rest(params, 1.0 + z);
-    denom = denom + params.omega_lambda;
+    var z1: f64 = 1.0 + z;
+    var rest: f64 = _mimamsa_e2_rest(params, z1);
+    var denom: f64 = rest + params.omega_lambda;
     if (denom <= 0.0) {
         #ifdef MIMAMSA_LOGGING
         _mimamsa_event(SK_WARN, "hisab_mimamsa::unified::fixed_point", "entropy_ratio: density sum non-positive",
@@ -84,8 +88,15 @@ fn mimamsa_entropy_ratio(out, params: *MimamsaCosmologicalParameters, z: f64, er
         #endif
         return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "entropy_ratio: density sum non-positive");
     }
-    var ratio: f64 = _mimamsa_clamp(params.omega_lambda / denom, 0.0, 1.0);
-    return mimamsa_ensure_finite(out, ratio, "entropy_ratio", err);
+    var ratio: f64 = params.omega_lambda / denom;
+    # Where the rest is an infinity the ratio is q/(1 + q), and q is Ω_Λ divided by the rest's factors in turn. Beside
+    # a small curvature alone, past z of 10¹⁵⁴, it is an ordinary number (ADR 007 row A3).
+    if (_mimamsa_is_finite(rest) == 0) {
+        var parts: f64 = (params.omega_r * z1 + params.omega_m) * z1 + params.omega_k;
+        var q: f64 = params.omega_lambda / parts / z1 / z1;
+        ratio = q / (1.0 + q);                                                              # lit: Ω_Λ/(rest + Ω_Λ)
+    }
+    return mimamsa_ensure_finite(out, _mimamsa_clamp(ratio, 0.0, 1.0), "entropy_ratio", err);
 }
 
 # The manifestation intensity, 1 less the entropy ratio, at `out`: near 1 in a young universe, 0.315 in Planck's today,
@@ -111,15 +122,24 @@ fn mimamsa_manifestation_intensity(out, params: *MimamsaCosmologicalParameters, 
 
 # |dI/dz| = (Ω_Λ/E²)(dE²/dz)/E² at `out`, how fast the intensity I changes with z; 0 where the entropy ratio is held at
 # 0 or 1. Whether it is held is seen by its parts: the rounded ratio is 1 long before the exact one (ADR 007 row A3).
+# 0 too where E² is an infinity: with densities of any ordinary size |dI/dz| is then below the normal f64s.
+#
+# It is 1.0.1's function, which the golden rows and the tests call. The library calls the one below it.
 fn _mimamsa_manifestation_intensity_slope(out, params: *MimamsaCosmologicalParameters, z: f64,
   err: *MimamsaError): i64 {
     var ratio: f64 = 0.0;     # lit: the out-pointer's start
     var e = mimamsa_entropy_ratio(&ratio, params, z, err);
     if (e != MIMAMSA_ERR_NONE) { return e; }
+    return _mimamsa_intensity_slope_by(out, params, z, ratio, err);
+}
+
+# The same where the caller has the entropy ratio at z already, in `ratio`.
+fn _mimamsa_intensity_slope_by(out, params: *MimamsaCosmologicalParameters, z: f64, ratio: f64,
+  err: *MimamsaError): i64 {
     var z1: f64 = 1.0 + z;
     var rest: f64 = _mimamsa_e2_rest(params, z1);
     var slope: f64 = 0.0;
-    if (ratio > 0.0 && rest > 0.0) {
+    if (ratio > 0.0 && rest > 0.0 && _mimamsa_is_finite(rest) == 1) {
         var de2: f64 = ((4.0 * params.omega_r * z1 + 3.0 * params.omega_m) * z1 + 2.0 * params.omega_k) * z1;
         slope = f64_abs(ratio * (de2 / (rest + params.omega_lambda)));
     }

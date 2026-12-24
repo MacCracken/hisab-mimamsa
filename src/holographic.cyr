@@ -29,7 +29,10 @@ fn mimamsa_bekenstein_bound(out, radius_m: f64, energy_j: f64, err: *MimamsaErro
         return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "bekenstein_bound: energy must be positive");
     }
     var k: f64 = 2.0 * _MIMAMSA_PI * MIMAMSA_K_B / (MIMAMSA_HBAR * MIMAMSA_C);
-    return mimamsa_ensure_finite(out, k * radius_m * energy_j, "bekenstein_bound", err);
+    var bound: f64 = k * radius_m * energy_j;
+    # A radius above 6.5·10³⁰⁴ m makes an infinity of the first product alone, whatever the energy.
+    if (_mimamsa_is_finite(bound) == 0) { bound = k * energy_j * radius_m; }
+    return mimamsa_ensure_finite(out, bound, "bekenstein_bound", err);
 }
 
 # The holographic bound k_B A/(4l_P²) (J/K) at `out`, with l_P² = ħG/c³: the most entropy that a region can have inside
@@ -67,8 +70,7 @@ fn mimamsa_information_content_bits(out, entropy_j_per_k: f64, err: *MimamsaErro
         #endif
         return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "information_content_bits: entropy must be non-negative");
     }
-    var ln2: f64 = _mimamsa_ln(2.0);
-    return mimamsa_ensure_finite(out, entropy_j_per_k / (MIMAMSA_K_B * ln2), "information_content_bits", err);
+    return mimamsa_ensure_finite(out, entropy_j_per_k / (MIMAMSA_K_B * _MIMAMSA_LN_2), "information_content_bits", err);
 }
 
 # The information πr_s²/(l_P² ln 2) (bits) of a black hole without spin or charge at `out`, for a mass (kg) above 0: its
@@ -91,8 +93,7 @@ fn mimamsa_black_hole_information_bits(out, mass_kg: f64, err: *MimamsaError): i
     var rs: f64 = 0.0;     # lit: the out-pointer's start
     e = mimamsa_schwarzschild_radius(&rs, mass_kg, err);
     if (e != MIMAMSA_ERR_NONE) { return e; }
-    var ln2: f64 = _mimamsa_ln(2.0);                                                        # lit: in bits (A7)
-    var k: f64 = _MIMAMSA_PI / (_mimamsa_planck_area() * ln2);
+    var k: f64 = _MIMAMSA_PI / (_mimamsa_planck_area() * _MIMAMSA_LN_2);                    # in bits (A7)
     return mimamsa_ensure_finite(out, k * rs * rs, "information_content_bits", err);
 }
 
@@ -112,6 +113,6 @@ fn mimamsa_cosmological_horizon_entropy(out, hubble_param_si: f64, err: *Mimamsa
         #endif
         return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "cosmological_horizon_entropy: H must be positive");
     }
-    var k: f64 = _MIMAMSA_PI * MIMAMSA_K_B * _mimamsa_powi(MIMAMSA_C, 5) / (MIMAMSA_G * MIMAMSA_HBAR);
+    var k: f64 = _MIMAMSA_PI * MIMAMSA_K_B * _MIMAMSA_C5 / (MIMAMSA_G * MIMAMSA_HBAR);
     return mimamsa_ensure_finite(out, k / hubble_param_si / hubble_param_si, "cosmological_horizon_entropy", err);
 }

@@ -3,10 +3,11 @@
 1.0.1's formulas in 1.0.1's operation order, with its guards in its order and its messages. Where the truth gate found one
 wanting, the port's formula is here, marked with its row of ADR 007, and 1.0.1's is in v101.py.
 """
+import math
 from typing import NamedTuple
 
 from .consts import C, C2, G, HBAR, K_B
-from .num import (MimamsaError, PI, abs_, computation, div, divergence, e3, ensure_finite, ln, max_, min_, powi, require_all_finite,
+from .num import (MIN_POSITIVE, MimamsaError, PI, abs_, computation, div, divergence, e3, ensure_finite, ln, max_, min_, powi, require_all_finite,
                   require_finite, require_non_negative, require_positive, singularity, sqrt)
 import golden as GD
 
@@ -20,12 +21,17 @@ def superluminal(v):
     return MimamsaError("Superluminal", v)
 
 
+def less_beta(v):
+    """1 − v/c, for |v| of c at most. From c/2 on c − v is exact, where v/c has a rounding that is a large part of what is left (row A16)."""
+    b = v / C
+    return 1.0 - b if b < 0.5 else (C - v) / C
+
+
 def lorentz_factor(v):
     require_finite(v, "lorentz_factor")
-    b = abs_(v / C)
-    if b >= 1.0:
+    if abs_(v / C) >= 1.0:
         raise superluminal(v)
-    return ensure_finite(div(1.0, sqrt((1.0 - b) * (1.0 + b))), "lorentz_factor")
+    return ensure_finite(div(1.0, sqrt(less_beta(v) * less_beta(-v))), "lorentz_factor")
 
 
 def beta(v):
@@ -67,7 +73,7 @@ def relativistic_momentum(mass_kg, v):
 
 
 def velocity_addition(u, v):
-    """Light plus anything is light, exactly; and no sum passes ±c (row A8)."""
+    """Light plus anything is light, exactly; no sum passes ±c (row A8); and 1 + uv/c² is not formed where it is a small difference (A16)."""
     require_all_finite((u, v), "velocity_addition")
     for w in (u, v):
         if abs_(w) > C:
@@ -77,16 +83,20 @@ def velocity_addition(u, v):
             return u
         if abs_(v) == C:
             return v
-    s = ensure_finite(div(u + v, 1.0 + u * v / C2), "velocity_addition")
+    share = u * v / C2
+    below = 1.0 + share
+    if share < -0.5:
+        a, b = less_beta(abs_(u)), less_beta(abs_(v))
+        below = a + b - a * b
+    s = ensure_finite(div(u + v, below), "velocity_addition")
     return max_(min_(s, C), -C)
 
 
 def doppler_factor(v):
     require_finite(v, "doppler_factor")
-    b = beta(v)
-    if abs_(b) >= 1.0:
+    if abs_(beta(v)) >= 1.0:
         raise superluminal(v)
-    return ensure_finite(sqrt((1.0 - b) / (1.0 + b)), "doppler_factor")
+    return ensure_finite(sqrt(less_beta(v) / less_beta(-v)), "doppler_factor")
 
 
 class FourVector(NamedTuple):
@@ -120,10 +130,19 @@ def interval_type(p):
     return "Timelike" if s2 < -tol else "Spacelike" if s2 > tol else "Lightlike"
 
 
+def less_share(a, b, v):
+    """a − βb. Where that is a small difference beside c, as it is for light, it is a − b and (1 − β)b, which keep their digits (row A16)."""
+    rest = a - beta(v) * b
+    if abs_(beta(v)) > 0.5 and abs_(rest) < 0.5 * abs_(a):
+        along = -b if v < 0.0 else b
+        rest = a - along + less_beta(abs_(v)) * along
+    return rest
+
+
 def boost_x(p, v):
     require_finite(v, "boost_x")
-    gamma, b = lorentz_factor(v), beta(v)
-    return four_vector_new(gamma * (p.ct - b * p.x), gamma * (p.x - b * p.ct), p.y, p.z)
+    gamma = lorentz_factor(v)
+    return four_vector_new(gamma * less_share(p.ct, p.x, v), gamma * less_share(p.x, p.ct, v), p.y, p.z)
 
 
 # ── metric.rs ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -157,7 +176,8 @@ def photon_sphere_radius(mass_kg):
 
 
 def schwarzschild_orbital_velocity(mass_kg, r):
-    """Below c, as 1.0.1's documentation promises: the truth gate holds every row to it."""
+    """Below c, as 1.0.1's documentation promises: the truth gate holds every row to it. The roots are taken apart only where GM or GM/r
+    is no normal number (row A7): beside 1.5 r_s they can give c itself."""
     require_all_finite((mass_kg, r), "schwarzschild_orbital_velocity")
     rs = schwarzschild_radius(mass_kg)
     r_ph = 1.5 * rs
@@ -165,7 +185,9 @@ def schwarzschild_orbital_velocity(mass_kg, r):
         raise singularity(f"r={e3(r)}", "inside event horizon")
     if r <= r_ph:
         raise singularity(f"r={e3(r)}", f"no timelike circular orbit at or inside the photon sphere (r_ph={e3(r_ph)})")
-    return ensure_finite(sqrt(G * mass_kg / r) / sqrt(1.0 - div(rs, r)), "schwarzschild_orbital_velocity")
+    gm = G * mass_kg
+    newton = sqrt(gm / r) if min_(gm, gm / r) >= MIN_POSITIVE else sqrt(G) * (sqrt(mass_kg) / sqrt(r))
+    return ensure_finite(newton / sqrt(1.0 - div(rs, r)), "schwarzschild_orbital_velocity")
 
 
 # ── black_hole.rs ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -219,18 +241,22 @@ EPSILON_OF = {"Timelike": 1.0, "Null": 0.0, "Spacelike": -1.0}
 
 
 def schwarzschild_effective_potential(rs, r, angular_momentum, geodesic_type):
-    """(ℓ/r)² as the square of a quotient, not ℓ² over r² (row A7)."""
+    """(ℓ/r)² as the square of a quotient, not ℓ² over r², and ε left out beside a square past the largest double (row A7);
+    1 − r_s/r as (r − r_s)/r near the horizon, where r − r_s is exact, and (ℓ/r)² − 1 by |ℓ| − r alike (row A17)."""
     context = "schwarzschild_effective_potential"
     require_all_finite((rs, r, angular_momentum), context)
     require_non_negative(rs, "rs", context)
     require_positive(r, "r", context)
-    factor = 1.0 - rs / r
+    factor = (r - rs) / r if rs / r > 0.5 else 1.0 - rs / r
     q = angular_momentum / r
     if geodesic_type not in EPSILON_OF:                                                   # the port's integers (ADR 007 row 6)
         raise computation(f"{context}: {geodesic_type} is no geodesic type")
-    if geodesic_type == "Null":
+    if geodesic_type == "Null" or q * q - q * q != 0.0:
         return ensure_finite(factor * q * q, context)
-    return ensure_finite(factor * (EPSILON_OF[geodesic_type] + q * q), context)
+    rest = EPSILON_OF[geodesic_type] + q * q
+    if geodesic_type == "Spacelike" and abs_(rest) < 0.5:                                                          # row A17
+        rest = (abs_(angular_momentum) - r) / r * (1.0 + abs_(q))
+    return ensure_finite(factor * rest, context)
 
 
 def light_deflection_weak_field(mass_kg, impact_parameter):
@@ -238,7 +264,11 @@ def light_deflection_weak_field(mass_kg, impact_parameter):
     require_all_finite((mass_kg, impact_parameter), context)
     require_non_negative(mass_kg, "mass_kg", context)
     require_positive(impact_parameter, "impact_parameter", context)
-    return ensure_finite(4.0 * G / (C * C) * (mass_kg / impact_parameter), context)                            # row A7
+    k = 4.0 * G / (C * C)
+    angle = k * (mass_kg / impact_parameter)                                                                  # row A7
+    if angle == math.inf:                                                                 # the quotient alone is enough for that
+        angle = k * mass_kg / impact_parameter
+    return ensure_finite(angle, context)
 
 
 def shapiro_delay(mass_kg, r1, r2, impact_parameter):
@@ -248,7 +278,9 @@ def shapiro_delay(mass_kg, r1, r2, impact_parameter):
     require_positive(b, "impact_parameter", context)
     if b > min_(r1, r2):
         raise computation(f"shapiro_delay: impact parameter ({e3(b)}) must not exceed min(r1, r2) ({e3(min_(r1, r2))})")
-    return ensure_finite(4.0 * G * mass_kg * ln(4.0 * (r1 / b) * (r2 / b)) / powi(C, 3), context)                       # row A7
+    ratio = 4.0 * (r1 / b) * (r2 / b)                                                                                   # row A7
+    log = ln(ratio) if ratio - ratio == 0.0 else ln(4.0) + (ln(r1) - ln(b)) + (ln(r2) - ln(b))
+    return ensure_finite(4.0 * G * mass_kg * log / powi(C, 3), context)
 
 
 # ── lensing.rs ──────────────────────────────────────────────────────────────────────────────────────────────────────

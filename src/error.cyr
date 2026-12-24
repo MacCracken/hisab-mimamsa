@@ -132,7 +132,7 @@ fn _mimamsa_error_kind(code): cstring {
 # Appends the error's text to `out`, as Rust's `{}` writes it: "computation error: " and the message, the iterations
 # before a convergence failure's, the value after what had it, and the speed or the density that is all its error says.
 # The port's own codes have a colon only before a message. Returns MIMAMSA_ERR_OUT_OF_MEMORY, with `out` as it was, if
-# the text does not fit.
+# the text does not fit. `out` must not be `err`'s own message.
 #must_use
 fn mimamsa_error_display(err: *MimamsaError, out: *MimamsaBuf): i64 {
     var m: *MimamsaBuf = _mimamsa_error_msg(err);
@@ -282,14 +282,18 @@ fn _mimamsa_fail_value(err: *MimamsaError, code, value: f64, context: cstring = 
 }
 
 # ── the checks of error.rs ──────────────────────────────────────────────────────────────────────────────────────────
+# Every function that takes a number makes some of these checks, and in a short formula their calls cost more than its
+# arithmetic: so those of one number or two are `#inline`.
 
 # MIMAMSA_ERR_NONE when `value` is finite, or MIMAMSA_ERR_NON_FINITE, which names `context` and the value. For inputs.
+#inline
 fn mimamsa_require_finite(value: f64, context: cstring, err: *MimamsaError): i64 {
     if (_mimamsa_is_finite(value) == 1) { return MIMAMSA_ERR_NONE; }
     return _mimamsa_fail_value(err, MIMAMSA_ERR_NON_FINITE, value, context);
 }
 
 # The same for `a` and then `b`.
+#inline
 fn _mimamsa_require_both_finite(a: f64, b: f64, context: cstring, err: *MimamsaError): i64 {
     var e = mimamsa_require_finite(a, context, err);
     if (e != MIMAMSA_ERR_NONE) { return e; }
@@ -310,6 +314,7 @@ fn mimamsa_require_all_finite(values, n, context: cstring, err: *MimamsaError): 
 }
 
 # MIMAMSA_ERR_NONE when `value` is finite and above 0. `name` is the parameter's, for the message.
+#inline
 fn _mimamsa_require_positive(value: f64, name: cstring, context: cstring, err: *MimamsaError): i64 {
     var e = mimamsa_require_finite(value, context, err);
     if (e != MIMAMSA_ERR_NONE || value > 0.0) { return e; }
@@ -317,6 +322,7 @@ fn _mimamsa_require_positive(value: f64, name: cstring, context: cstring, err: *
 }
 
 # MIMAMSA_ERR_NONE when `value` is finite and not below 0. `name` is the parameter's, for the message.
+#inline
 fn _mimamsa_require_non_negative(value: f64, name: cstring, context: cstring, err: *MimamsaError): i64 {
     var e = mimamsa_require_finite(value, context, err);
     if (e != MIMAMSA_ERR_NONE || value >= 0.0) { return e; }
@@ -334,8 +340,9 @@ fn _mimamsa_domain_error(err: *MimamsaError, value: f64, name: cstring, requirem
 }
 
 # Puts `value` at `out` when it is finite. Otherwise MIMAMSA_ERR_COMPUTATION, which names `context` and the value, with
-# the f64 at `out` as it was. For results: an overflow, or 0/0. Every function that can fail ends with it, so a success
-# never carries a NaN or an infinity (ADR 001).
+# the f64 at `out` as it was. For results: an overflow, or 0/0. A function whose formula could give one ends with it, or
+# with a check of its own, so a success never carries a NaN or an infinity (ADR 001).
+#inline
 fn mimamsa_ensure_finite(out, value: f64, context: cstring, err: *MimamsaError): i64 {
     if (_mimamsa_is_finite(value) == 0) {
         return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "{s}: result is {}", context, value);

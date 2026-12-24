@@ -16,7 +16,8 @@ enum MimamsaParticleType {
     MIMAMSA_PARTICLE_TYPE_PHOTON = 2;
 }
 
-# A vertex: its coupling constant, and the MIMAMSA_PARTICLE_TYPE_* that meet there, a word each.
+# A vertex: its coupling constant, in the unit that its theory gives it (GeV where three scalars meet, none for a
+# charge), and the MIMAMSA_PARTICLE_TYPE_* that meet there, a word each.
 struct MimamsaVertex { coupling: f64; particles: MimamsaBuf; }
 
 # A line between two vertices: its particle, the momentum along it, and its mass (GeV), which a photon's propagator does
@@ -64,8 +65,9 @@ fn _mimamsa_vertex_copy(dst: *MimamsaVertex, src: *MimamsaVertex, owner): i64 {
 }
 
 # Makes `dst`, a new vertex, a copy of `src` with memory of its own from the same owner. MIMAMSA_ERR_OUT_OF_MEMORY
-# leaves it as mimamsa_vertex_init does.
+# leaves it as mimamsa_vertex_init does. `src` itself stays as it is.
 fn mimamsa_vertex_clone(dst: *MimamsaVertex, src: *MimamsaVertex): i64 {
+    if (dst == src) { return MIMAMSA_ERR_NONE; }
     return _mimamsa_vertex_copy(dst, src, src.particles.owner);
 }
 
@@ -108,8 +110,9 @@ fn mimamsa_tree_diagram_drop(d: *MimamsaTreeDiagram): i64 {
 }
 
 # Makes `dst`, a new diagram, a copy of `src` with memory of its own from the same owner. MIMAMSA_ERR_OUT_OF_MEMORY
-# leaves it with nothing in it.
+# leaves it with nothing in it. `src` itself stays as it is.
 fn mimamsa_tree_diagram_clone(dst: *MimamsaTreeDiagram, src: *MimamsaTreeDiagram): i64 {
+    if (dst == src) { return MIMAMSA_ERR_NONE; }
     mimamsa_tree_diagram_init(dst, src.vertices.owner);
     var e = _mimamsa_buf_append(_mimamsa_diagram_internal(dst), src.internal_lines.ptr, src.internal_lines.len,
       sizeof(MimamsaInternalLine));
@@ -210,9 +213,19 @@ fn mimamsa_tree_diagram_check_momentum_conservation(out, d: *MimamsaTreeDiagram,
     return MIMAMSA_ERR_NONE;
 }
 
-# The amplitude of `d` at `out`: the product of its vertices' couplings and of its internal lines' propagators, with
-# MIMAMSA_DEFAULT_EPSILON for their regulator. They are scalar factors: the matrices of a fermion's line and the metric
-# of a photon's are the caller's. A line whose particle is no MIMAMSA_PARTICLE_TYPE_* is MIMAMSA_ERR_COMPUTATION.
+# The amplitude of `d` at `out`: the product of its vertices' couplings and of its internal lines' propagators. They are
+# scalar factors: the matrices of a fermion's line and the metric of a photon's are the caller's. So is each vertex's
+# −i: for V vertices iM is (−i)^V times the result, and diagrams that differ in V need that factor before they are
+# added. A line whose particle is no MIMAMSA_PARTICLE_TYPE_* is MIMAMSA_ERR_COMPUTATION.
+#
+# The spinors and polarizations of the external lines are the caller's too, and the unit is the couplings' times GeV⁻²
+# for each internal line. Among scalars alone, whose coupling of three is in GeV, the square of its size is the |M|², a
+# pure number, that a cross section takes. For e⁺e⁻ → μ⁺μ⁻ by one photon, far above their masses, |M|² is
+# s²(1 + cos²θ) times that square.
+#
+# The regulator is MIMAMSA_DEFAULT_EPSILON, 10⁻¹⁰ GeV² whatever the momenta, so each |p² − m²| has to be far above that.
+# For a photon of |k²| = (100 keV)² the size of the result is right to 10⁻⁴, at 10 keV it is 0.7 of what it should be,
+# and below that it stays under g²/ε. There, multiply the propagators yourself, with a smaller ε.
 fn mimamsa_tree_level_amplitude(out: *MimamsaComplex, d: *MimamsaTreeDiagram, err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
     _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::feynman::tree_level_amplitude");
@@ -299,9 +312,18 @@ fn mimamsa_verify_mandelstam_identity(out, s: f64, t: f64, u: f64, masses_gev, n
     return MIMAMSA_ERR_NONE;
 }
 
+# |M|²/(k s): divided by s first, so that k s does not overflow, and by k first where |M|²/s would (ADR 007 row A7).
+#must_use
+fn _mimamsa_cross_section(amplitude_sq: f64, s: f64, k: f64): f64 {
+    var sigma: f64 = amplitude_sq / s / k;
+    if (_mimamsa_is_finite(sigma) == 0) { sigma = amplitude_sq / k / s; }
+    return sigma;
+}
+
 # The differential cross section dσ/dΩ = |M|²/(64π² s) (GeV⁻²) at `out` of two particles into two in the centre of mass,
-# for |M|² of 0 or more and s (GeV²) above 0. The momenta before and after are equal in size, as they are for an
-# elastic collision or without masses; otherwise multiply by |p_f|/|p_i|.
+# for |M|² of 0 or more, a pure number, and s (GeV²) above 0. The momenta before and after are equal in size, as they
+# are for an elastic collision or without masses; otherwise multiply by |p_f|/|p_i|. |M|² is averaged over the spins
+# that come in and summed over those that go out; of one diagram, mimamsa_tree_level_amplitude says what it leaves out.
 fn mimamsa_differential_cross_section_2to2(out, amplitude_sq: f64, s_mandelstam: f64, err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
     _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::feynman::differential_cross_section_2to2");
@@ -324,12 +346,13 @@ fn mimamsa_differential_cross_section_2to2(out, amplitude_sq: f64, s_mandelstam:
         #endif
         return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "differential_cross_section_2to2: s must be positive");
     }
-    var sigma: f64 = amplitude_sq / s_mandelstam / (64.0 * _MIMAMSA_PI * _MIMAMSA_PI);         # ADR 007 row A7
+    var sigma: f64 = _mimamsa_cross_section(amplitude_sq, s_mandelstam, 64.0 * _MIMAMSA_PI * _MIMAMSA_PI);
     return mimamsa_ensure_finite(out, sigma, "differential_cross_section_2to2", err);
 }
 
 # The total cross section σ = |M|²/(16π s) (GeV⁻²) at `out` of two particles into two without mass, for the same |M|² in
-# every direction: 4π times mimamsa_differential_cross_section_2to2.
+# every direction: 4π times mimamsa_differential_cross_section_2to2. The two that go out are different particles: of two
+# alike, 4π counts each outcome twice, so halve it.
 fn mimamsa_total_cross_section_2to2_massless(out, amplitude_sq: f64, s_mandelstam: f64, err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
     _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::feynman::total_cross_section_2to2_massless");
@@ -352,7 +375,7 @@ fn mimamsa_total_cross_section_2to2_massless(out, amplitude_sq: f64, s_mandelsta
         #endif
         return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "total_cross_section_2to2_massless: s must be positive");
     }
-    var sigma: f64 = amplitude_sq / s_mandelstam / (16.0 * _MIMAMSA_PI);                       # ADR 007 row A7
+    var sigma: f64 = _mimamsa_cross_section(amplitude_sq, s_mandelstam, 16.0 * _MIMAMSA_PI);
     return mimamsa_ensure_finite(out, sigma, "total_cross_section_2to2_massless", err);
 }
 

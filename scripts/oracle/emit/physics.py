@@ -221,6 +221,10 @@ def product(*values):
 
 
 SPEEDS = [*WILD, *about(C), *about(-C), 0.6 * C, -0.6 * C, 0.5 * C, 0.866 * C, 299792457.0, 2.0 * C, 30.0]
+# On both sides of c/2 and a little off it, where 1 − v/c is taken another way; and two speeds on both sides of uv/c² = −½, and nearly opposite beside c.
+HALVES = [*about(0.5 * C), *about(-0.5 * C), 0.495 * C, 0.4975 * C, 0.505 * C]
+OPPOSITE = [*((u, -v) for u in about(math.sqrt(0.5) * C) for v in about(math.sqrt(0.5) * C)),
+            *((s * (C - a), s * (b - C)) for a in (1.0, 1000.0, 1e6) for b in (2.0, 1001.0, 2e6) for s in (1.0, -1.0))]
 RS = RE.schwarzschild_radius(M_SUN)
 
 
@@ -255,7 +259,10 @@ def kinds(rows):
     return [(*row, k) for row in rows for k in range(-1, len(KINDS) + 1)]
 
 
-PLANCK, BOUNCE = tuple(CO.planck2018()), (70.0, 0.01, 0.0, 1.79, -0.8)                            # H² < 0 for z of 0.7 to 72
+PLANCK, BOUNCE = tuple(CO.planck2018()), (70.0, 0.01, 0.0, 1.79, -0.8)                            # H² < 0 for z of 0.5101 to 78.97
+# H² < 0 for z of 1.2215 to 1.2836, which few rules have a node in; the same towards the future; and by each root of the slope with radiation
+STEPPED_OVER = [((70.0, 0.3, 0.0, 1.7137, -1.0137), 1100.0), ((70.0, 0.3, 0.0, 1.72, -1.02), 3.0), ((70.0, 2.0, 0.0, 0.01, -1.01), -0.99),
+                ((70.0, 0.3, 1e-4, 1.714, -1.0141), 1100.0), ((70.0, -0.5, 0.01, 1.0, 0.49), 1100.0), ((70.0, 1.5, -0.05, 1.0, -1.45), 40.0)]
 # Planck's universe with each parameter wild; sums that overflow and refuse nothing, or h0 alone; and other universes.
 UNIVERSES = [*each_wild(PLANCK), (67.4, MOST, MOST, 0.0, 0.0), (67.4, MOST, MOST, -MOST, 1.0), (0.0, MOST, MOST, 0.0, 0.0), (-67.4, MOST, MOST, 0.0, 0.0),
              (67.4, INF, -INF, 0.0, 0.0), (70.0, 1.0, 0.0, 0.0, 0.0), (70.0, 0.3, 0.0, 0.0, 0.7), (70.0, 1.3, 0.0, 0.0, -0.3), (70.0, 2.0, 0.0, 0.0, -1.0),
@@ -264,10 +271,15 @@ UNIVERSES = [*each_wild(PLANCK), (67.4, MOST, MOST, 0.0, 0.0), (67.4, MOST, MOST
              *((70.0, 0.3, 0.0, 0.7, x) for x in [*about(1e-6), *about(-1e-6)])]
 REDSHIFTS = [*WILD, *about(-1.0), -0.5, -0.999, 1e-9, 0.5, 2.0, 10.0, 1100.0, 1e75, 1e78, 1e155, -2.0]
 STEPS = [-2 ** 63, -1, 0, 1, 2, 3, 15, 16, 17, 31, 32, 33, 48, 49, 100, 1000]                       # about the 16 after which a node is afresh
-PATHS = [*((*p, z, 20) for p in UNIVERSES for z in (1.0, 1100.0)), *((*PLANCK, z, 10) for z in REDSHIFTS),
+# E² past the largest double at the last node, at some and at most, with what is then an ordinary integrand and with none
+FAR_PATHS = [(70.0, m, r, l, k, z, n) for m, r, l, k in ((0.0, 0.0, 0.0, 1.0), (0.0, 0.0, 0.5, 0.5), (0.0, 0.0, 1.0, 0.0), (0.3, 0.0, 0.0, 0.7),
+             (0.0, 1e-4, 0.0, 1.0)) for z in (1.3e154, 1.4e154, 1e160, 1e300, MOST) for n in (1, 2, 40)]
+PATHS = [*FAR_PATHS, *((*p, z, 20) for p in UNIVERSES for z in (1.0, 1100.0)), *((*PLANCK, z, 10) for z in REDSHIFTS),
          *((*p, z, n) for p in (PLANCK, (70.0, 0.3, 0.0, 0.0, 0.7), (70.0, 1.3, 0.0, 0.0, -0.3)) for z in (1100.0, 1.0, -0.5) for n in STEPS),
          *((*p, z, n) for p in (BOUNCE, (NAN, 1.0, 1.0, 1.0, 1.0), (0.0, 1.0, 0.0, 0.0, 0.0)) for z in (NAN, -1.0, 2.0, 100.0) for n in (0, 10)),
-         (*PLANCK, 1100.0, 10000)]
+         (*PLANCK, 1100.0, 10000), *((*p, z, n) for p, z in STEPPED_OVER for n in (1, 2, 3, 10, 100, 1000)),
+         # and one that all but stops, on both sides of it
+         *((70.0, 0.3, 0.0, x, 0.7 - x, 1100.0, n) for x in (1.7134, 1.7135) for n in (1, 10, 100))]
 def momenta():
     """Each component wild, on both sides of the bound and of the sizes past which |p| is scaled, and squares whose sum overflows."""
     big = QU.MAX_MOMENTUM_COMPONENT
@@ -287,7 +299,8 @@ NODES = [-2 ** 63, -1, 0, 1, 2, 3, 16, 100]
 TIMES = [
     *((m, t, n, cut) for x in WILD for n in (0, 1, 3) for m, t, cut in ((x, 0.5, 10.0), (1.0, x, 10.0), (1.0, 0.5, x))),
     *((x, 0.5, 3, y) for x in WILD for y in WILD), *((1.0, 0.5, n, 10.0) for n in NODES), *((x, 0.5, n, 10.0) for x in (0.0, NAN) for n in (-1, 0)),
-    *((1.0, 0.7, 8, x) for x in about(1.0)), (1.5, 0.7, 3, 3.0), (1.0, 0.0, 16, 1e4), (1.0, 0.0, 16, 1e17), (1.0, -1.0, 256, 50.0), (1.0, 1.0, 256, 50.0),
+    *((1.0, 0.7, 8, x) for x in about(1.0)), (1.5, 0.7, 3, 3.0), (1.0, 0.0, 16, 1e4), (1.0, 0.0, 16, 1e17), (0.139, 0.0, 16, 0.13900000001),
+    *((1.0, 0.0, 16, x) for x in (*about(1.0), *about(3.0))), (1.0, -1.0, 256, 50.0), (1.0, 1.0, 256, 50.0),
     (1.0, 1.0, 4096, 50.0), (2.0, 3.0, 2000, 1000.0), (1e-300, 1e300, 8, 1e-299), (1e-300, 1e10, 8, 1e10), (1e300, 1e-300, 8, 1e301), (1e-309, 1.0, 4, 1.0),
     (1e308, 1.0, 4, 1.7e308), (5e-324, 0.0, 2, 1e-323), (1.0, 1e300, 5, 1e10), (1.0, 1e22, 5, 50.0)]
 LENGTHS = [*WILD, *(10.0 ** k for k in range(-320, 309, 8)), 1e-6, 2e-6, 1e-9, 1e-80, 1e-81, 1e-82, 1e-107, 1e-108, 1e-109, 1e76, 1e77, 3e77, 1e78]
@@ -315,7 +328,7 @@ LAMBDA, NO_MATTER = (70.0, 0.0, 0.0, 1.0, 0.0), (70.0, 0.0, 1e-4, 0.9999, 0.0)  
 FAR = [*about(1e76), 1e77, 1.3e77, 1e102, *about(5.6e102), 1e103, 1.3e154, 1.4e154, 1e160, 1e300, MOST, -1.0 + 2.0 ** -53, -1.0 + 1e-9, -0.999999]
 EPOCHS = [*((*p, z) for p in UNIVERSES for z in (0.0, 1.0)), *((*PLANCK, z) for z in about(1.0 / 3.0)), (NAN, 1.0, 0.0, 0.0, 0.0, -2.0),
           *((*p, z) for p in (PLANCK, BOUNCE, LAMBDA, NO_MATTER, (70.0, 0.3, 0.0, 0.7, 0.0), (70.0, 0.0, 0.0, 0.0, 1.0), (70.0, 0.0, 0.0, -1.0, 2.0),
-                              (70.0, 1.0, 1e-110, 0.0, 0.0), (70.0, 0.0, 0.0, 0.0, 0.0)) for z in (*REDSHIFTS, *FAR, 0.1, 0.5, 0.7, 72.0)),
+                              (70.0, 1.0, 1e-110, 0.0, 0.0), (70.0, 0.0, 0.0, 0.0, 0.0)) for z in (*REDSHIFTS, *FAR, 0.1, 0.5, 0.51, 0.5102, 0.7, 72.0, 78.97, 78.98)),
           # two terms equal, all three, and a ratio of one half; and each a little off
           *((70.0, m, r, l, 0.0, z) for m, r, l in ((0.25, 0.125, 0.5), (0.25, 0.125, 2.0), (0.25, 0.0, 2.0), (0.0, 0.125, 2.0), (0.25, 0.0, 0.25),
                                                    (0.5, 0.0, 4.0)) for z in (*about(0.0), *about(1.0))),
@@ -375,38 +388,51 @@ GALAXIES = [*each_wild((*GALAXY, 1.0, 0.3, -0.5, 0.0)), *((*GALAXY, *s, t) for s
             *((10.0, 0.0, 1.0, 0.01, m, 1.0, 0.3, -0.5, 0.0) for b in (7.5, 9.3) for m in about(b))]
 PAIRS = product(WILD, SPEEDS)
 EDGES = {
-    "lorentz_factor": product(SPEEDS), "beta": product(SPEEDS), "doppler_factor": product(SPEEDS), "rest_energy": product(WILD),
+    "lorentz_factor": product([*SPEEDS, *HALVES]), "beta": product(SPEEDS), "doppler_factor": product([*SPEEDS, *HALVES]),
+    "rest_energy": product(WILD),
     **{f: PAIRS for f in ("time_dilation", "length_contraction", "total_energy", "relativistic_momentum")},
     "kinetic_energy": PAIRS + [(1.0, 1.0), (1.0, 30.0), (1e300, 1e-160), (1e-30, 1e-150)],
-    "velocity_addition": product(SPEEDS, SPEEDS),
+    "velocity_addition": product(SPEEDS, SPEEDS) + OPPOSITE,
     "FourVector::new": vectors(), "FourVector::new_unchecked": vectors(), "FourVector::invariant_interval": vectors(),
     "FourVector::interval_type": vectors(),
     "FourVector::eq": [(*a, *b) for a in ((1.0, 2.0, 3.0, 4.0), (0.0, -0.0, NAN, 1.0), (0.0, 0.0, 0.0, 0.0), (NAN,) * 4, (INF, -INF, 1.0, 1.0))
                        for b in ((1.0, 2.0, 3.0, 4.0), (0.0, -0.0, NAN, 1.0), (-0.0,) * 4, (INF, -INF, 1.0, 1.0), (INF, INF, 1.0, 1.0))],
     "FourVector::boost_x": [(*p, v) for p in ((1.0, 1.0, 0.0, 0.0), (3.0, 2.0, -0.0, 5.0), (RE.MAX_COMPONENT, -RE.MAX_COMPONENT, 0.0, 0.0),
-                                              (NAN, 1.0, 1.0, 1.0), (1.0, 1.0, INF, 1.0), (MOST, MOST, 0.0, 0.0)) for v in SPEEDS],
+                                              (NAN, 1.0, 1.0, 1.0), (1.0, 1.0, INF, 1.0), (MOST, MOST, 0.0, 0.0)) for v in SPEEDS]
+    # ... and a small difference on both sides of c/2 and a little off it, and one of half its first term
+    + [(a, s * b, 0.0, 0.0, s * v) for a, b, vs in ((3.9, 8.1, HALVES[:3] + HALVES[-3:]), (0.6, 0.5, (0.6 * C,))) for v in vs for s in (1.0, -1.0)],
     "schwarzschild_radius": product([*WILD, M_SUN]), "schwarzschild_isco": product([*WILD, M_SUN]),
     "photon_sphere_radius": product([*WILD, M_SUN]),
     "gravitational_time_dilation": orbits(1.0, 1.5, 3.0), "gravitational_redshift": orbits(1.0, 1.5, 3.0),
-    "schwarzschild_orbital_velocity": orbits(1.0, 1.2, 1.5, 3.0),
+    # ... and on both sides of a GM/r, and of a GM, of 2^-1022
+    "schwarzschild_orbital_velocity": [*orbits(1.0, 1.2, 1.5, 3.0), *((1.0, x) for x in about(RE.G / 2.0 ** -1022)),
+                                       *((x, 1.0) for x in about(2.0 ** -1022 / RE.G)), (1.0, 1e300), (1e-30, 1e290), (1e-307, 1e-270)],
     **{f: MASSES for f in ("hawking_temperature", "bekenstein_hawking_entropy", "evaporation_time", "surface_gravity",
                            "BlackHoleProperties::from_mass")},
     "schwarzschild_effective_potential": kinds([*each_wild((2953.0, 1e10, 1e5)), *((2953.0, r, 1e4) for k in (1.0, 1.5) for r in about(k * 2953.0)),
-                                                (0.0, 1e155, 1e150), (0.0, 1e-170, 1e-170), (1.0, 1e-200, 1e200), (0.0, 7.0, 7.0)]),
-    "light_deflection_weak_field": [*each_wild((M_SUN, 6.957e8)), (1e300, 1e292), (M_SUN, -6.957e8), (-M_SUN, 6.957e8)],
+                                                (0.0, 1e155, 1e150), (0.0, 1e-170, 1e-170), (1.0, 1e-200, 1e200), (0.0, 7.0, 7.0),
+                                                # on both sides of r_s/r = ½, and of the largest double's root for ℓ/r beside the horizon
+                                                *((1.0, r, 3.0) for r in about(2.0)), *((1.0, 1.0 + 2.0 ** -52, x) for x in about(math.sqrt(MOST))),
+                                                (1.0, 1.0, 1e155), (1.0, 1.0 + 2.0 ** -52, 1e155),
+                                                # and of |(ℓ/r)² − 1| = ½
+                                                *((1.0, 15.5, x) for k in (0.5, 1.5) for x in about(15.5 * math.sqrt(k)))]),
+    "light_deflection_weak_field": [*each_wild((M_SUN, 6.957e8)), (1e300, 1e292), (1e300, 1e-10), (M_SUN, -6.957e8), (-M_SUN, 6.957e8)],
     "shapiro_delay": [*each_wild((M_SUN, AU, AU, 6.957e8)), *((M_SUN, a, b, x) for a, b in ((1e9, 1e12), (1e12, 1e9)) for x in about(1e9)),
-                      (M_SUN, 1e300, 1e300, 1e-300), (M_SUN, 1e9, 1e12, 5e9), (M_SUN, 1e-200, 1e-200, 1e-200)],
+                      (M_SUN, 1e300, 1e300, 1e-300), (M_SUN, 1e9, 1e12, 5e9), (M_SUN, 1e-200, 1e-200, 1e-200),
+                      # on both sides of a 4r₁r₂/b² of the largest double
+                      *((M_SUN, x, x, 1.0) for x in about(0.5 * math.sqrt(MOST))), (M_SUN, AU, AU, 1e-143), (M_SUN, 1e300, 1.0, 1e-100)],
     "einstein_ring_radius": [*each_wild((M_SUN, 10.0 * KPC, 20.0 * KPC), *about(10.0 * KPC), *about(20.0 * KPC)),
                              (M_SUN, 20.0 * KPC, 10.0 * KPC), (1.0, 1e300, 1.5e300), (1.0, 1e-300, 1.5e-300)],
     "point_lens_magnification": product([*WILD, *about(1.0), *about(1.0 / MOST), 1e-320, 1e-309, 1e-160, 1e155, 1e200, 100.0, 1e-10, -0.5]),
     "critical_surface_density": [*each_wild((10.0 * KPC, 20.0 * KPC), *about(10.0 * KPC), *about(20.0 * KPC)), (20.0 * KPC, 10.0 * KPC),
                                  (1e300, 1.5e300), (1e-300, 1.5e-300)],
     "CosmologicalParameters::planck2018": [()], "CosmologicalParameters::default": [()], "CosmologicalParameters::is_flat": UNIVERSES,
-    "hubble_parameter": [*((*p, z) for p in UNIVERSES for z in (0.0, 1.0)), *((*p, z) for p in (PLANCK, BOUNCE) for z in REDSHIFTS), (NAN, 1.0, 0.0, 0.0, 0.0, -2.0)],
+    "hubble_parameter": [*((*p, z) for p in UNIVERSES for z in (0.0, 1.0)), *((*p, z) for p in (PLANCK, BOUNCE) for z in REDSHIFTS),
+                         *((*BOUNCE, z) for z in (0.51, 0.5102, 78.97, 78.98)), (NAN, 1.0, 0.0, 0.0, 0.0, -2.0)],
     "critical_density": product([*WILD, 2.2e-18, 1e-158, 1e-170, 1e160]), "deceleration_parameter_now": UNIVERSES, "hubble_distance": UNIVERSES,
     **{f: PATHS for f in ("age_of_universe", "comoving_distance", "transverse_comoving_distance", "luminosity_distance", "angular_diameter_distance",
                           "lookback_time")},
-    "scale_factor": product(REDSHIFTS), "cmb_temperature": product(REDSHIFTS), "redshift_from_scale_factor": product([*REDSHIFTS, *about(1.0), 1e-309]),
+    "scale_factor": product(REDSHIFTS), "cmb_temperature": product(REDSHIFTS), "redshift_from_scale_factor": product([*REDSHIFTS, *about(1.0), *about(0.5), *about(2.0), 0.499, 2.007, 1e-309]),
     "FourMomentum::new": momenta(), "FourMomentum::invariant_mass_sq": momenta(), "FourMomentum::spatial_magnitude": momenta(),
     "FourMomentum::eq": [(*a, *b) for a in ((1.0, 2.0, 3.0, 4.0), (0.0, -0.0, NAN, 1.0), (0.0,) * 4, (NAN,) * 4, (INF, -INF, 1.0, 1.0))
                          for b in ((1.0, 2.0, 3.0, 4.0), (0.0, -0.0, NAN, 1.0), (-0.0,) * 4, (INF, -INF, 1.0, 1.0), (INF, INF, 1.0, 1.0))],
@@ -422,8 +448,10 @@ EDGES = {
     "beta_qed_one_loop": product([*WILD, 0.1179, -0.1179, 1e-160, 1e160, 1e154]), "is_asymptotically_free": product(FLAVOURS),
     "beta_qcd_one_loop": product([*WILD, 0.1179, -0.1179, 1e-160, 1e160, 1e153], FLAVOURS),
     "running_coupling_qed_analytic": QED_RUNS, "running_coupling_qcd_analytic": QCD_RUNS,
-    "running_coupling_qed": [*((*x, 2) for x in QED_RUNS), *((*x, n) for x in (AT_Z, (0.1179, 91.1876, 0.5), (-1.0, 1.0, 1.0), (0.5, 1.0, 1e9)) for n in COUNTS)],
+    "running_coupling_qed": [*((*x, 2) for x in QED_RUNS), *((*x, n) for x in (AT_Z, (0.1179, 91.1876, 0.5), (-1.0, 1.0, 1.0), (0.5, 1.0, 1e9),
+                                                                              (1.0, 1e16, 0.001)) for n in COUNTS)],
     "running_coupling_qcd": [*((*x, 2) for x in QCD_RUNS), (*AT_Z, 5, 10000), (0.1179, 91.1876, 0.5, 5, 100),
+                             *((0.1179, 91.1876, 1e16, 6, n) for n in COUNTS),
                              *((*x, k, n) for x in (AT_Z, (0.1179, 91.1876, 0.01), (-1.0, 1.0, 1.0)) for k in (-1, 5, 256) for n in COUNTS)],
     **{f: [(*a, *b) for a in MOMENTA for b in MOMENTA] for f in ("mandelstam_s", "mandelstam_t", "mandelstam_u")},
     **{f: [*product([*WILD, 100.0], [*WILD, 100.0]), (1e300, 1e306), (1e300, 1e307), (1e-300, 1e-306), (1e300, 1e-10), (-0.5, 0.0), (1e-160, 1e160)]

@@ -8,10 +8,16 @@
 
 # ── the couplings ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-# QED's α at the scale μ (GeV), at `out`: from MIMAMSA_ALPHA_MZ at the Z boson's mass, at one loop in closed form.
-# 0.007847 at 1 TeV. Refused past its Landau pole, at 10²⁶³ GeV.
+# QED's α at the scale μ (GeV), at `out`: from MIMAMSA_ALPHA_MZ at the Z boson's mass, at one loop in closed form, with
+# the electron's loop alone, as mimamsa_beta_qed_one_loop has it. 0.007847 at 1 TeV. Refused past its Landau pole, at
+# 6.6·10²⁶³ GeV.
 #
-# 1.0.1 started from the value at zero energy, and was 6.6 % low at every scale (ADR 007 row A12).
+# It is for scales near the Z's mass. α itself falls faster below it, since the other charged leptons and the quarks are
+# in its loops too. This is 3.6 % above the measured 1/133.472 at the tau's mass, and at the electron's 5.0 % above
+# MIMAMSA_ALPHA, the value there and at any lower energy.
+#
+# 1.0.1 started from the value at zero energy: 6.6 % low at the Z's mass, and nearer than this below 2.3 GeV (ADR 007
+# row A12).
 fn mimamsa_scale_coupling_qed(out, mu_gev: f64, err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
     _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::scale_bridge::scale_coupling_qed");
@@ -29,8 +35,12 @@ fn mimamsa_scale_coupling_qed(out, mu_gev: f64, err: *MimamsaError): i64 {
     return mimamsa_running_coupling_qed_analytic(out, MIMAMSA_ALPHA_MZ, MIMAMSA_M_Z_GEV, mu_gev, err);
 }
 
-# QCD's α_s at the scale μ (GeV) with n_f active flavours, from 0 to 255, at `out`: from MIMAMSA_ALPHA_S_MZ at the Z
-# boson's mass, as mimamsa_scale_coupling_qed. With 5 flavours 0.0877 at 1 TeV, and refused below 0.09 GeV.
+# QCD's α_s at the scale μ (GeV) with n_f flavours, from 0 to 255, at `out`: from MIMAMSA_ALPHA_S_MZ at the Z boson's
+# mass, as mimamsa_scale_coupling_qed. With 5 flavours 0.0877 at 1 TeV, and refused below 0.0873 GeV.
+#
+# It is one loop, with one n_f all the way from the Z. With 5 it is 3 % low at 10 GeV and 16 % at the tau's mass, where
+# 0.325 ± 0.016 is measured (PDG 2020, chapter 9); with the 3 that are active there it is 8 % high. A run past a quark's
+# mass is two: the second is mimamsa_running_coupling_qcd_analytic's, from the end of the first and with its own n_f.
 fn mimamsa_scale_coupling_qcd(out, mu_gev: f64, n_f, err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
     _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::scale_bridge::scale_coupling_qcd");
@@ -55,7 +65,7 @@ fn mimamsa_scale_coupling_qcd(out, mu_gev: f64, n_f, err: *MimamsaError): i64 {
 
 # The sky at one moment: the shares of fire, earth, air and water; of the cardinal, fixed and mutable signs; of the hard
 # and of the soft aspects; of the twelve houses; of the planets that go backwards; and the element (0 to 3) and the
-# modality (0 to 2) with the largest share.
+# modality (0 to 2) with the largest share, of equals the last.
 struct MimamsaPlanetaryField {
     element_balance: f64[4];
     modality_balance: f64[3];
@@ -149,8 +159,8 @@ fn _mimamsa_weigh_signs(counts, n, kinds, longitudes_deg): i64 {
     return 0;
 }
 
-# The shares of fire, earth, air and water, four f64s at `out` whose sum is 1, by the signs that the ten longitudes at
-# `longitudes_deg` lie in.
+# The shares of fire, earth, air and water, four f64s at `out` whose sum is 1 but for rounding, by the signs that the
+# ten longitudes at `longitudes_deg` lie in.
 fn mimamsa_element_balance(out, longitudes_deg, err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
     _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::scale_bridge::element_balance");
@@ -191,8 +201,8 @@ fn _mimamsa_angular_separation(angle_deg: f64): f64 {
 
 # The shares of the hard aspects and of the soft ones, two f64s at `out`, among the `n` aspects at `aspects`: each an
 # angle in degrees and its strength, held to 0 to 1. Hard are the square and the opposition, and soft the sextile and
-# the trine, each within 8 degrees; a conjunction is neither. Without an aspect, or with none that has any strength,
-# both are 0. A negative `n` is refused.
+# the trine, each less than 8 degrees off; a conjunction is neither. Without an aspect, or with none that has any
+# strength, both are 0. A negative `n` is refused.
 fn mimamsa_aspect_tension_harmony(out, aspects, n, err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
     _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::scale_bridge::aspect_tension_harmony");
@@ -244,25 +254,31 @@ fn _mimamsa_turn_order(a: f64, b: f64): i64 {
 
 # The house, 0 to 11, that a longitude lies in: the first whose cusp it is on or past, and before the next one's. A
 # house whose two cusps are one is empty, and a longitude in none is in the first. `p` is the longitude's remainder of
-# a turn, and the twelve f64s at `cusps` are theirs.
+# a turn, and the twelve f64s at `cusps` are theirs. The twelve words at `widths` are how each house's end stands to its
+# start, as _mimamsa_turn_order has it: they are the same for every longitude.
 #must_use
-fn _mimamsa_house_of(p: f64, cusps): i64 {
+fn _mimamsa_house_of(p: f64, cusps, widths): i64 {
+    var after = _mimamsa_turn_order(p, load64(cusps)) >= 0;
     var h = 0;
     while (h < 12) {
-        var start: f64 = load64(cusps + 8 * h);
-        var end: f64 = load64(cusps + 8 * ((h + 1) % 12));
-        var width = _mimamsa_turn_order(end, start);
-        var after = _mimamsa_turn_order(p, start) >= 0;
-        var before = _mimamsa_turn_order(p, end) < 0;
-        if (width > 0 && after == 1 && before == 1) { return h; }
-        if (width < 0 && (after == 1 || before == 1)) { return h; }          # it holds the end of the turn
+        var width = load64(widths + 8 * h);
+        var past = _mimamsa_turn_order(p, load64(cusps + 8 * ((h + 1) % 12))) >= 0;          # the next house's `after`
+        if (width > 0 && after == 1 && past == 0) { return h; }
+        if (width < 0 && (after == 1 || past == 0)) { return h; }            # it holds the end of the turn
+        after = past;
         h = h + 1;
     }
     return 0;
 }
 
-# The shares of the twelve houses, twelve f64s at `out` whose sum is 1, by the ten longitudes at `planet_longitudes` and
-# the twelve cusps at `house_cusps`: house h goes from cusp h to the next, and the last to the first.
+# The shares of the twelve houses, twelve f64s at `out` whose sum is 1 but for rounding, by the ten longitudes at
+# `planet_longitudes` and the twelve cusps at `house_cusps`: house h goes forward from cusp h to the next, and the last
+# to the first.
+#
+# The cusps must go round the circle once in that order, which is not checked. A house whose two cusps are one is empty,
+# but one whose second is before its first, be it by a rounding, goes on round the circle to it, and a longitude that is
+# in more than one house counts for the first of them. So 10.000000000000002 and 10, or −359.9 and 0.1, make a house of
+# nearly 360 degrees. With twelve cusps that are one, the first house has every planet.
 fn mimamsa_house_emphasis(out, planet_longitudes, house_cusps, err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
     _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::scale_bridge::house_emphasis");
@@ -273,15 +289,21 @@ fn mimamsa_house_emphasis(out, planet_longitudes, house_cusps, err: *MimamsaErro
     if (e != MIMAMSA_ERR_NONE) { return e; }
     var emphasis: f64[12];
     var cusps: f64[12];
+    var widths: i64[12];
     memset(&emphasis, 0, 96);
     var h = 0;
     while (h < 12) {
         cusps[h] = _mimamsa_rem(load64(house_cusps + 8 * h), 360.0);
         h = h + 1;
     }
+    h = 0;
+    while (h < 12) {
+        widths[h] = _mimamsa_turn_order(cusps[(h + 1) % 12], cusps[h]);
+        h = h + 1;
+    }
     var i = 0;
     while (i < 10) {
-        h = _mimamsa_house_of(_mimamsa_rem(load64(planet_longitudes + 8 * i), 360.0), &cusps);
+        h = _mimamsa_house_of(_mimamsa_rem(load64(planet_longitudes + 8 * i), 360.0), &cusps, &widths);
         _mimamsa_add_planet(&emphasis + 8 * h, i);
         i = i + 1;
     }
@@ -413,12 +435,11 @@ fn mimamsa_bridge_scale_4(out: *MimamsaStellarField, temperature_k: f64, luminos
     }
     var tau: f64 = _mimamsa_clamp(age_years / main_sequence_lifetime_years, 0.0, 1.0);
     var light: f64 = _mimamsa_log10(_mimamsa_max(luminosity_solar, 0.01));
-    var cool: f64 = _mimamsa_log10(2400.0);
-    var hot: f64 = _mimamsa_log10(50000.0);
     var heat: f64 = _mimamsa_log10(temperature_k);
     out.lifecycle_fraction = tau;
     out.luminosity_intensity = _mimamsa_clamp((light + 2.0) / 8.0, 0.0, 1.0);
-    out.thermal_temperament = _mimamsa_clamp((heat - cool) / (hot - cool), 0.0, 1.0);
+    var range: f64 = _MIMAMSA_LOG10_50000 - _MIMAMSA_LOG10_2400;
+    out.thermal_temperament = _mimamsa_clamp((heat - _MIMAMSA_LOG10_2400) / range, 0.0, 1.0);
     out.compositional_complexity = _mimamsa_clamp((metallicity_feh + 2.0) / 2.5, 0.0, 1.0);
     out.evolutionary_urgency = _mimamsa_clamp(tau * tau * tau, 0.0, 1.0);
     out.spectral_archetype = _mimamsa_spectral_archetype_from_temperature(temperature_k);
@@ -429,8 +450,8 @@ fn mimamsa_bridge_scale_4(out: *MimamsaStellarField, temperature_k: f64, luminos
 
 # A galaxy and its surroundings: how concentrated its halo is, from c of 3 to 20; ρ/(ρ + ρ̄) for the density ρ about it,
 # ½ where that is the mean; the growth of structure; its star formation, 1 at 0.1 suns a year per Mpc³; its metals,
-# from 12 + log(O/H) of 7.5 to 9.3; whether matter flows in as onto a sheet (0) or a filament (1); and its place in the
-# cosmic web: 0 a void, 1 a sheet, 2 a filament, 3 a node.
+# from 12 + log(O/H) of 7.5 to 9.3; whether matter flows in as onto a sheet (0) or a filament (1), ½ where the tidal
+# tensor's eigenvalues are equal; and its place in the cosmic web: 0 a void, 1 a sheet, 2 a filament, 3 a node.
 struct MimamsaGalacticField {
     concentration: f64;
     density_pressure: f64;
@@ -536,8 +557,9 @@ fn mimamsa_bridge_scale_6(out, params: *MimamsaCosmologicalParameters, z: f64, e
     return mimamsa_manifestation_intensity(out, params, z, err);
 }
 
-# Scale 7: the phase of the cosmic breath at `out`, 1 at the universe's beginning and 0 at its end. In a universe with a
-# cosmological constant it is the manifestation intensity, as Scale 6 (ADR 004).
+# Scale 7: the phase of the cosmic breath at `out`. In every universe of these parameters it is the manifestation
+# intensity, as Scale 6 (ADR 004): near 1 at the beginning, and 0 at the end where Ω_Λ is above 0. Without a
+# cosmological constant it stays 1.
 fn mimamsa_bridge_scale_7(out, params: *MimamsaCosmologicalParameters, z: f64, err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
     _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::scale_bridge::bridge_scale_7");
@@ -562,7 +584,7 @@ fn mimamsa_bridge_output_at_redshift(out: *MimamsaBridgeOutput, params: *Mimamsa
     var e = mimamsa_bridge_scale_6(&intensity, params, z, err);
     if (e == MIMAMSA_ERR_NONE) { e = mimamsa_bridge_scale_7(&phase, params, z, err); }
     if (e == MIMAMSA_ERR_NONE) { e = mimamsa_entropy_ratio(&unity, params, z, err); }
-    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_manifestation_intensity_slope(&rate, params, z, err); }
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_intensity_slope_by(&rate, params, z, unity, err); }
     if (e != MIMAMSA_ERR_NONE) { return e; }
     #ifdef MIMAMSA_LOGGING
     _mimamsa_event(SK_DEBUG, "hisab_mimamsa::unified::scale_bridge", "return=Ok(BridgeOutput {",

@@ -21,8 +21,18 @@
 
 ### After the port
 
-- **2.0.x**: the audit and its repairs; then the maintainer deletes `rust-old/`
+- **2.0.1, the audit and its repairs**: done 2026-12-24 ([record](../audit/2026-12-24-audit.md)). Then the maintainer deletes `rust-old/`
 - **2.1, bridges to other libraries**: bhava, tara, jyotish, and brahmanda's Scale 5, each with its own ADR and bundle
+
+### From the audit of 2.0.0
+
+- [ ] A lens takes d_ls itself: a second `einstein_ring_radius` and `critical_surface_density` with three distances, and a function that gives the
+  distance between two redshifts. Today the caller makes two comoving distances of it, which is exact in flat space alone
+- [ ] A tree-level amplitude with the caller's ε (10⁻¹⁰ GeV² today), and with each vertex's −i
+- [ ] The propagator between two events at one place, (m/8π|t|)(Y₁(m|t|) + iJ₁(m|t|)): today's is the one of zero momentum
+- [ ] The apparent horizon c/√(H² + kc²/a²) for the entropy of a curved universe, if curvature is to belong in the entropy ratio
+  ([ADR 004](../adr/004-manifestation-intensity-model.md))
+- [ ] House cusps that go round more than once, refused
 
 ### Post-v1.0 — Scale Integration
 
@@ -37,6 +47,7 @@
 - [ ] Reissner-Nordstrom black holes (charged)
 - [ ] Loop corrections in QFT (requires Gamma function, dimensional regularization)
 - [ ] Flavour thresholds and two-loop β-functions for α_s running (one loop, fixed n_f today)
+- [ ] The other charged fermions, with their thresholds, in α's running (the electron alone today, so α is 5 % high at its mass)
 - [ ] Present-day age without an upper redshift: add the analytic radiation+matter tail beyond z_max
 - [ ] Spinor algebra for full Dirac propagator
 - [ ] BAO wiggles in cosmological power spectrum
@@ -44,10 +55,12 @@
 
 ## Dependencies for Scale Completion
 
-| Scale | Upstream Crate | Status |
+`scale_bridge` has all five, and takes plain numbers ([ADR 003](../adr/003-dependency-free-bridges.md)). What is open is where they come from:
+
+| Scale | Upstream library | Status |
 |-------|---------------|--------|
-| 3 | jyotish (planetary astronomy) | v1.0.0, bridge complete |
-| 4 | tara (stellar astrophysics) | v1.0.0, bridge complete |
-| 5 | brahmanda (large-scale structure) | v1.0.0, bridge complete |
+| 3 | jyotish (planetary astronomy) | ported to Cyrius; the bridge from its records is 2.1's |
+| 4 | tara (stellar astrophysics) | ported to Cyrius; the bridge from its records is 2.1's |
+| 5 | brahmanda (large-scale structure) | ported to Cyrius; the bridge from its records is 2.1's |
 | 6 | (cosmology — internal) | Complete |
 | 7 | (cosmology — internal) | Complete |

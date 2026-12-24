@@ -9,7 +9,8 @@
 
 # `ptr` is 0 while nothing is allocated; `len` counts elements, and `cap` the bytes of the block, since a buffer may be
 # used for one kind of element after another; `owner` is an Allocator, or 0 for the freelist. Call mimamsa_buf_init on
-# a new record before anything else: a struct local starts with whatever the stack held.
+# a new record before anything else: a struct local starts with whatever the stack held. A copy of the record has the
+# same block, which only one of the two may grow or drop.
 struct MimamsaBuf { ptr; len; cap; owner; }
 
 # The most bytes one buffer may hold: past any path or message, and small enough that no size computed here overflows.

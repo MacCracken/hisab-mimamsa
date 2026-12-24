@@ -2,8 +2,8 @@
 # --poison=ab --bounds`: any bits at all in one parameter in eight, redshifts beside −1, and up to 80 steps.
 #
 # tests/random.cyr judges each call. What holds between the functions is held too: the lookback time is the age's
-# integral, each distance is made from the transverse one, and an integral has the sign of its redshift. Values are the
-# golden modules'.
+# integral, each distance is made from the transverse one, and an integral has the sign of its redshift, and no H² below
+# 0 on its way. Values are the golden modules'.
 
 include "src/constants.cyr"
 include "src/crmath_ext.cyr"
@@ -67,6 +67,13 @@ fn related(which, p: *MimamsaCosmologicalParameters, z: f64, n, x: f64): i64 {
     }
     if (which == 10 && p.omega_k == 0.0) {
         expect(mimamsa_comoving_distance(&y, p, z, n, 0) == MIMAMSA_ERR_NONE && y == x, "flat, d_M is d_C");
+    }
+    if (which >= 7) {
+        var between: f64 = z * f64_from(below(257)) / 256.0;
+        var least: f64 = -2.0 * p.omega_k / (3.0 * p.omega_m) - 1.0;             # where H² is least, without radiation
+        if (least / z > 0.0 && least / z < 1.0) { between = least; }
+        var there = mimamsa_hubble_parameter(&y, p, between, 0);
+        expect(there != MIMAMSA_ERR_INVALID_COSMOLOGY, "no integral goes across a bounce");
     }
     if (which < 11) { return 0; }
     expect(mimamsa_transverse_comoving_distance(&y, p, z, n, 0) == MIMAMSA_ERR_NONE, "d_M is there too");

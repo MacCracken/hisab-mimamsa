@@ -2,7 +2,14 @@
 # density (relativity/lensing.rs).
 # spec: relativity/lensing.rs
 #
-# SI units. The distances are from the observer to the lens and to the source, which is farther.
+# SI units. The distances are from the observer to the lens and to the source, which is farther. The third, d_ls from
+# the lens to the source, is taken as their difference. That is so in space that is flat and does not expand: for a lens
+# in the Galaxy or near it. The angular diameter distances of two redshifts do not subtract (Hogg 1999, section 6): with
+# them a lens at z = 0.5 before a source at z = 2 comes out 2.4 times too dense, and a good pair can be refused.
+#
+# For a lens at a redshift in a flat universe, give both comoving distances (mimamsa_comoving_distance) over 1 + z of
+# the lens: the result is then exact. In any other, give d_l and d_l d_s/(d_s − d_ls). A source more than a quarter of
+# the way round a closed universe can have a d_ls of d_s or more: no two distances stand for it, and it is refused.
 
 # The distance d_source − d_lens from the lens to the source at `out`. Both of the others must be above 0, and the
 # source behind the lens. `what` is the caller's name for itself, for the event.
@@ -21,7 +28,8 @@ fn _mimamsa_lens_to_source(out, d_lens: f64, d_source: f64, what: cstring, err: 
 }
 
 # θ_E = √(4GM d_ls/(c² d_l d_s)) (radians) at `out`, the angular radius of the ring that a source behind the mass is
-# seen as. The roots are taken apart, so that no product of two distances leaves the range of an f64 (ADR 007 row A7).
+# seen as. d_ls is d_s − d_l: the head of this file says which distances that allows. The roots are taken apart, so that
+# no product of two distances leaves the range of an f64 (ADR 007 row A7).
 fn mimamsa_einstein_ring_radius(out, mass_kg: f64, d_lens: f64, d_source: f64, err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
     _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lensing::einstein_ring_radius");
@@ -78,6 +86,7 @@ fn mimamsa_point_lens_magnification(out, u: f64, err: *MimamsaError): i64 {
 }
 
 # Σ_cr = c² d_s/(4πG d_l d_ls) (kg/m²) at `out`: the surface density from which a lens shows a source more than once.
+# d_ls is d_s − d_l: the head of this file says which distances that allows.
 # The constants and the quotient of two distances come first, so that no product of distances leaves the range of an f64
 # (ADR 007 row A7).
 fn mimamsa_critical_surface_density(out, d_lens: f64, d_source: f64, err: *MimamsaError): i64 {

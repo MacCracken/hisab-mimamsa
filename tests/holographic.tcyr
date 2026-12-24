@@ -103,6 +103,20 @@ fn smallest() {
     return 0;
 }
 
+# A radius or an energy with which 2πk_B/(ħc) alone makes an infinity (ADR 007 row A7).
+fn largest() {
+    test_group("the largest arguments");
+    var x: f64 = 0.0;
+    var one: f64 = got(mimamsa_bekenstein_bound(&x, 1.0, 1.0, 0), &x);
+    var large: f64 = 0.25 * hostile(6);
+    var little: f64 = 1.0 / large;
+    assert(off(got(mimamsa_bekenstein_bound(&x, large, little, 0), &x), one) < 0.000000000000001,
+      "Bekenstein's bound of a radius near the largest f64 and a tiny energy is an ordinary number");
+    var turned: f64 = got(mimamsa_bekenstein_bound(&x, little, large, 0), &x);
+    assert(off(turned, one) < 0.000000000000001, "... and the other way round");
+    return 0;
+}
+
 # Each function by number, with `x` for its argument; Bekenstein's bound is two of them.
 fn of_holography(which, x: f64): i64 {
     match which {
@@ -152,6 +166,7 @@ fn main(): i64 {
     information();
     horizon();
     smallest();
+    largest();
     refused();
     return assert_summary();
 }

@@ -198,6 +198,37 @@ fn etherington(p: *MimamsaCosmologicalParameters, z: f64, n): f64 {
     return off(far / near, (1.0 + z) * (1.0 + z));
 }
 
+# For a lens at a redshift: with the comoving distances over 1 + z of the lens for its two, the ring and the critical
+# density are those of the angular diameter distances, whose third is not a difference (Hogg 1999, section 6).
+fn lenses() {
+    test_group("a lens at a redshift");
+    var p: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    var x: f64 = 0.0;
+    var good = 0;
+    var i = 1;
+    while (i <= 20) {
+        var lens: f64 = 0.1 * f64_from(i);
+        var source: f64 = lens + 0.3 * f64_from(i);
+        var near: f64 = got(mimamsa_comoving_distance(&x, &p, lens, 200, 0), &x);
+        var far: f64 = got(mimamsa_comoving_distance(&x, &p, source, 200, 0), &x);
+        var d_l: f64 = got(mimamsa_angular_diameter_distance(&x, &p, lens, 200, 0), &x);
+        var d_s: f64 = got(mimamsa_angular_diameter_distance(&x, &p, source, 200, 0), &x);
+        var share: f64 = (far - near) / (1.0 + source) / (d_l * d_s);          # d_ls/(d_l d_s)
+        near = near / (1.0 + lens);
+        far = far / (1.0 + lens);
+        var ring: f64 = got(mimamsa_einstein_ring_radius(&x, M_SUN, near, far, 0), &x);
+        var density: f64 = got(mimamsa_critical_surface_density(&x, near, far, 0), &x);
+        var size: f64 = 4.0 * MIMAMSA_G * M_SUN / MIMAMSA_C2;
+        if (off(ring * ring, size * share) < 0.0000000000001) { good = good + 1; }
+        var inside: f64 = 3.141592653589793 * size * share * d_l * d_l;        # the ring's area at the lens
+        if (off(density * inside, M_SUN) < 0.0000000000001) { good = good + 1; }
+        i = i + 1;
+    }
+    assert_eq(good, 40, "the ring and the critical density, by comoving distances");
+    return 0;
+}
+
 # rust tests/invariants.rs: distance_ordering_for_positive_z, etherington_reciprocity
 # rust tests/invariants.rs: etherington_reciprocity_with_curvature, comoving_distance_monotonically_increases_with_z
 # rust tests/invariants.rs: hubble_parameter_monotonically_increases_with_z, scale_factor_redshift_roundtrip
@@ -304,7 +335,7 @@ fn propagators() {
         if (e == MIMAMSA_ERR_NONE && off(size, 0.5) < 0.000003) { same = same + 1; }
         i = i + 1;
     }
-    assert_eq(same, 4, "at one place its size is 1/(2m) at any time, up to the cutoff's 3e-6");
+    assert_eq(same, 4, "at zero momentum its size is 1/(2m) at any time, up to the cutoff's 3e-6");
     return 0;
 }
 
@@ -536,6 +567,7 @@ fn main(): i64 {
     schwarzschild();
     thermodynamics();
     light();
+    lenses();
     distances();
     times();
     propagators();

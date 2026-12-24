@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """The truth gate (ADR 008): the model's result beside the exact one, for every function, at sizes it is for and at any.
 
-    python3 -I scripts/oracle/truth_check.py [--rows N] [--only TEXT] [--list]    the port's formulas: 0 problems, or exit 1
+    python3 -I scripts/oracle/truth_check.py [--rows N] [--only TEXT] [--salt TEXT] [--list]    the port's formulas: 0 problems, or exit 1
     python3 -I scripts/oracle/truth_check.py --old                                1.0.1's, where they differ: each must fail
     python3 -I scripts/oracle/truth_check.py --published                          the published numbers and documented claims
     python3 -I scripts/oracle/truth_check.py --self-test                          planted faults: each must be reported
 
 A result may be off by K units of (1 ulp of the exact result + how far the exact result moves when each input moves by half an
-ulp). A refusal is a problem where the exact result is an ordinary number, one of binary64's normal ones, and so is a 0 there; a
-success is a problem where there is no exact result.
+ulp). A refusal is a problem where the exact result is an ordinary number, one of binary64's normal ones, and so is a 0 there, but for
+the rows for which a case's `refuses` holds; a success is a problem where there is no exact result.
 """
 import argparse
 import math
@@ -89,15 +89,18 @@ def moves(args, still, halves):
 
 
 def exact(case, args):
-    """The exact outputs, or None where there is no such number."""
+    """The exact outputs, or None where there is no such number: an infinity, as of an infinite argument, is none."""
     try:
-        return flat(case.truth(*args))
+        out = flat(case.truth(*args))
     except (ArithmeticError, ZeroDivisionError):
         return None
+    return out if all(x - x == 0 for x in out if type(x) is Real) else None
 
 
 def ordinary(kinds, want):
-    return all(k == "s" or x == 0 or Real(TINY) <= abs(x) <= Real(HUGE) for k, x in zip(kinds, want))
+    """No output past the largest double, and one at least that is 0 or a normal number: one below those excuses no refusal of the rest."""
+    return (all(k == "s" or abs(x) <= Real(HUGE) for k, x in zip(kinds, want))
+            and any(k == "s" or x == 0 or abs(x) >= Real(TINY) for k, x in zip(kinds, want)))
 
 
 def spreads(case, args, want):
@@ -118,11 +121,22 @@ def spreads(case, args, want):
     return out
 
 
-def at_the_edge(case, args, exists):
-    """Whether a move of some input by K half ulps changes whether there is an exact result."""
+def exists(case, args):
+    return exact(case, args) is not None
+
+
+def owed(case, args):
+    """Whether a refusal is wrong here: the exact result is an ordinary number, and the case's reason to refuse one does not hold."""
+    want = exact(case, args)
+    return want is not None and ordinary(case.kinds, want) and not (case.refuses and case.refuses(args, want))
+
+
+def at_the_edge(case, args, holds):
+    """Whether a move of some input by K half ulps changes whether `holds`, which is `exists` or `owed`."""
     if not set(case.kinds) & set("rc"):
         return False
-    return any((exact(case, a) is not None) != exists for pair in moves(args, case.still, K) for a in pair)
+    now = holds(case, args)
+    return any(holds(case, a) != now for pair in moves(args, case.still, K) for a in pair)
 
 
 def judge(case, args, call):
@@ -134,11 +148,11 @@ def judge(case, args, call):
     with T.wide_range():
         want = exact(case, args)
         if want is None:
-            if got is not None and not at_the_edge(case, args, False):
+            if got is not None and not at_the_edge(case, args, exists):
                 return Row(args, problem=f"gives {got!r} where there is no exact result")
             return Row(args, refused=got is None)
         if got is None:
-            if not ordinary(case.kinds, want) or case.refuses or at_the_edge(case, args, True):
+            if not owed(case, args) or at_the_edge(case, args, owed):
                 return Row(args, refused=True)
             return Row(args, problem=f"refuses ({refusal}) where the exact result is {tuple(float(x) if type(x) is Real else x for x in want)}")
         if len(got) != len(want) or len(want) != len(case.kinds):
@@ -164,8 +178,8 @@ def judge(case, args, call):
         return Row(args, worst, bad)
 
 
-def rows_of(case, rows):
-    r = random.Random(case.name)
+def rows_of(case, rows, salt=""):
+    r = random.Random(salt + case.name)
     out = list(case.edges)
     for _ in range(max(rows // case.cost, 10)):
         a = case.sample(r)
@@ -174,14 +188,14 @@ def rows_of(case, rows):
 
 
 def run(job):
-    index, rows, old, part, parts = job
+    index, rows, old, part, parts, salt = job
     case = CS.CASES[index]
-    return [judge(case, a, case.old if old else case.model) for a in rows_of(case, rows)[part::parts]]
+    return [judge(case, a, case.old if old else case.model) for a in rows_of(case, rows, salt)[part::parts]]
 
 
-def sweep(chosen, rows, old, jobs):
+def sweep(chosen, rows, old, jobs, salt=""):
     """Every chosen case's rows, the dear ones first and cut into parts, a process each."""
-    work = [(i, rows, old, part, parts) for i in sorted(chosen, key=lambda i: -CS.CASES[i].cost)
+    work = [(i, rows, old, part, parts, salt) for i in sorted(chosen, key=lambda i: -CS.CASES[i].cost)
             for parts in (16 if CS.CASES[i].cost >= 5 else 1,) for part in range(parts)]
     out = {i: [] for i in chosen}
     with multiprocessing.get_context("fork").Pool(jobs) as pool:
@@ -222,9 +236,21 @@ def report(results, old, verbose):
     return problems
 
 
+def steady(case, args):
+    """Whether twice the precision gives the same truth, to a part in 2^150: a difference taken at too few bits does not."""
+    want = exact(case, args)
+    with T.at(2 * T.PREC):
+        more = exact(case, args)
+        if want is None or more is None:
+            return want is more
+        return all(x == y if k == "s" else abs(x - y) <= abs(y) * Real(2) ** -150 for k, x, y in zip(case.kinds, want, more))
+
+
 def self_checks():
     with T.wide_range():
         bad = [f"{m.__name__}: {b}" for m in (gravity, fields, rules) for b in m.self_checks()]
+        bad += [f"{c.name}: {T.PREC} bits are too few at {shown(a)}" for c in CS.CASES
+                for a in rows_of(c, 40) if not steady(c, a)]
     for b in bad:
         print("the truths themselves:", b)
     return len(bad)
@@ -249,8 +275,9 @@ def published():
          float(will["limb_arcsec"]), 1e-3)
     a, b = (float(x) for x in will["echo_us"])
     d, r = solar_radius, 1.52 * au
+    # His 240 and 20 are 239.1 and 19.7, rounded to ten and to one: 1.2 µs here. A factor of 2 lost under the logarithm is 13.7.
     held("the round trip's delay at superior conjunction, Earth to Mars, µs (Will 2014)", 2e6 * RE.shapiro_delay(sun, au, r, d) / 2.0,
-         a - b * math.log((d / solar_radius) ** 2 / (r / au)), 0.1 * a)
+         a - b * math.log((d / solar_radius) ** 2 / (r / au)), 2.0)
     held("the speed at the last stable orbit, in c", RE.schwarzschild_orbital_velocity(sun, RE.schwarzschild_isco(sun)) / C, 0.5, 1e-15)
     held("kT · 8πM in ħc³/G (Page 2004)", RE.hawking_temperature(sun) * float(page["temperature"]) * math.pi * sun
          / (float(K_.hbar()) * C ** 3 / (G * K_.value("K_B"))), 1.0, 1e-14)
@@ -305,20 +332,36 @@ def plant(index):
     case = CS.CASES[index]
     rows = rows_of(case, 40)[:16 if case.cost < 5 else 6]
     faults = [(f"output {j} moved", one(case.model, j)) for j in range(len(case.kinds))]
-    faults.append(("a NaN", lambda *a: (math.nan,) * len(case.kinds)))
-    if not case.refuses:
-        faults.append(("a refusal", refuse))
+    faults += [("a NaN", lambda *a: (math.nan,) * len(case.kinds)), ("a refusal", refuse)]
     return len(faults), [f"not reported: {case.name}, {what}" for what, call in faults
                          if not any(r.problem or r.units > K for r in (judge(case, a, call) for a in rows))]
 
 
+def refused(call, args):
+    try:
+        call(*args)
+    except N.MimamsaError:
+        return True
+    return False
+
+
+def answer(index):
+    """A number planted on each row that the model refuses, and those not reported."""
+    case = CS.CASES[index]
+    rows = [a for a in rows_of(case, ROWS if case.cost < 5 else 40) if refused(case.model, a)]
+    found = [judge(case, a, lambda *_: (42.0,) * len(case.kinds)) for a in rows]
+    return len(rows), [f"not reported: {case.name}, a number at {shown(r.args)}" for r in found if not r.problem and r.units <= K]
+
+
 def self_test(jobs):
-    """Each case with a fault planted in its model: a number moved by a part in 1e12, a state changed, a refusal and a NaN."""
+    """Each case with a fault planted in its model: a number moved by a part in 1e12, a state changed, a refusal, a NaN, and a number
+    on each row that the model refuses."""
     missed = planted = 0
     with multiprocessing.get_context("fork").Pool(jobs) as pool:
-        for n, lines in pool.imap(plant, range(len(CS.CASES)), chunksize=1):
-            planted, missed = planted + n, missed + len(lines)
-            print(*lines, sep="\n", end="\n" if lines else "")
+        for kind in (plant, answer):
+            for n, lines in pool.imap(kind, range(len(CS.CASES)), chunksize=1):
+                planted, missed = planted + n, missed + len(lines)
+                print(*lines, sep="\n", end="\n" if lines else "")
     print(f"truth gate self-test: {planted} faults planted, {missed} not reported")
     return missed
 
@@ -327,6 +370,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--rows", type=int, default=ROWS)
     ap.add_argument("--only", default="")
+    ap.add_argument("--salt", default="", help="other rows than the gate's, for an audit")
     ap.add_argument("--jobs", type=int, default=max((multiprocessing.cpu_count() or 2) // 2, 1))
     for flag in ("old", "published", "self-test", "list"):
         ap.add_argument(f"--{flag}", action="store_true")
@@ -336,7 +380,7 @@ def main():
     if o.self_test:
         sys.exit(bool(self_test(o.jobs)))
     chosen = [i for i, c in enumerate(CS.CASES) if o.only in c.name and (c.old or not o.old)]
-    bad = (0 if o.only else self_checks() + coverage()) + report(sweep(chosen, o.rows, o.old, o.jobs), o.old, o.list)
+    bad = (0 if o.only else self_checks() + coverage()) + report(sweep(chosen, o.rows, o.old, o.jobs, o.salt), o.old, o.list)
     print(f"{time.time() - start:.0f} s")
     sys.exit(bool(bad) or not chosen)
 

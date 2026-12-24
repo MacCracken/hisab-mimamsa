@@ -22,7 +22,8 @@ enum MimamsaGeodesicType {
 #
 # `angular_momentum` is ℓ in m: for a body L/(mc), and for light any length, since the size of its potential is
 # arbitrary. For a body V goes to 1 far away. ℓ/r is squared, not ℓ and r, so that neither square leaves the range of an
-# f64 (ADR 007 row A7).
+# f64 (ADR 007 row A7). Near the horizon the first factor is (r − r_s)/r, whose difference is exact (row A17); and so is
+# |ℓ| − r in (ℓ/r)² − 1 of a spacelike geodesic, near r = |ℓ|.
 fn mimamsa_schwarzschild_effective_potential(out, rs: f64, r: f64, angular_momentum: f64, geodesic_type,
   err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
@@ -35,17 +36,28 @@ fn mimamsa_schwarzschild_effective_potential(out, rs: f64, r: f64, angular_momen
     if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_non_negative(rs, "rs", context, err); }
     if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_positive(r, "r", context, err); }
     if (e != MIMAMSA_ERR_NONE) { return e; }
-    var factor: f64 = 1.0 - rs / r;
+    var share: f64 = rs / r;
+    var factor: f64 = 1.0 - share;
+    if (share > 0.5) { factor = (r - rs) / r; }     # lit: r − r_s is exact from here to a share of 2
     var q: f64 = angular_momentum / r;
+    var epsilon: f64 = 0.0;     # lit: light's
     match geodesic_type {
-        MIMAMSA_GEODESIC_TYPE_TIMELIKE => { return mimamsa_ensure_finite(out, factor * (1.0 + q * q), context, err); }
-        MIMAMSA_GEODESIC_TYPE_NULL => { return mimamsa_ensure_finite(out, factor * q * q, context, err); }
-        MIMAMSA_GEODESIC_TYPE_SPACELIKE => {
-            return mimamsa_ensure_finite(out, factor * (-1.0 + q * q), context, err);
+        MIMAMSA_GEODESIC_TYPE_TIMELIKE => { epsilon = 1.0; }
+        MIMAMSA_GEODESIC_TYPE_NULL => { }
+        MIMAMSA_GEODESIC_TYPE_SPACELIKE => { epsilon = -1.0; }
+        _ => {
+            return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "{s}: {i} is no geodesic type", context, geodesic_type);
         }
-        _ => { }
     }
-    return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "{s}: {i} is no geodesic type", context, geodesic_type);
+    # Beside a square past the largest f64, ε is nothing, and the factor can bring the product back.
+    if (epsilon == 0.0 || _mimamsa_is_finite(q * q) == 0) {     # lit: light's
+        return mimamsa_ensure_finite(out, factor * q * q, context, err);
+    }
+    var rest: f64 = epsilon + q * q;
+    if (epsilon < 0.0 && f64_abs(rest) < 0.5) {     # lit: |ℓ| is then within a half and twice of r, and |ℓ| − r exact
+        rest = (f64_abs(angular_momentum) - r) / r * (1.0 + f64_abs(q));
+    }
+    return mimamsa_ensure_finite(out, factor * rest, context, err);
 }
 
 # The angle 4GM/(bc²) at `out` by which light that passes a mass at the impact parameter b, above 0, is bent. It is the
@@ -60,15 +72,17 @@ fn mimamsa_light_deflection_weak_field(out, mass_kg: f64, impact_parameter: f64,
     if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_non_negative(mass_kg, "mass_kg", context, err); }
     if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_positive(impact_parameter, "impact_parameter", context, err); }
     if (e != MIMAMSA_ERR_NONE) { return e; }
-    var angle: f64 = 4.0 * MIMAMSA_G / (MIMAMSA_C * MIMAMSA_C) * (mass_kg / impact_parameter);
+    var k: f64 = 4.0 * MIMAMSA_G / (MIMAMSA_C * MIMAMSA_C);
+    var angle: f64 = k * (mass_kg / impact_parameter);
+    if (_mimamsa_is_finite(angle) == 0) { angle = k * mass_kg / impact_parameter; }     # the quotient alone passed it
     return mimamsa_ensure_finite(out, angle, context, err);
 }
 
 # Shapiro's delay (4GM/c³) ln(4r₁r₂/b²) at `out`: how much later a radar echo comes back for the mass that it passed at
 # the impact parameter b. r₁ and r₂ are the distances of the transmitter and the reflector from the mass. One way is
 # half of it. It is an approximation for b far below r₁ and r₂; b must be above 0 and no more than either, since a
-# straight path comes no closer than b to the mass. r₁/b and r₂/b are taken apart, so that b² does not underflow (ADR
-# 007 row A7).
+# straight path comes no closer than b to the mass. r₁/b and r₂/b are taken apart, so that b² does not underflow, and
+# their logarithms where the product passes the largest f64 (ADR 007 row A7).
 fn mimamsa_shapiro_delay(out, mass_kg: f64, r1: f64, r2: f64, impact_parameter: f64, err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
     _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::geodesic::shapiro_delay");
@@ -90,8 +104,13 @@ fn mimamsa_shapiro_delay(out, mass_kg: f64, r1: f64, r2: f64, impact_parameter: 
         var text = "shapiro_delay: impact parameter ({:.3e}) must not exceed min(r1, r2) ({:.3e})";
         return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, text, impact_parameter, nearest);
     }
-    var log: f64 = _mimamsa_ln(4.0 * (r1 / impact_parameter) * (r2 / impact_parameter));
-    var delay: f64 = 4.0 * MIMAMSA_G * mass_kg * log / _mimamsa_powi(MIMAMSA_C, 3);
+    var ratio: f64 = 4.0 * (r1 / impact_parameter) * (r2 / impact_parameter);
+    var log: f64 = _mimamsa_ln(ratio);
+    if (_mimamsa_is_finite(ratio) == 0) {
+        var least: f64 = _mimamsa_ln(impact_parameter);
+        log = 2.0 * _MIMAMSA_LN_2 + (_mimamsa_ln(r1) - least) + (_mimamsa_ln(r2) - least);      # lit: ln 4 first
+    }
+    var delay: f64 = 4.0 * MIMAMSA_G * mass_kg * log / _MIMAMSA_C3;
     return mimamsa_ensure_finite(out, delay, context, err);
 }
 

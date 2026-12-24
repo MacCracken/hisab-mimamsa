@@ -37,6 +37,7 @@ include "tests/parity_core.cyr"
 # after its level and a colon.
 var seen = 0;
 var seen_level = 0;
+var longest = 0;                  # of the texts of every event so far
 var seen_text: i64[64];
 var trail: i64[256];
 var trail_len = 0;
@@ -45,6 +46,7 @@ var trail_len = 0;
 fn on_event(ts, level, category, msg, n, sixth): i64 {
     seen = seen + 1;
     seen_level = level;
+    if (level < 10 && n > longest) { longest = n; }
     if (n > 500) { n = 500; }
     memcpy(&seen_text, msg, n);
     store8(&seen_text + n, 0);
@@ -121,6 +123,11 @@ fn first_call_decides() {
         assert_eq(mimamsa_log_init_with_level(levels[k]), want, levels[k]);
         assert_eq(sakshi_get_level(), want, "... is sakshi's level");
         k = k + 1;
+    }
+    if (asked < 0) {
+        _mimamsa_log_level = -1;
+        assert_eq(mimamsa_log_init_with_level("off"), 0, "off, asked for first");
+        assert_eq(mimamsa_log_init_with_level("debug"), 0, "... stands, though it is 0");
     }
     _mimamsa_log_level = -1;
     want = SK_DEBUG;
@@ -459,7 +466,8 @@ fn collision_spans() {
 }
 
 # BlackHoleProperties::from_mass, whose span is one at debug and which sends what it returns (1.0.1's `ret`): the event
-# inside the span, after the five functions it calls, and on a refusal none (ADR 007 row 23).
+# inside the span, after the five functions it calls, and on a refusal none (ADR 007 row 23). It is too long for a line
+# of sakshi's, so it is two (row 21).
 fn returned() {
     test_group("a function that logs what it returns");
     var p: MimamsaBlackHoleProperties;
@@ -468,7 +476,8 @@ fn returned() {
     var close = "11:hisab_mimamsa::relativity::black_hole::from_mass ";
     var text = "hisab_mimamsa::relativity::black_hole: return=Ok(BlackHoleProperties { mass_kg: 1.989e30, "
         + "radius_m: 2954.126555055405, temperature_k: 6.168429716410343e-8, entropy_j_per_k: 1.4490106337369607e54, "
-        + "evaporation_time_s: 6.618760365213426e74, surface_gravity_m_s2: 15211859783034.268 })";
+        + "4:hisab_mimamsa::relativity::black_hole: evaporation_time_s: 6.618760365213426e74, "
+        + "surface_gravity_m_s2: 15211859783034.268 })";
     var want: MimamsaBuf;
     mimamsa_buf_init(&want, 0);
     var e = _mimamsa_buf_cstr(&want, open) | _mimamsa_buf_cstr(&want, "4:") | _mimamsa_buf_cstr(&want, text);
@@ -481,7 +490,7 @@ fn returned() {
     assert_eq(seen, 0, "... sends nothing");
     forget(SK_TRACE);
     assert_eq(mimamsa_black_hole_properties_from_mass(&p, m, 0), MIMAMSA_ERR_NONE, "and at trace");
-    assert_eq(seen, 15, "... seven spans, open and closed, and the event");
+    assert_eq(seen, 16, "... seven spans, open and closed, and the event's two lines");
     want.len = 0;
     e = e | _mimamsa_buf_cstr(&want, open) | _mimamsa_buf_cstr(&want, close) | _mimamsa_buf_append(&want, "\0", 1, 1);
     assert_eq(e, MIMAMSA_ERR_NONE, "the texts to expect");
@@ -490,6 +499,56 @@ fn returned() {
     assert_streq(&trail, want.ptr, "... has its span alone");
     mimamsa_buf_drop(&want);
     assert_eq(sakshi_span_depth(), 0, "every span was closed");
+    return 0;
+}
+
+# The widest text that any argument gives an event, but for a black hole's; and what _MIMAMSA_EVENT_LINE stands on: a
+# line of sakshi's holds that many bytes whole at the latest time there is, and no more.
+fn long_events() {
+    test_group("events longer than a line");
+    var field: MimamsaStellarField;
+    var x: f64 = 0x81A56E1FC2F8F359;                            # -1e-300, and beside it one of 17 digits
+    var bits = load64(&x) + 1;
+    x = load64(&bits);
+    forget(SK_WARN);
+    mimamsa_bridge_scale_4(&field, x, x, 1.0, x, 0.0, 0);
+    var want = "2:hisab_mimamsa::unified::scale_bridge: bridge_scale_4: temperature, luminosity, and lifetime must be "
+        + "positive temperature_k=-1.0000000000000002e-300 luminosity_solar=-1.0000000000000002e-300 "
+        + "2:hisab_mimamsa::unified::scale_bridge: main_sequence_lifetime_years=-1.0000000000000002e-300 ";
+    assert_streq(&trail, want, "two lines, with every field whole");
+    assert_eq(longest <= _MIMAMSA_EVENT_LINE, 1, "no event of this suite is longer than a line");
+    var event[300];
+    var line[256];
+    var len = 0;
+    memset(&event, 120, 300);
+    store64(&event, 9223372036854775807);
+    store16(&event + 8, SK_DEBUG);
+    var n = _MIMAMSA_EVENT_LINE;
+    while (n <= _MIMAMSA_EVENT_LINE + 1) {
+        store16(&event + 10, n);
+        sakshi_ring_decode_event(&event, 300, &line, 256, &len);
+        var whole = len == n + 31 && load8(&line + len - 2) == 120;
+        assert_eq(whole, n == _MIMAMSA_EVENT_LINE, "sakshi's line has room for _MIMAMSA_EVENT_LINE bytes and no more");
+        n = n + 1;
+    }
+    # What no event of the library's comes to: more than two lines, one with no space to part it at, and every level.
+    var word[161];
+    memset(&word, 120, 160);
+    store8(&word + 160, 0);
+    forget(SK_WARN);
+    _mimamsa_event(SK_WARN, "hisab_mimamsa::a", "b", "c={s} d={s} e={s} f=1", &word, &word, &word);
+    n = strlen(&seen_text);
+    assert_eq(seen == 3 && n == 18 + 2 + 160 + 4, 1, "a line for each long field, and a short one beside the last");
+    assert(memeq(&seen_text, "hisab_mimamsa::a: e=xxx", 23) == 1 && memeq(&seen_text + n - 5, "x f=1", 5) == 1,
+      "... each with the target first");
+    assert_eq(_mimamsa_event_cut(&event + 16, 280, 18), 280, "a text with no space goes whole");
+    var levels = 0;
+    for (var level = SK_ERROR; level <= SK_TRACE; level = level + 1) {
+        forget(level);
+        _mimamsa_event(level, "hisab_mimamsa::a", "b");
+        if (seen == 1 && seen_level == level) { levels = levels + 1; }
+    }
+    assert_eq(levels, 5, "each level's events are at it");
     return 0;
 }
 
@@ -632,7 +691,7 @@ fn bridge_spans() {
     assert_streq(&trail, want.ptr, text);
     forget(SK_TRACE);
     e = e | mimamsa_bridge_output_at_redshift(&out, &p, 0.0, 0);
-    assert_eq(seen, 19, "at trace nine spans, open and closed, and the event");
+    assert_eq(seen, 17, "at trace eight spans, open and closed, and the event");
     want.len = 0;
     e = e | bridge_mark(&want, "10:", "at_redshift") | bridge_mark(&want, "11:", "at_redshift");
     e = e | _mimamsa_buf_append(&want, "\0", 1, 1);
@@ -946,8 +1005,8 @@ fn said_quantum(which): cstring {
 }
 
 # One of 1.0.1's events, through the function that sends it: error.rs's two, relativity's twelve, cosmology's seven,
-# quantum field theory's twenty-seven, the ten of holographic and fixed_point, and scale_bridge's six. Returns the
-# function's code.
+# quantum field theory's twenty-seven, the ten of holographic and fixed_point, and scale_bridge's six; and the two that
+# 2.0.1 has of its own, for a bounce and for QCD's pole above μ₀ (ADR 007 rows 24 and A18). Returns the function's code.
 fn raise(which): i64 {
     var err: MimamsaError;
     mimamsa_error_init(&err, 0);
@@ -991,6 +1050,14 @@ fn raise(which): i64 {
         20 => { e = mimamsa_luminosity_distance(&out, &p, 1.0, 0, &err); }
         21 => { e = mimamsa_lookback_time(&out, &p, -1.0, 10, &err); }
         22 => { e = mimamsa_redshift_from_scale_factor(&out, -0.5, &err); }
+        64 => {
+            p.omega_m = 0.3;
+            p.omega_r = 0.0;
+            p.omega_lambda = 1.72;
+            p.omega_k = -1.02;
+            e = mimamsa_age_of_universe(&out, &p, 1100.0, 1, &err);
+        }
+        65 => { e = mimamsa_running_coupling_qcd_analytic(&out, 0.5, 91.1876, 2000.0, 30, &err); }
         _ => {
             if (which < 48) {
                 e = raise_quantum(which, &out, &err);
@@ -1094,6 +1161,14 @@ fn said(which): cstring {
             return "hisab_mimamsa::cosmology::expansion: redshift_from_scale_factor: scale factor must be positive "
                 + "a=-0.5";
         }
+        64 => {
+            return "hisab_mimamsa::cosmology::friedmann: integration requires H² > 0 all the way z=1100.0 "
+                + "context=\"age_of_universe\"";
+        }
+        65 => {
+            return "hisab_mimamsa::quantum_field::coupling: QCD ultraviolet Landau pole encountered alpha_s_0=0.5 "
+                + "mu_0_gev=91.1876 mu_gev=2000.0 n_f=30 denom=-1.2116052981762668";
+        }
         15 => {
             return "hisab_mimamsa::relativity::geodesic: shapiro_delay: impact parameter exceeds endpoint distance "
                 + "r1=1000.0 r2=0.5 impact_parameter=2.0";
@@ -1107,7 +1182,7 @@ fn said(which): cstring {
     return "";
 }
 
-const EVENTS = 64;
+const EVENTS = 66;
 
 # The code of each: what its function refuses with, or raise()'s own.
 #must_use
@@ -1116,8 +1191,8 @@ fn code_of(which): i64 {
     if (which >= 6 && which <= 8) { return MIMAMSA_ERR_SUPERLUMINAL; }
     if (which >= 10 && which <= 12) { return MIMAMSA_ERR_SINGULARITY; }
     if (which == 5 || which == 13) { return MIMAMSA_ERR_DIVERGENCE; }
-    if (which == 2 || which == 38 || which == 39 || which == 42) { return MIMAMSA_ERR_DIVERGENCE; }
-    if (which == 54 || which == 55) { return MIMAMSA_ERR_INVALID_COSMOLOGY; }
+    if (which == 2 || which == 38 || which == 39 || which == 42 || which == 65) { return MIMAMSA_ERR_DIVERGENCE; }
+    if (which == 54 || which == 55 || which == 64) { return MIMAMSA_ERR_INVALID_COSMOLOGY; }
     if (which >= 16 && which <= 22 && which != 20) { return MIMAMSA_ERR_INVALID_COSMOLOGY; }
     return MIMAMSA_ERR_COMPUTATION;
 }
@@ -1191,6 +1266,7 @@ fn main(): i64 {
     bridge_spans();
     returned();
     events();
+    long_events();
     test_group("golden levels");
     assert_eq(_par_file("tests/golden/logging.tsv") > 0, 1, "tests/golden/logging.tsv");
     _par_summary();

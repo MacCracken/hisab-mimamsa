@@ -5,8 +5,9 @@
 
 ## Version
 
-**2.0.0** in `VERSION`, since 2026-12-24, on the maintainer's word. The tag is the maintainer's too. The Rust crate
-1.0.1 (tag `1.0.1`, commit 9f28e14, crates.io 2026-12-14) is the last Rust release and the port's functional spec.
+**2.0.1** in `VERSION`, since 2026-12-24, on the maintainer's word: the audit of 2.0.0 and its repairs. The tag is the maintainer's too. 2.0.0 (tag
+`2.0.0`, commit 420447a, published 2026-12-24) is the port. The Rust crate 1.0.1 (tag `1.0.1`, commit 9f28e14, crates.io 2026-12-14) is the last
+Rust release and the port's functional spec.
 
 ## Port progress
 
@@ -29,6 +30,7 @@ The plan of record is [`hisab-mimamsa-port-plan.md`](hisab-mimamsa-port-plan.md)
 | M5: `holographic`, `fixed_point`, in one part. The primary port is complete with it | done 2026-12-23 (8911676) |
 | M6: `scale_bridge`, Scales 3 to 7, in one part. Every module of 1.0.1 is ported with it | done 2026-12-23 (18f1eca) |
 | M7: the release: the examples, the doc tests, the guides, the workflows | done 2026-12-23 (61ae16d); `VERSION` 2.0.0 on 2026-12-24. **The port is complete with it** |
+| 2.0.1: the audit and its repairs | done 2026-12-24 |
 
 **The constants are settled**: the maintainer accepted R10 to R13 on 2026-12-22 (plan §14). `src/constants.cyr` is generated from them.
 
@@ -187,7 +189,7 @@ to A14.
 
 - **`src/quantum_field.cyr`**: `MimamsaFourMomentum` with its sum, difference, product, p² and length in space, `MIMAMSA_FIELD_TYPE_*` and
   `MIMAMSA_GAUGE_CHOICE_FEYNMAN`. **`src/propagator.cyr`**: a scalar's propagator, a fermion's scalar factor and a gauge boson's by momentum, and
-  the scalar's by time at one place. **`src/vacuum.cyr`**: the zero-point energy of a mode and of a box, Casimir's force and energy, and the
+  the scalar's of zero momentum by time. **`src/vacuum.cyr`**: the zero-point energy of a mode and of a box, Casimir's force and energy, and the
   vacuum's energy density with a cutoff and in dimensional regularization.
 - **The first module on hisab's complex arithmetic** (`cx_div_into`, [ADR 011](../adr/011-hisab-and-the-complex-record.md)). Above 10⁷⁷ GeV, where
   1.0.1's propagator is 0, this one keeps its digits.
@@ -302,6 +304,25 @@ to A14.
   steps skip what a runner does not have: the published sources, and the checkouts of the sibling libraries. The release job's steps pass
   on a local copy set to 2.0.0, but for the two that need GitHub: installing the toolchain, and publishing.
 
+### 2.0.1, 2026-12-24: the audit
+
+The record is [`docs/audit/2026-12-24-audit.md`](../audit/2026-12-24-audit.md), and what each repair changes in a result is in
+[ADR 007](../adr/007-port-divergences.md), rows A16 to A22 and 24.
+
+- **Three rounds of review**: nine readers and eight sceptics on 2.0.0, nine reviewers on the repairs, and five more with four sceptics on what those
+  changed. The last found nothing above low.
+- **No ordinary result of 2.0.0 was wrong.** The repairs that move a value are beside c, in a closed universe that has bounced, in a coupling run by one
+  or two steps, and at the ends of an f64's range. What a user could meet on an ordinary day was in the words: a lens's distances, the unit of an
+  amplitude, a record copied with `memcpy`.
+- **The corpus** has 1,175 rows more than 2.0.0's, and `scripts/oracle/sweep.py` goes beyond it: some 753,000 rows of 2.0.1, 0 differ.
+- **The truth gate**: 98 cases, for 95. It judges each refusal by itself, and holds the truth to twice its precision.
+- **The speed**: the short formulas take 0.45 to 0.84 of 2.0.0's time, and the distances and times by steps 1 to 5 % more
+  ([figures](../benchmarks-rust-v-cyrius.md)).
+- **Checks**, at 6.7.24: all 98 steps of `gates.sh` are green on this tree, with nothing skipped. Its four parts ran at the same time, each in its own copy of
+  the repo; the script was not run whole in one go. The 27 suites pass on x86_64 ELF, on aarch64 under qemu and as PE under wine, and run all 177 public
+  functions. The CI job's commands pass on a fresh copy of the files git would commit, where a runner's four checks without their files are skipped or
+  done in part. The release job's steps pass on a local copy tagged 2.0.1, but for the publishing itself, which needs GitHub.
+
 ## Toolchain
 
 - **Cyrius pin**: 6.7.24 (`cyrius.cyml` `[package].cyrius`), hisab 3.6.0's own
@@ -313,15 +334,15 @@ to A14.
   at `rust-old/`.
 - **Cyrius port**: `constants`, `crmath_ext`, `mathx`, `numtext`, `owned`, `error`, `logging`, `json`, `lorentz`,
   `metric`, `black_hole`, `geodesic`, `lensing`,
-  `friedmann`, `expansion`, `quantum_field`, `propagator`, `vacuum`, `coupling`, `feynman`, `holographic`, `fixed_point` and `scale_bridge`, 5,056
-  lines as a bundle, and the scaffold's binary, `src/main.cyr`.
+  `friedmann`, `expansion`, `quantum_field`, `propagator`, `vacuum`, `coupling`, `feynman`, `holographic`, `fixed_point` and `scale_bridge`, 5,357
+  lines by `cyrius distlib`'s count (the bundle's file has 5,435, with its headings), and the scaffold's binary, `src/main.cyr`.
 
 ## Tests
 
-2,164 assertions in 27 suites: `logging` 744, `mathx` 393, `scale_bridge` 134, `feynman` 83, `adversarial` 74, `crmath` 61, `foundation` 60,
-`lorentz` 55, `fixed_point` 53, `invariants` 52, `coupling` 46, `serde_roundtrip` 44, `buffers` 34, `friedmann` 34, `propagator` 34, `quantum_field` 30,
-`geodesic` 27, `vacuum` 27, `expansion` 26, `metric` 26, `black_hole` 25, `holographic` 22, `lensing` 21, `constants` 14, `documentation` 11,
-`hisab` 10 and `parity` 24, which replays the corpus (101,675 rows; `logging` replays its own 560). `adversarial`, `documentation`, `invariants` and
+2,309 assertions in 27 suites: `logging` 772, `mathx` 393, `scale_bridge` 134, `feynman` 89, `foundation` 85, `adversarial` 74, `lorentz` 72,
+`coupling` 63, `crmath` 61, `fixed_point` 56, `invariants` 53, `friedmann` 49, `serde_roundtrip` 44, `buffers` 39, `geodesic` 38, `propagator` 36,
+`expansion` 31, `quantum_field` 31, `metric` 30, `vacuum` 27, `black_hole` 25, `holographic` 24, `lensing` 21, `constants` 17, `documentation` 11,
+`hisab` 10 and `parity` 24, which replays the corpus (102,850 rows; `logging` replays its own 560). `adversarial`, `documentation`, `invariants` and
 `serde_roundtrip` run on the bundle, as a consumer takes it. The [Rust test
 ledger](rust-test-ledger.md) stands at 360 of 360 (222 unit, 74 adversarial, 34 invariant, 17 serde, 4 integration, 9 doc), with all 20 benches and 4
 examples, and the public surface at 369 of 369 items.
@@ -333,7 +354,7 @@ examples, and the public surface at 369 of 369 items.
 - **hisab 3.6.0** (commit 4b40cac), locked in `cyrius.lock`
 
 A program that links hisab and calls none of it is 29 KB on x86_64 ELF and 2.3 MB on aarch64 and PE, where cyrius 6.7.24 blanks dead code and
-leaves it in the file. The four examples are 109 to 159 KB, and 2.8 to 2.9 MB.
+leaves it in the file. The four examples are 75 to 159 KB, and 2.8 to 2.9 MB.
 
 ## Consumers
 
@@ -342,11 +363,13 @@ No project beside this one on the maintainer's machine names hisab-mimamsa in it
 
 ## Next
 
-1. **The tag 2.0.0**, which is the maintainer's, once CI has passed on the commit. The release workflow does the rest.
+1. **The tag 2.0.1**, which is the maintainer's, once CI has passed on the commit. The release workflow does the rest.
 2. **What names a published release**, after it: zugot's recipe (`marketplace/hisab-mimamsa.cyml`), which needs the source tarball's checksum and
    takes brahmanda's shape, a `native-binary` with no Rust; and the agnosticos registry, whose page (`docs/applications/libs/hisab-mimamsa.md`) and
    version column still say Rust and 1.0.1.
+3. **What the audit leaves to the maintainer**: whether curvature belongs in the entropy ratio (it needs an ADR), and whether house cusps that go
+   round more than once are to be refused.
 
-After that: the audit, its repairs, and then the bridges and consumers (plan §12).
+After that: `rust-old/` goes by the maintainer's word, and then the bridges and consumers (plan §12).
 
 `rust-old/` is still needed: `spec_facts.py --check` compares the record with it.

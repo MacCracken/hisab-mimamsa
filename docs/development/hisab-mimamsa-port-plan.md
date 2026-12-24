@@ -152,11 +152,11 @@ over every function at M0**, so the list can grow.
 | R5 | `age_of_universe`, `lookback_time` and the distances, for many steps | each node from the one before, by a multiplication | the error stops falling at 5·10⁻¹⁴ for n = 10⁴ and **grows** to 1.1·10⁻¹² at n = 10⁵ | the node taken afresh from `exp` every 64 steps, and a compensated sum: 1·10⁻¹⁵ and 3·10⁻¹⁵. The rule and its step count stay |
 | R6 | `scalar_propagator`, `gauge_boson_propagator`, `tree_level_amplitude` | hisab 1.4.0's complex division squares the divisor | above E of about 1.2·10⁷⁷ GeV it returns **0 with success**: 0 for 2.5·10⁻¹⁵⁵ at 2·10⁷⁷ | hisab 3.6.0's `cx_div_into`, which divides through by the larger part: 2.5·10⁻¹⁵⁵ at 2·10⁷⁷ and 10⁻²⁰⁰ at 10¹⁰⁰, each within half an ulp |
 | R7 | Ends of the range, 11 functions | a power or a product overflows or underflows on the way to an ordinary result | • `bekenstein_hawking_entropy` and `cosmological_horizon_entropy` return 0 with success<br>• `evaporation_time` and `vacuum_energy_density_dimreg` refuse<br>• the Hawking temperature, both Casimir functions, the critical density, the Bekenstein and holographic bounds and the kinetic energy lose digits<br>None of it at a physical argument: the nearest are masses below 10⁻¹¹⁹ kg or above 10¹⁰² kg, separations below 10⁻⁷⁸ m, and field masses above 10⁷⁶ GeV | another order of the same factors, where it costs nothing; a refusal elsewhere |
-| R8 | `velocity_addition` | `(u + v)/(1 + uv/c²)` | **a speed above c, by one ulp**, for 8,252 of 400,000 pairs that are both close to c. Given back to `velocity_addition`, it is refused as superluminal | held at ±c |
+| R8 | `velocity_addition` | `(u + v)/(1 + uv/c²)` | **a speed above c, by one ulp**, for some pairs that are both close to c (row A8 has a count). Given back to `velocity_addition`, it is refused as superluminal | held at ±c |
 | R9 | the sign of a longitude, in `element_balance`, `modality_balance` and `house_emphasis` (M6) | `((x % 360) + 360) % 360`, which rounds | the neighbouring sign, up to 6·10⁻¹⁴ degrees from a boundary; a tiny negative longitude is in Aries, not Pisces | the index from the exact remainder: 0 wrong of 28,927 |
 | R10 | Constants | • `HBAR` is CODATA's printed 10 digits, 1.054571817e-34, where the file calls ℏ exact: h/2π is 1.0545718176461565e-34<br>• `MPC_IN_KM` is cut at 10 digits<br>• `HBAR_C_SQ_*`, `M_ELECTRON_GEV`: good to the digits printed | −6.1·10⁻¹⁰ and −1.6·10⁻¹⁰ relative; the last two 5·10⁻¹² and 3·10⁻¹² | the exact expression, rounded once. Each gets a register row |
 | R11 | **Settled** (§14): `omega_r` of `planck2018()`, 9.15·10⁻⁵ | no source is given | photons at 2.7255 K and 3.046 massless neutrinos give 9.21·10⁻⁵ at h = 0.674: **0.65 %** more | P3 opens Planck 2018's tables. The maintainer decides: it moves every early-universe number |
-| R12 | **Settled** (§14): `scale_coupling_qed` (M6) | runs α from its value **at zero energy**, 1/137.036, as if it were the value at M_Z | measurements put α(M_Z) near 1/128, so every result is about **7 % low** | P3 opens the PDG's value. The maintainer decides: the function's documentation states what it does, so it may count as a documented simplification |
+| R12 | **Settled** (§14): `scale_coupling_qed` (M6) | runs α from its value **at zero energy**, 1/137.036, as if it were the value at M_Z | measurements put α(M_Z) near 1/128, so every result near it is about **7 % low** | P3 opens the PDG's value. The maintainer decides: the function's documentation states what it does, so it may count as a documented simplification |
 | R13 | **Settled** (§14): `ALPHA_S_MZ`, `M_Z_GEV` | PDG 2020, as documented | newer editions differ in the last digits | stay, unless the maintainer wants the current edition |
 | R14 | `running_coupling_qed`, `running_coupling_qcd`: RK4's sum (found 2026-12-20, while hisab's update was scoped) | hisab 1.4.0's `rk4` folds its correction into the state and keeps it, so the same correction is added again at every step | **more steps make it worse**. From M_Z to 1 TeV at n_f = 5, against the closed form: 9·10⁻¹³ at n = 100, 8·10⁻¹² at 10⁴, 1·10⁻⁹ at 10⁵. Against RK4 without rounding: 12, 5·10⁴ and 6·10⁶ ulps. A plain sum is off by 107 ulps at 10⁵ | hisab 3.6.0's `num_rk4_steps` (H5): the correction kept apart and added once, at the end, and the rounding of h/6 carried too. **Measured on it 2026-12-22**, against RK4 without rounding: 28 runs, QCD from M_Z to 1 TeV, 2 GeV and 0.5 GeV and QED to 10¹⁶ GeV, n from 1 to 10⁵. 26 are within 0.53 ulp. The other two, 2.8 and 1.3, are 1 and 10 steps to 0.5 GeV, three quarters of the way to the Landau pole. Nothing grows with n. The method and its steps stay |
 
@@ -165,7 +165,7 @@ What P4 changed or added:
 
 - **R5 takes its node afresh every 16 steps, not 64.** Repeating one rounded ratio 64 times costs up to 19.7 units, past K; 16 times costs 5.4.
   The position-space propagator's sum is compensated too: it was at 14.5 units at n = 4,096, and growing with n.
-- **R7 is 26 functions, not 11.** They share one row with a table, since each is 1.0.1's formula with its factors in another order.
+- **R7 is 30 functions, not 11.** They share one row with a table, since each is 1.0.1's formula with its factors in another order.
 - **New, row A10**: `interval_type` calls any very small or very large vector lightlike, and the two conservation checks pass anything once their
   tolerance is ∞.
 - **New, in R3's and R9's rows**: `entropy_ratio` refuses past z of 10⁷⁷, and an aspect's angle was rounded before it was compared with its orb.
@@ -176,14 +176,16 @@ What P4 changed or added:
 and RK4's method, whose truncation error is 9·10⁻¹³ at n = 100 (its sum is R14). Every accuracy that 1.0.1 documents for its
 quadratures holds: the age to 1.7·10⁻⁹ and the comoving distance to 6.6·10⁻⁹ at n = 100 and z = 1100, where it claims 3·10⁻⁸ and 10⁻⁷.
 The Lorentz factor, the kinetic energy and the boosts, which 1.0.1's audit repaired, need nothing more. *(P4: but for the kinetic energy at
-the far end of the range, R7.)*
+the far end of the range, R7. 2.0.1: beside c the Lorentz factor, and the boost of light, were only as good as v's last place, and have every
+digit now; ADR 007 row A16.)*
 
 ### 3.4 Published values
 
 Each milestone's module is also held to numbers from outside this library, at pinned sources that P3 fetches: CODATA and the SI
 definitions; the PDG's one-loop running and its constants; Hogg (1999) and Planck 2018 for distances and ages; the classic tests of
 general relativity (1.75″ at the Sun's limb, the radar-echo delay, the last stable orbit at c/2); the Casimir pressure at 1 µm;
-Hawking's and Page's figures for evaporation. Closed forms stand beside them: Mattig's distance, the Einstein–de Sitter age, e^(−im|t|)/2m.
+Page's figure for Hawking's temperature. *(2.0.1: this said "for evaporation". Page's rates are no check on `evaporation_time`, a black body's
+estimate that they shorten by 1.6 to 14 times.)* Closed forms stand beside them: Mattig's distance, the Einstein–de Sitter age, e^(−im|t|)/2m.
 
 ---
 
@@ -344,7 +346,7 @@ in [`port-parity.md`](port-parity.md): 13 of the 20 benches call no transcendent
 about six times Rust's whole call. hisab records 6.4 µs for 100 steps of
 `num_rk4_steps`, more than 1.0.1's whole function takes: that is the price of R14's repair. Its `cx_div_into` is 14 ns and its
 `cx_mul_into` 10. Speed is never gated. *The twins, on a quiet machine, take 1.7 to 12 times Rust's record
-([figures](../benchmarks-rust-v-cyrius.md), 2026-12-23).*
+([figures](../benchmarks-rust-v-cyrius.md), 2026-12-23); 2.0.1's take 1.7 to 7 times.*
 
 ---
 
@@ -372,7 +374,8 @@ about six times Rust's whole call. hisab records 6.4 µs for 100 steps of
 
 ## 12. After 2.0.0
 
-1. **2.0.x, audit and repairs.** Then `rust-old/` goes, by the maintainer's word.
+1. **2.0.x, audit and repairs.** *(Done in 2.0.1, 2026-12-24: [the record](../audit/2026-12-24-audit.md).)* Then `rust-old/` goes, by the
+   maintainer's word.
 2. **2.1, bridges to other libraries**, each with its own ADR, golden rows and bundle, as tara's ADR 006 and falak's ADR 012 have it:
    - **bhava** (Cyrius 3.1.3): what Scales 3 to 7 feed;
    - **tara** (Cyrius 2.1.2): Scale 4 from a star instead of five numbers;
@@ -436,3 +439,7 @@ about six times Rust's whole call. hisab records 6.4 µs for 100 steps of
   whose checksum and version they name. No decision changed, and ADR 007 has no new row.
 - **2026-12-24**: the maintainer committed M7 (`61ae16d`) and gave the word for the version ("Committed, set 2.0.0"). `VERSION`, the bundle and
   the CHANGELOG's section are 2.0.0's. **The port is complete**; what follows is in §12.
+- **2026-12-24**: the audit of 2.0.0 and its repairs are done, as 2.0.1 ("lets do 2.0.1; as a P(-1) code audit / hardening / bug sweep and repair;
+  workflows are open"). [The record](../audit/2026-12-24-audit.md) has the findings. No decision changed, and no function's name or signature.
+  [ADR 007](../adr/007-port-divergences.md) has eight more rows, A16 to A22 and 24. Two questions are the maintainer's: whether curvature belongs in
+  the entropy ratio, and whether house cusps that go round more than once are to be refused.

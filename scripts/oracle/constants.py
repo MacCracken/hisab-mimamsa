@@ -166,6 +166,17 @@ def constants():
     ]
 
 
+@functools.cache
+def derived():
+    """{name: exact value} of the port's private constants that 1.0.1 works out at each call, from its constants or its literals alone:
+    the powers of c, ln 2, and the ends of Scale 4's range of heat. Each is rounded once, as the call it stands for would be."""
+    c = Q(P.codata2018()["speed of light in vacuum"])
+    with localcontext() as ctx:
+        ctx.prec = DIGITS + 10
+        logs = {"LN_2": D(2).ln(), "LOG10_2400": D(2400).log10(), "LOG10_50000": D(50000).log10()}
+    return {**{f"C{n}": c ** n for n in (3, 4, 5)}, **{name: near(x) for name, x in logs.items()}}
+
+
 # The consts with no published source: guards, and the bridge's own tables.
 GUARDS = {
     "relativity/lorentz.rs": "MAX_COMPONENT",                    # half the root of f64::MAX, documented
@@ -389,8 +400,8 @@ def decisions():
          f" h² = 0.674², give {_sci(omr, 4)}; 9.15e-5 belongs to h = {h_of:.3f}. Planck's own Table 2 agrees: its z_eq ="
          f" {pl['z_eq']} ± {pl['z_eq_uncertainty']}, and this radiation gives {z_eq:.0f}. brahmanda 2.0.0 took the same step",
          f"{omr!r}, documented as E(z)'s simplification (all neutrinos massless)"),
-        ("R12: `scale_coupling_qed`", f"it runs from M_Z with α(0) = 1/137.036. The PDG's value there is 1/{inverse}, so every"
-         f" result is {-ratio * 100:.1f} % low. Its QCD twin does start from the value at M_Z",
+        ("R12: `scale_coupling_qed`", f"it runs from M_Z with α(0) = 1/137.036. The PDG's value there is 1/{inverse}, so a"
+         f" result near it is {-ratio * 100:.1f} % low. Its QCD twin does start from the value at M_Z",
          "a new constant `ALPHA_MZ` = 1/127.952, and the function starts from it"),
         ("R13: `ALPHA_S_MZ`, `M_Z_GEV`", f"they are PDG 2020's, as documented. The newest edition (2026) has {now['alpha_s']} and"
          f" {now['M_Z']}: changes of {_sci(float(Q(now['alpha_s']) / Q(P.pdg2020()['alpha_s']) - 1), 2)} and"

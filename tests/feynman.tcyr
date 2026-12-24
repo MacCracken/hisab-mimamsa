@@ -208,6 +208,19 @@ fn cross_sections() {
     var slope: f64 = got(mimamsa_differential_cross_section_2to2(&x, 1.0, 100.0, 0), &x);
     assert(off(slope, 0.000015831434944115278) < 0.000000000000001, "1/(64π² s) for each steradian");
     assert(off(total / slope, 4.0 * PI) < 0.000000000000001, "... of which there are 4π");
+    # Where |M|²/s alone is past the largest f64 (ADR 007 row A7).
+    var most: f64 = 0x7E37E43C8800759C;                                                     # 10³⁰⁰
+    slope = got(mimamsa_differential_cross_section_2to2(&x, most, 0.0000000001, 0), &x);
+    assert(off(slope, 0x7FB68B7239E886F4) < 0.000000000000001, "one that is an f64 is given");
+    total = got(mimamsa_total_cross_section_2to2_massless(&x, most, 0.000000001, 0), &x);
+    assert(off(total, 0x7FBC549CF9E5789C) < 0.000000000000001, "... and in all directions");
+    var least: f64 = 0x0010000000000000;                      # 2^-1022: divided by 64π² or 16π first, it loses digits
+    var same = 0;
+    slope = got(mimamsa_differential_cross_section_2to2(&x, 1.0, 1.0, 0), &x);
+    if (got(mimamsa_differential_cross_section_2to2(&x, least, least, 0), &x) == slope) { same = same + 1; }
+    total = got(mimamsa_total_cross_section_2to2_massless(&x, 1.0, 1.0, 0), &x);
+    if (got(mimamsa_total_cross_section_2to2_massless(&x, least, least, 0), &x) == total) { same = same + 1; }
+    assert_eq(same, 2, "... and of the smallest |M|² and s they are those of 1 and 1");
     x = 7.0;
     var e = mimamsa_total_cross_section_2to2_massless(&x, 0.0, 100.0, 0);
     assert(e == MIMAMSA_ERR_NONE && x == 0.0, "without an amplitude it is 0");
@@ -287,6 +300,8 @@ fn owned() {
     e = mimamsa_vertex_clone(&w, &v);
     assert_eq(e == MIMAMSA_ERR_NONE && memeq(w.particles.ptr, v.particles.ptr, 800) == 1, 1, "a copy is the same");
     assert(w.coupling == 0.5 && w.particles.ptr != v.particles.ptr, "... with a list of its own");
+    e = mimamsa_vertex_clone(&v, &v);
+    assert_eq(e == MIMAMSA_ERR_NONE && memeq(w.particles.ptr, v.particles.ptr, 800) == 1, 1, "... or of itself");
     mimamsa_vertex_drop(&v);
     assert(v.coupling == 0.0 && v.particles.len == 0, "dropped, it is as a new one");
     mimamsa_vertex_drop(&v);
@@ -322,6 +337,8 @@ fn owned() {
     assert_eq(none, 0, "there is nothing before the first or after the last");
     e = mimamsa_tree_diagram_clone(&c, &d);
     assert_eq(e == MIMAMSA_ERR_NONE && held(&c) == held(&d), 1, "a copy has as much");
+    e = mimamsa_tree_diagram_clone(&d, &d);
+    assert_eq(e == MIMAMSA_ERR_NONE && held(&c) == held(&d), 1, "... and of itself, what it had");
     mimamsa_tree_diagram_drop(&d);
     assert_eq(held(&d), 0, "dropped, it has nothing");
     mimamsa_tree_diagram_drop(&d);
@@ -354,6 +371,11 @@ fn from_an_owner() {
     e = e | mimamsa_vertex_to_json(&w, &out) | mimamsa_vertex_from_json(&w, out.ptr, out.len, 0);
     assert_eq(e == MIMAMSA_ERR_NONE && is_whole(&c) == 1 && w.particles.len == 4, 1, "built, copied, written and read");
     mimamsa_buf_drop(&out);
+    mimamsa_vertex_drop(&w);
+    mimamsa_tree_diagram_drop(&c);
+    e = mimamsa_vertex_add_particle(&w, SCALAR) | mimamsa_tree_diagram_add_vertex(&c, &w) | inner(&c, PHOTON, 0.0);
+    e = e | leg(&c, FERMION, 5.0, 0.0, 0.0, 5.0, 1);
+    assert_eq(e, MIMAMSA_ERR_NONE, "dropped, they are filled again, from the same owner");
     _mimamsa_region_drop(&r);
     assert_eq(fl_live_count(), live, "nothing of them came from elsewhere");
     return 0;

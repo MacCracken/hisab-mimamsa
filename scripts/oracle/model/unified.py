@@ -3,6 +3,7 @@
 1.0.1's formulas in 1.0.1's operation order, with its guards in its order and its messages. Where the truth gate found one
 wanting, the port's formula is here, marked with its row of ADR 007, and 1.0.1's is in v101.py.
 """
+import math
 from typing import NamedTuple
 
 from . import cosmology as CO
@@ -20,7 +21,11 @@ def bekenstein_bound(radius_m, energy_j):
         raise computation("bekenstein_bound: radius must be positive")
     if energy_j <= 0.0:
         raise computation("bekenstein_bound: energy must be positive")
-    return ensure_finite(2.0 * PI * K_B / (HBAR * C) * radius_m * energy_j, "bekenstein_bound")                # row A7
+    k = 2.0 * PI * K_B / (HBAR * C)
+    bound = k * radius_m * energy_j                                                                            # row A7
+    if bound == math.inf:                               # the radius by itself is enough for that, above 6.5e304 m
+        bound = k * energy_j * radius_m
+    return ensure_finite(bound, "bekenstein_bound")
 
 
 def holographic_bound(area_m2):
@@ -98,26 +103,37 @@ def _expansion(p, z):
     return rest, e2
 
 
+def _ratio(p, z, rest, e2):
+    """Ω_Λ/E², not yet held to [0, 1]. Where the rest of E² is an infinity it is q/(1 + q), and q is Ω_Λ divided by the rest's factors in
+    turn: an ordinary number beside a small curvature alone, past z of 10¹⁵⁴ (row A3)."""
+    if not math.isinf(rest):
+        return p.omega_lambda / e2
+    z1 = 1.0 + z
+    q = p.omega_lambda / ((p.omega_r * z1 + p.omega_m) * z1 + p.omega_k) / z1 / z1
+    return div(q, 1.0 + q)
+
+
 def entropy_ratio(p, z):
     """E² as cosmology's e2 has it: 1.0.1's own sum is 0 · ∞ past z of about 1e77 without radiation (row A3)."""
-    _, e2 = _expansion(p, z)
-    return ensure_finite(clamp(p.omega_lambda / e2, 0.0, 1.0), "entropy_ratio")
+    rest, e2 = _expansion(p, z)
+    return ensure_finite(clamp(_ratio(p, z, rest, e2), 0.0, 1.0), "entropy_ratio")
 
 
 def manifestation_intensity(p, z):
     """1 − Ω_Λ/E² is (E² − Ω_Λ)/E², which has no two nearly equal numbers in it as z → −1 (row A1)."""
-    rest, e2 = _expansion(p, z)
-    ratio = p.omega_lambda / e2
+    ratio = entropy_ratio(p, z)
     if ratio <= 0.5:
-        return ensure_finite(1.0 - clamp(ratio, 0.0, 1.0), "manifestation_intensity")
+        return ensure_finite(1.0 - ratio, "manifestation_intensity")
+    rest, e2 = _expansion(p, z)
     return ensure_finite(clamp(rest / e2, 0.0, 1.0), "manifestation_intensity")
 
 
 def manifestation_intensity_slope(p, z):
-    """|dI/dz| = (Ω_Λ/E²)(dE²/dz)/E², zero only where the exact ratio is clamped (row A3)."""
+    """|dI/dz| = (Ω_Λ/E²)(dE²/dz)/E², zero where the exact ratio is clamped (row A3), and where E² is an infinity: with densities of
+    any ordinary size it is then below the smallest normal double."""
+    ratio = entropy_ratio(p, z)
     rest, e2 = _expansion(p, z)
-    ratio = p.omega_lambda / e2
-    if ratio <= 0.0 or rest <= 0.0:
+    if ratio <= 0.0 or rest <= 0.0 or math.isinf(rest):
         return 0.0
     z1 = 1.0 + z
     de2_dz = ((4.0 * p.omega_r * z1 + 3.0 * p.omega_m) * z1 + 2.0 * p.omega_k) * z1

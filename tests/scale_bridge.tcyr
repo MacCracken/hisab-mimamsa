@@ -546,7 +546,8 @@ fn edges() {
         k = k + 1;
     }
     more[12] = 200.0;
-    assert_eq(_mimamsa_house_of(250.0, &more), 0, "twelve houses without width leave the first");
+    memset(&parts, 0, 96);
+    assert_eq(_mimamsa_house_of(250.0, &more, &parts), 0, "twelve houses without width leave the first");
     assert_eq(_mimamsa_web_environment_from_eigenvalues(&more, 9.0), 3, "of four eigenvalues three count");
     more[10] = 0.0 / 0.0;
     more[12] = 0.0 / 0.0;

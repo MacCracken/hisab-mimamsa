@@ -13,14 +13,14 @@ fn mimamsa_hawking_temperature(out, mass_kg: f64, err: *MimamsaError): i64 {
     #endif
     var e = _mimamsa_require_positive(mass_kg, "mass_kg", "hawking_temperature", err);
     if (e != MIMAMSA_ERR_NONE) { return e; }
-    var top: f64 = MIMAMSA_HBAR * _mimamsa_powi(MIMAMSA_C, 3);
+    var top: f64 = MIMAMSA_HBAR * _MIMAMSA_C3;
     var t: f64 = top / (8.0 * _MIMAMSA_PI * MIMAMSA_G * MIMAMSA_K_B) / mass_kg;
     return mimamsa_ensure_finite(out, t, "hawking_temperature", err);
 }
 
 # Planck's length squared, l_P² = ħG/c³ (m²).
 #must_use
-fn _mimamsa_planck_area(): f64 { return MIMAMSA_HBAR * MIMAMSA_G / _mimamsa_powi(MIMAMSA_C, 3); }
+fn _mimamsa_planck_area(): f64 { return MIMAMSA_HBAR * MIMAMSA_G / _MIMAMSA_C3; }
 
 # πk_B/l_P²: a horizon's entropy over its radius squared (J/(K m²)).
 #must_use
@@ -40,8 +40,11 @@ fn mimamsa_bekenstein_hawking_entropy(out, mass_kg: f64, err: *MimamsaError): i6
     return mimamsa_ensure_finite(out, _mimamsa_entropy_per_rs2() * rs * rs, "bekenstein_hawking_entropy", err);
 }
 
-# The time 5120πG²M³/(ħc⁴) (s) at `out` in which Hawking's radiation takes all of the mass. Multiplied by the mass three
-# times, so that M³ does not overflow (ADR 007 row A7).
+# The time 5120πG²M³/(ħc⁴) (s) at `out` in which Hawking's radiation takes all of the mass, by the usual estimate:
+# the hole is a black body of the horizon's area that radiates photons alone. It is right in its order of magnitude. By
+# Page's rates (2004, equation 15) photons and gravitons take the mass in 0.55 of it, and every other particle that is
+# light beside kT shortens it more: three massless neutrinos to 1/14 of it. Multiplied by the mass three times, so that
+# M³ does not overflow (ADR 007 row A7).
 fn mimamsa_evaporation_time(out, mass_kg: f64, err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
     _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::black_hole::evaporation_time");
@@ -49,7 +52,7 @@ fn mimamsa_evaporation_time(out, mass_kg: f64, err: *MimamsaError): i64 {
     #endif
     var e = _mimamsa_require_positive(mass_kg, "mass_kg", "evaporation_time", err);
     if (e != MIMAMSA_ERR_NONE) { return e; }
-    var k: f64 = 5120.0 * _MIMAMSA_PI * MIMAMSA_G * MIMAMSA_G / (MIMAMSA_HBAR * _mimamsa_powi(MIMAMSA_C, 4));
+    var k: f64 = 5120.0 * _MIMAMSA_PI * MIMAMSA_G * MIMAMSA_G / (MIMAMSA_HBAR * _MIMAMSA_C4);
     return mimamsa_ensure_finite(out, k * mass_kg * mass_kg * mass_kg, "evaporation_time", err);
 }
 
@@ -61,11 +64,11 @@ fn mimamsa_surface_gravity(out, mass_kg: f64, err: *MimamsaError): i64 {
     #endif
     var e = _mimamsa_require_positive(mass_kg, "mass_kg", "surface_gravity", err);
     if (e != MIMAMSA_ERR_NONE) { return e; }
-    var g: f64 = _mimamsa_powi(MIMAMSA_C, 4) / (4.0 * MIMAMSA_G * mass_kg);
+    var g: f64 = _MIMAMSA_C4 / (4.0 * MIMAMSA_G * mass_kg);
     return mimamsa_ensure_finite(out, g, "surface_gravity", err);
 }
 
-# What the functions above, and mimamsa_schwarzschild_radius, give for one mass.
+# What the functions above, and mimamsa_schwarzschild_radius, give for one mass. The lifetime is an estimate, as there.
 struct MimamsaBlackHoleProperties {
     mass_kg: f64;
     radius_m: f64;

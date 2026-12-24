@@ -103,8 +103,15 @@ def regular_term(m, half_t, e):
     return -2.0 * sin((e + m) * half_t) * s / (e + m)
 
 
+def cutoff_log(m, e_max):
+    """ln((Λ − m)/(Λ + m)): of the quotient as it is below ½, where ln_1p would add 1 to a number near −1, and by ln_1p above, where the
+    quotient is near 1 (row A4)."""
+    q = (e_max - m) / (e_max + m)
+    return ln(q) if q < 0.5 else ln_1p(-2.0 * m / (e_max + m))
+
+
 def scalar_propagator_position_space(mass_gev, time_separation, n_points, e_max):
-    """The cutoff's logarithm by ln_1p (row A4), and the sum Neumaier's (row A5)."""
+    """The cutoff's logarithm by the better of its two forms (row A4), and the sum Neumaier's (row A5)."""
     position_space_guards(mass_gev, time_separation, n_points, e_max)
     m, half_t = mass_gev, 0.5 * time_separation
     de = e_max / float(n_points)
@@ -116,7 +123,7 @@ def scalar_propagator_position_space(mass_gev, time_separation, n_points, e_max)
         total = t
     regular = 2.0 * (total + lost) * de
     cos_mt = cos(m * time_separation)
-    pv = regular + cos_mt * ln_1p(-2.0 * m / (e_max + m)) / m
+    pv = regular + cos_mt * cutoff_log(m, e_max) / m
     return ensure_finite_complex((div(cos_mt, 2.0 * m), pv / (2.0 * PI)), "scalar_propagator_position_space")
 
 
@@ -165,12 +172,16 @@ def _run_steps(n_steps, context):
 
 
 def _run(context, rate, denominator, alpha_0, mu_0, mu, n_steps):
-    """hisab 3.6.0's RK4, whose compensated sum 1.4.0 had wrong (row A14). A state that overflows comes back as the infinity it is, and is
-    refused here as any result is (row 15)."""
-    if denominator(log_ratio(mu, mu_0)) <= 0.0:
+    """hisab 3.6.0's RK4, whose compensated sum 1.4.0 had wrong (row A14). One that has stepped to 0 or below it is no
+    coupling (row A20), and may have run on to −∞, which hisab returns as it is (row 15). The slope does not depend on ln μ,
+    so the run is from 0 to ln(μ/μ₀) (row A21)."""
+    span = log_ratio(mu, mu_0)
+    if denominator(span) <= 0.0:
         raise divergence(context, "one-loop Landau pole between mu_0 and mu")
-    a = H.rk4_steps(lambda _t, a: rate(a), ln(mu_0), alpha_0, ln(mu), n_steps)
+    a = H.rk4_steps(lambda _t, a: rate(a), 0.0, alpha_0, span, n_steps)
     assert a is not None, "hisab refuses only what the checks above have refused"
+    if a <= 0.0:                                                                                # −∞ too
+        raise computation(f"{context}: n_steps is too small: the coupling came to 0 or below")
     return ensure_finite(a, context)
 
 
@@ -205,8 +216,8 @@ def running_coupling_qcd_analytic(alpha_s_0, mu_0, mu, n_f):
     require_flavours(n_f, context)
     b0 = (33.0 - 2.0 * float(n_f)) / 3.0
     denom = 1.0 + b0 * alpha_s_0 * log_ratio(mu, mu_0) / (2.0 * PI)
-    if denom <= 0.0:
-        raise divergence(context, "infrared Landau pole encountered")
+    if denom <= 0.0:                                                         # below μ₀, or above it for 17 flavours and more: ADR 007 row 24
+        raise divergence(context, f"{'infrared' if b0 > 0.0 else 'ultraviolet'} Landau pole encountered")
     return ensure_finite(alpha_s_0 / denom, context)
 
 
@@ -346,11 +357,17 @@ def _cross_section_guards(context, amplitude_sq, s):
         raise computation(f"{context}: s must be positive")
 
 
+def _cross_section(amplitude_sq, s, k):
+    """|M|²/(k s): by s first, so that k s does not overflow, and by k first where |M|²/s would (row A7)."""
+    sigma = amplitude_sq / s / k
+    return sigma if sigma != math.inf else amplitude_sq / k / s
+
+
 def differential_cross_section_2to2(amplitude_sq, s):
     _cross_section_guards("differential_cross_section_2to2", amplitude_sq, s)
-    return ensure_finite(amplitude_sq / s / (64.0 * PI * PI), "differential_cross_section_2to2")               # row A7
+    return ensure_finite(_cross_section(amplitude_sq, s, 64.0 * PI * PI), "differential_cross_section_2to2")
 
 
 def total_cross_section_2to2_massless(amplitude_sq, s):
     _cross_section_guards("total_cross_section_2to2_massless", amplitude_sq, s)
-    return ensure_finite(amplitude_sq / s / (16.0 * PI), "total_cross_section_2to2_massless")                  # row A7
+    return ensure_finite(_cross_section(amplitude_sq, s, 16.0 * PI), "total_cross_section_2to2_massless")

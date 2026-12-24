@@ -11,7 +11,8 @@ fn density(): f64 {
     return f64_abs(x);
 }
 
-# Fills `p` with a universe: Planck's, or a random one, closed with Ω_Λ half of the time.
+# Fills `p` with a universe: Planck's, one of matter and Ω_Λ that has just bounced or almost, or a random one, closed
+# with Ω_Λ half of the time.
 fn universe(p: *MimamsaCosmologicalParameters): i64 {
     mimamsa_cosmological_parameters_planck2018(p);
     if (below(8) == 0) { return 0; }
@@ -22,6 +23,13 @@ fn universe(p: *MimamsaCosmologicalParameters): i64 {
     p.omega_r = density() / 1000.0;
     p.omega_lambda = density();
     p.omega_k = density() / 2.0;
+    if (below(8) == 0) {
+        p.omega_m = 0.5;
+        p.omega_r = 0.0;
+        p.omega_lambda = 2.0 + sized(0 - below(20));                # H² reaches 0 at an Ω_Λ of 2
+        p.omega_k = 0.5 - p.omega_lambda;
+        return 0;
+    }
     if (below(2) == 0) { p.omega_lambda = 1.0 - p.omega_m - p.omega_r - p.omega_k; }
     return 0;
 }

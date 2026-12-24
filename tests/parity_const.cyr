@@ -10,12 +10,28 @@ fn _par_const(p, n): (i64, i64) {
         x = _MIMAMSA_PI;
         return (1, load64(&x));
     }
+    if (_par_eq(p, n, "std::f64::LN_2") == 1) {
+        x = _MIMAMSA_LN_2;
+        return (1, load64(&x));
+    }
     if (_par_eq(p, n, "constants.rs::C") == 1) {
         x = MIMAMSA_C;
         return (1, load64(&x));
     }
     if (_par_eq(p, n, "constants.rs::C2") == 1) {
         x = MIMAMSA_C2;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "constants.rs::C3") == 1) {
+        x = _MIMAMSA_C3;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "constants.rs::C4") == 1) {
+        x = _MIMAMSA_C4;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "constants.rs::C5") == 1) {
+        x = _MIMAMSA_C5;
         return (1, load64(&x));
     }
     if (_par_eq(p, n, "constants.rs::G") == 1) {
@@ -116,6 +132,14 @@ fn _par_const(p, n): (i64, i64) {
     }
     if (_par_eq(p, n, "unified/scale_bridge.rs::ASPECT_ORB") == 1) {
         x = _MIMAMSA_ASPECT_ORB;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "unified/scale_bridge.rs::LOG10_2400") == 1) {
+        x = _MIMAMSA_LOG10_2400;
+        return (1, load64(&x));
+    }
+    if (_par_eq(p, n, "unified/scale_bridge.rs::LOG10_50000") == 1) {
+        x = _MIMAMSA_LOG10_50000;
         return (1, load64(&x));
     }
     return (0, 0);

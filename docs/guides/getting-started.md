@@ -3,7 +3,9 @@
 ## Use it
 
 Add the bundle to your `cyrius.cyml` and call it. The [migration guide](migration-2.0.md#getting-the-library) has the manifest and a first
-program, and says what each part of the Rust crate became.
+program, and says what each part of the Rust crate became. How to get the
+[message of a refusal](migration-2.0.md#results-and-errors-rows-2-3-14-17), [JSON](migration-2.0.md#text-and-json-rows-13-16-18-19) and the
+[log](migration-2.0.md#logging-rows-10-20-21-23) is there too.
 
 ```cyrius
 var x: f64 = 0.0;
@@ -16,7 +18,8 @@ fmt_float(x / 1000.0, 3);                     # 2.954
 println(" km: the horizon of a black hole of one solar mass");
 ```
 
-Every function of cosmology takes the parameters of a universe. There is a preset, Planck's of 2018, and a record of your own is five numbers:
+A function of cosmology whose result depends on the universe takes its parameters. There is a preset, Planck's of 2018, and a record of your own is
+five numbers:
 
 ```cyrius
 var planck: MimamsaCosmologicalParameters;
@@ -40,7 +43,24 @@ fmt_float(d / (1000.0 * MIMAMSA_MPC_IN_KM), 0);          # 5872.0
 println(" Mpc to z = 1");
 ```
 
-Two couplings, from the values measured at the Z boson's mass to 1 TeV:
+A lens takes the distance from the lens to the source as the difference of the other two, which angular diameter distances do not allow. For a
+lens at a redshift in a flat universe, give it both comoving distances over 1 + z of the lens:
+
+```cyrius
+var planck: MimamsaCosmologicalParameters;
+mimamsa_cosmological_parameters_planck2018(&planck);
+var lens: f64 = 0.0;
+var source: f64 = 0.0;
+if (mimamsa_comoving_distance(&lens, &planck, 0.5, 1000, 0) != MIMAMSA_ERR_NONE) { return 1; }
+if (mimamsa_comoving_distance(&source, &planck, 2.0, 1000, 0) != MIMAMSA_ERR_NONE) { return 1; }
+var density: f64 = 0.0;
+if (mimamsa_critical_surface_density(&density, lens / 1.5, source / 1.5, 0) != MIMAMSA_ERR_NONE) { return 1; }
+fmt_float(density, 2);                        # 4.22
+println(" kg/m² bends a source at z = 2 into several images, at z = 0.5");
+```
+
+Two couplings, from the values measured at the Z boson's mass to 1 TeV, at one loop: α with the electron's loop alone, and α_s with the number of
+flavours you give.
 
 ```cyrius
 var a: f64 = 0.0;
@@ -59,12 +79,18 @@ and the gates compare the two on three targets:
 cyrius build docs/examples/cosmology.cyr build/cosmology && ./build/cosmology
 ```
 
-**Units.** Relativity, cosmology and the Casimir functions are in SI: metres, seconds, kilograms, kelvins and joules, with H₀ alone in km/s/Mpc.
-Quantum fields are in natural units, GeV ([ADR 002](../adr/002-natural-units-in-qft.md)). Angles in the scale bridge are in degrees. A parameter's
-name or its function's comment in `src/` says which.
+**Units.** Relativity, cosmology, the entropies, and of the vacuum the zero-point energies and the Casimir functions are in SI: metres, seconds,
+kilograms, kelvins and joules. The `h0` of a universe alone is in km/s/Mpc, as `MIMAMSA_H0_KM_S_MPC` is: `MIMAMSA_H0`, and every H that a function
+takes or gives, is in s⁻¹. The rest of quantum fields is in natural units, GeV
+([ADR 002](../adr/002-natural-units-in-qft.md)). Angles in the scale bridge are in degrees. A parameter's name or its function's comment in `src/`
+says which.
 
 **Steps.** A function with an `n` integrates by that many steps, and the error is yours to choose. 100 steps of a distance or an age are accurate to
-about 10⁻⁷ up to z = 1100.
+about 10⁻⁷ up to z = 1100 in Planck's universe and those like it. A closed one that all but stopped on the way takes more: with Ω_m = 0.3 and
+Ω_Λ = 1.71, 100 steps are off by almost 10⁻³ in the age and the comoving distance and by 6·10⁻³ in the other three, and 400 by 4·10⁻¹⁰ at most.
+Double `n` until the result holds. A coupling run by steps needs ten times |β(α)/α · ln(μ/μ₀)| of them for 2·10⁻⁶, with the larger of the two ends for
+α: with 5 flavours, α_s from the Z boson's mass takes 47 to 10¹⁶ GeV, and 19 down to 1 GeV. Its closed form needs none. A count is an integer:
+`1000.0` for `1000` is 4.7·10¹⁸ steps, and Cyrius does not warn.
 
 ## Work on it
 

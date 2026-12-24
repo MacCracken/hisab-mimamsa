@@ -2,7 +2,8 @@
 # known metrics (relativity/metric.rs).
 # spec: relativity/metric.rs
 #
-# SI units: masses in kg, radii in m. A negative mass is refused; a mass of 0 is flat spacetime, with r_s = 0.
+# SI units: masses in kg, radii in m. A negative mass is refused; a mass of 0 is flat spacetime, with r_s = 0. A radius
+# of 0 or below is refused as one inside the horizon is, with the same code and text, around no mass too: as in 1.0.1.
 
 # r_s = 2GM/c² at `out`.
 fn mimamsa_schwarzschild_radius(out, mass_kg: f64, err: *MimamsaError): i64 {
@@ -79,7 +80,8 @@ fn mimamsa_photon_sphere_radius(out, mass_kg: f64, err: *MimamsaError): i64 {
 
 # √(GM/r)/√(1 − r_s/r) at `out`: the speed of a circular orbit at the radius r, as one at rest there measures it. There
 # is such an orbit only outside the photon sphere, r > 1.5r_s, where the speed goes to c; at or inside it is
-# MIMAMSA_ERR_SINGULARITY. It is stable from r = 3r_s on.
+# MIMAMSA_ERR_SINGULARITY. It is stable from r = 3r_s on. Where GM or GM/r is no normal f64 the roots are taken apart
+# (ADR 007 row A7), and only there: beside the photon sphere they can give c itself.
 fn mimamsa_schwarzschild_orbital_velocity(out, mass_kg: f64, r: f64, err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
     _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::metric::schwarzschild_orbital_velocity");
@@ -105,7 +107,12 @@ fn mimamsa_schwarzschild_orbital_velocity(out, mass_kg: f64, r: f64, err: *Mimam
         var text = "r={:.3e}: no timelike circular orbit at or inside the photon sphere (r_ph={:.3e})";
         return _mimamsa_fail(err, MIMAMSA_ERR_SINGULARITY, text, r, r_ph);
     }
-    var newton: f64 = f64_sqrt(MIMAMSA_G * mass_kg / r);
+    var pull: f64 = MIMAMSA_G * mass_kg;
+    var square: f64 = pull / r;
+    var newton: f64 = f64_sqrt(square);
+    if (load64(&pull) >> 52 == 0 || load64(&square) >> 52 == 0) {
+        newton = f64_sqrt(MIMAMSA_G) * (f64_sqrt(mass_kg) / f64_sqrt(r));
+    }
     var rate: f64 = f64_sqrt(1.0 - rs / r);
     return mimamsa_ensure_finite(out, newton / rate, "schwarzschild_orbital_velocity", err);
 }
@@ -114,9 +121,9 @@ fn mimamsa_schwarzschild_orbital_velocity(out, mass_kg: f64, r: f64, err: *Mimam
 
 # A metric's signature: 1.0.1's MetricSignature. Append-only, compared as integers.
 enum MimamsaMetricSignature {
-    # (−+++), this library's own.
+    # (−+++), as src/lorentz.cyr has it.
     MIMAMSA_METRIC_SIGNATURE_MOSTLY_PLUS = 0;
-    # (+−−−), particle physics'.
+    # (+−−−), particle physics': as src/quantum_field.cyr has it.
     MIMAMSA_METRIC_SIGNATURE_MOSTLY_MINUS = 1;
 }
 

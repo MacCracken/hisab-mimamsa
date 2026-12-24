@@ -11,6 +11,9 @@
 # π, Rust's std::f64::consts::PI.
 const _MIMAMSA_PI = 3.141592653589793;
 
+# ln 2, Rust's std::f64::consts::LN_2: the nats in a bit.
+const _MIMAMSA_LN_2 = 0.6931471805599453;
+
 # ── constants.rs ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # The speed of light in vacuum (m/s). CODATA 2018 (and 2022), exact.
@@ -18,6 +21,15 @@ const MIMAMSA_C = 299792458.0;
 
 # The speed of light squared (m²/s²). CODATA 2018 (and 2022), exact.
 const MIMAMSA_C2 = 89875517873681760.0;
+
+# c³ (m³/s³), rounded once, as _mimamsa_powi gives it.
+const _MIMAMSA_C3 = 26944002417373990000000000.0;
+
+# c⁴ (m⁴/s⁴), as c³.
+const _MIMAMSA_C4 = 8077608713062490000000000000000000.0;
+
+# c⁵ (m⁵/s⁵), as c³.
+const _MIMAMSA_C5 = 2421606170851220800000000000000000000000000.0;
 
 # The gravitational constant (m³ kg⁻¹ s⁻²). CODATA 2018; 2022 has the same value.
 const MIMAMSA_G = 0.000000000066743;
@@ -81,8 +93,8 @@ const _MIMAMSA_PLANCK2018_OMEGA_R = 0.00009209605450980756;
 
 # ── quantum_field/mod.rs ─────────────────────────────────────────────────────────────────────────────────────────────
 
-# The largest component a four-momentum may have (GeV), √(f64::MAX): its square cannot overflow. It is 1.34e+154,
-# whose decimal is 157 characters long, so its bits stand here.
+# The largest component a four-momentum may have (GeV), just under √(f64::MAX): its square cannot overflow. It is
+# 1.34e+154, whose decimal is 157 characters long, so its bits stand here.
 var _MIMAMSA_MAX_MOMENTUM_COMPONENT: f64 = 0x5FEFFB3ABD82527B;
 
 # ── quantum_field/propagator.rs ──────────────────────────────────────────────────────────────────────────────────────
@@ -92,8 +104,8 @@ const MIMAMSA_DEFAULT_EPSILON = 0.0000000001;
 
 # ── relativity/lorentz.rs ────────────────────────────────────────────────────────────────────────────────────────────
 
-# The largest component a four-vector may have, √(f64::MAX)/2: three squares of it cannot overflow. It is 6.7e+153,
-# whose decimal is 156 characters long, so its bits stand here.
+# The largest component a four-vector may have, just under √(f64::MAX)/2: three squares of it cannot overflow. It is
+# 6.7e+153, whose decimal is 156 characters long, so its bits stand here.
 var _MIMAMSA_MAX_COMPONENT: f64 = 0x5FDFFB3ABD82527B;
 
 # The size of a four-vector's largest component above which mimamsa_four_vector_interval_type divides it by the scale,
@@ -111,8 +123,14 @@ var _MIMAMSA_INTERVAL_SCALE: f64 = 0x6570000000000000;
 
 # ── unified/scale_bridge.rs ──────────────────────────────────────────────────────────────────────────────────────────
 
-# How far from an exact angle an aspect still counts (degrees).
+# An aspect counts where it is less than this far from an exact angle (degrees).
 const _MIMAMSA_ASPECT_ORB = 8.0;
+
+# log₁₀ of 2,400 K, the cool end of a star's heat at Scale 4.
+const _MIMAMSA_LOG10_2400 = 3.380211241711606;
+
+# log₁₀ of 50,000 K, the hot end.
+const _MIMAMSA_LOG10_50000 = 4.698970004336019;
 
 # The element of each sign of the zodiac, from Aries on: 0 fire, 1 earth, 2 air, 3 water.
 var _MIMAMSA_SIGN_ELEMENT: i64[12] = {0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3};

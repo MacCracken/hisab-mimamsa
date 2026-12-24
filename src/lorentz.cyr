@@ -6,7 +6,17 @@
 # its signature is (−+++). A speed of c or more is refused as MIMAMSA_ERR_SUPERLUMINAL, but for mimamsa_beta, which only
 # divides, and mimamsa_velocity_addition, which takes c itself.
 
-# γ = 1/√(1 − v²/c²) at `out`. (1 − β)(1 + β) keeps its digits as β goes to 1, where 1 − β² cancels.
+# 1 − v/c for |v| of c at most, with all its digits. From half of c on, c − v is exact, and v/c is not: beside c its
+# rounding is a large part of what is left (ADR 007 row A16).
+#must_use
+#inline
+fn _mimamsa_less_beta(v: f64): f64 {
+    var beta: f64 = v / MIMAMSA_C;
+    if (beta < 0.5) { return 1.0 - beta; }     # lit: from here on c − v is exact
+    return (MIMAMSA_C - v) / MIMAMSA_C;
+}
+
+# γ = 1/√(1 − v²/c²) at `out`, as 1/√((1 − v/c)(1 + v/c)): 1 − v²/c² would cancel beside c.
 fn mimamsa_lorentz_factor(out, v: f64, err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
     _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lorentz::lorentz_factor");
@@ -22,7 +32,8 @@ fn mimamsa_lorentz_factor(out, v: f64, err: *MimamsaError): i64 {
         #endif
         return _mimamsa_fail_value(err, MIMAMSA_ERR_SUPERLUMINAL, v);
     }
-    var root: f64 = f64_sqrt((1.0 - beta) * (1.0 + beta));
+    var back: f64 = -v;
+    var root: f64 = f64_sqrt(_mimamsa_less_beta(v) * _mimamsa_less_beta(back));
     return mimamsa_ensure_finite(out, 1.0 / root, "lorentz_factor", err);
 }
 
@@ -108,7 +119,8 @@ fn mimamsa_relativistic_momentum(out, mass_kg: f64, v: f64, err: *MimamsaError):
 }
 
 # (u + v)/(1 + uv/c²) at `out`, the speeds u and v along one line added. Both are at most c. c and any other speed give
-# c exactly, no sum passes c (ADR 007 row A8), and c and −c have none.
+# c exactly, no sum passes c (ADR 007 row A8), and c and −c have none. Two opposite speeds beside c keep their digits
+# (row A16).
 fn mimamsa_velocity_addition(out, u: f64, v: f64, err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
     _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lorentz::velocity_addition");
@@ -129,8 +141,16 @@ fn mimamsa_velocity_addition(out, u: f64, v: f64, err: *MimamsaError): i64 {
         if (f64_abs(u) == MIMAMSA_C) { return mimamsa_ensure_finite(out, u, "velocity_addition", err); }
         if (f64_abs(v) == MIMAMSA_C) { return mimamsa_ensure_finite(out, v, "velocity_addition", err); }
     }
+    var share: f64 = u * v / MIMAMSA_C2;
+    var below: f64 = 1.0 + share;
+    if (share < -0.5) {     # lit: from here on both are above c/2
+        # A small difference. With a = 1 − |u|/c and b = 1 − |v|/c it is a + b − ab, which is none.
+        var a: f64 = _mimamsa_less_beta(f64_abs(u));
+        var b: f64 = _mimamsa_less_beta(f64_abs(v));
+        below = a + b - a * b;
+    }
     var sum: f64 = 0.0;     # lit: the out-pointer's start
-    e = mimamsa_ensure_finite(&sum, (u + v) / (1.0 + u * v / MIMAMSA_C2), "velocity_addition", err);
+    e = mimamsa_ensure_finite(&sum, (u + v) / below, "velocity_addition", err);
     if (e != MIMAMSA_ERR_NONE) { return e; }
     var least: f64 = -MIMAMSA_C;
     return mimamsa_ensure_finite(out, _mimamsa_clamp(sum, least, MIMAMSA_C), "velocity_addition", err);
@@ -153,7 +173,9 @@ fn mimamsa_doppler_factor(out, v: f64, err: *MimamsaError): i64 {
         #endif
         return _mimamsa_fail_value(err, MIMAMSA_ERR_SUPERLUMINAL, v);
     }
-    return mimamsa_ensure_finite(out, f64_sqrt((1.0 - beta) / (1.0 + beta)), "doppler_factor", err);
+    var back: f64 = -v;
+    var ratio: f64 = _mimamsa_less_beta(v) / _mimamsa_less_beta(back);
+    return mimamsa_ensure_finite(out, f64_sqrt(ratio), "doppler_factor", err);
 }
 
 # ── four-vectors ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -161,21 +183,22 @@ fn mimamsa_doppler_factor(out, v: f64, err: *MimamsaError): i64 {
 # A four-vector (ct, x, y, z) of Minkowski space.
 struct MimamsaFourVector { ct: f64; x: f64; y: f64; z: f64; }
 
-# Makes `out` the four-vector of these components, each finite and none above √(f64::MAX)/2 in size, so that three
-# squares of them cannot overflow.
+# Makes `out` the four-vector of these components, each finite and none above 6.7·10¹⁵³ in size, just under
+# √(f64::MAX)/2, so that three squares of them cannot overflow.
 fn mimamsa_four_vector_new(out: *MimamsaFourVector, ct: f64, x: f64, y: f64, z: f64, err: *MimamsaError): i64 {
-    var made: MimamsaFourVector;
-    mimamsa_four_vector_new_unchecked(&made, ct, x, y, z);
-    var e = mimamsa_require_all_finite(&made, 4, "FourVector::new", err);
-    if (e != MIMAMSA_ERR_NONE) { return e; }
-    if (_mimamsa_four_vector_size(&made) > _MIMAMSA_MAX_COMPONENT) {
-        #ifdef MIMAMSA_LOGGING
-        _mimamsa_event(SK_WARN, "hisab_mimamsa::relativity::lorentz", "FourVector component magnitude too large",
-          "ct={:?} x={:?} y={:?} z={:?}", ct, x, y, z);
-        #endif
-        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "FourVector component magnitude too large");
+    var most: f64 = _MIMAMSA_MAX_COMPONENT;
+    # No NaN and no infinity is within the bound, so for a success these four comparisons are all the checks.
+    if (f64_abs(ct) <= most && f64_abs(x) <= most && f64_abs(y) <= most && f64_abs(z) <= most) {
+        return mimamsa_four_vector_new_unchecked(out, ct, x, y, z);
     }
-    return mimamsa_four_vector_new_unchecked(out, ct, x, y, z);
+    var e = _mimamsa_require_both_finite(ct, x, "FourVector::new", err);
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_require_both_finite(y, z, "FourVector::new", err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_event(SK_WARN, "hisab_mimamsa::relativity::lorentz", "FourVector component magnitude too large",
+      "ct={:?} x={:?} y={:?} z={:?}", ct, x, y, z);
+    #endif
+    return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "FourVector component magnitude too large");
 }
 
 # Makes `out` the four-vector of these components, whatever they are. Returns MIMAMSA_ERR_NONE.
@@ -220,7 +243,9 @@ enum MimamsaIntervalType {
 
 # The MIMAMSA_INTERVAL_TYPE_* of `p`: timelike where s² < 0, spacelike where s² > 0, and lightlike where |s²| is at most
 # 10⁻¹² of the sum of the four squares. The class does not depend on the unit of the components, so a vector whose
-# squares would leave the range of an f64 is scaled by 2^±600 first (ADR 007 row A10).
+# squares would leave the range of an f64 is scaled by 2^±600 first (ADR 007 row A10). A vector with an infinity or a
+# NaN in it, which only mimamsa_four_vector_new_unchecked and the bare fields can make, is given as lightlike, as in
+# 1.0.1, and that says nothing about it.
 #must_use
 fn mimamsa_four_vector_interval_type(p: *MimamsaFourVector): i64 {
     var q: MimamsaFourVector;
@@ -248,6 +273,20 @@ fn mimamsa_four_vector_interval_type(p: *MimamsaFourVector): i64 {
     return MIMAMSA_INTERVAL_TYPE_LIGHTLIKE;
 }
 
+# a − (v/c)b for |v| below c. Where that is a small difference beside c, as it is for light, it is taken as a − b and
+# (1 − v/c)b, which keep their digits (ADR 007 row A16).
+#must_use
+fn _mimamsa_less_share(a: f64, b: f64, v: f64): f64 {
+    var beta: f64 = v / MIMAMSA_C;
+    var rest: f64 = a - beta * b;
+    if (f64_abs(beta) > 0.5 && f64_abs(rest) < 0.5 * f64_abs(a)) {     # lit: elsewhere β will do
+        var along: f64 = b;
+        if (v < 0.0) { along = -b; }     # lit: a sign
+        rest = a - along + _mimamsa_less_beta(f64_abs(v)) * along;
+    }
+    return rest;
+}
+
 # Makes `out`, which may be `p`, the four-vector `p` as one sees it who moves along x at v. A component that would pass
 # the bound of mimamsa_four_vector_new is refused as it is there.
 fn mimamsa_four_vector_boost_x(out: *MimamsaFourVector, p: *MimamsaFourVector, v: f64, err: *MimamsaError): i64 {
@@ -259,8 +298,9 @@ fn mimamsa_four_vector_boost_x(out: *MimamsaFourVector, p: *MimamsaFourVector, v
     var e = mimamsa_require_finite(v, "boost_x", err);
     if (e == MIMAMSA_ERR_NONE) { e = mimamsa_lorentz_factor(&gamma, v, err); }
     if (e != MIMAMSA_ERR_NONE) { return e; }
-    var beta: f64 = v / MIMAMSA_C;
-    return mimamsa_four_vector_new(out, gamma * (p.ct - beta * p.x), gamma * (p.x - beta * p.ct), p.y, p.z, err);
+    var ct: f64 = _mimamsa_less_share(p.ct, p.x, v);
+    var x: f64 = _mimamsa_less_share(p.x, p.ct, v);
+    return mimamsa_four_vector_new(out, gamma * ct, gamma * x, p.y, p.z, err);
 }
 
 # ── JSON ────────────────────────────────────────────────────────────────────────────────────────────────────────────

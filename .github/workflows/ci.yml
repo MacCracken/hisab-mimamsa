@@ -17,9 +17,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # CI is the gate: it runs scripts/gates.sh whole, on the three targets, as the maintainer does, in its four parts, each on a runner of
-# its own. The gate's `reference` part fails if the list below is not every part it has. Three things need what a runner has not, and
+# its own. The gate's `reference` part fails if the list below is not every part it has. Four things need what a runner has not, and
 # the log names each: the checks against the published sources (fetched once by hand), src/crmath_ext.cyr against a checkout of falak,
-# and the upstream ledger's look into the checkouts beside this one. (brahmanda's workflow, re-pointed.)
+# the model's text of an f64 against the serde_json fixture in a checkout of bayan, and the upstream ledger's look into the checkouts
+# beside this one. (brahmanda's workflow, re-pointed.)
 jobs:
   gates:
     name: Gates, ${{ matrix.part }}
@@ -52,13 +53,14 @@ jobs:
 
       - name: Install Cyrius toolchain
         # The cyrius.cyml [package].cyrius pin is the single source of truth for the toolchain version: never hardcode it here.
-        # scripts/install.sh of the cyrius repository is the supported entry point.
+        # scripts/install.sh of the cyrius repository is the supported entry point: the pinned tag's, as its own cyriusly takes it, and to
+        # a file, because a fetch that fails is lost in a pipe.
         run: |
           set -e
           CYRIUS_VERSION="$(grep '^cyrius = ' cyrius.cyml | head -1 | sed 's/cyrius = "\(.*\)"/\1/')"
           echo "Installing Cyrius $CYRIUS_VERSION"
-          curl -sSf https://raw.githubusercontent.com/MacCracken/cyrius/main/scripts/install.sh | \
-            CYRIUS_VERSION="$CYRIUS_VERSION" sh
+          curl -sSf "https://raw.githubusercontent.com/MacCracken/cyrius/$CYRIUS_VERSION/scripts/install.sh" -o "$RUNNER_TEMP/install.sh"
+          CYRIUS_VERSION="$CYRIUS_VERSION" sh "$RUNNER_TEMP/install.sh"
           echo "$HOME/.cyrius/bin" >> "$GITHUB_PATH"
 
       - name: Gates, ${{ matrix.part }}

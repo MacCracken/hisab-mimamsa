@@ -68,6 +68,30 @@ fn refused() {
     assert_eq(mimamsa_four_momentum_new(&p, 0.0, 0.0, 0.0, -past, 0), MIMAMSA_ERR_COMPUTATION, "... on either side");
     assert_eq(mimamsa_four_momentum_new(&p, 0.0 / 0.0, 0.0, 0.0, 0.0, 0), MIMAMSA_ERR_NON_FINITE, "a NaN");
     assert_eq(mimamsa_four_momentum_new(&p, 0.0, 1.0 / 0.0, 0.0, 0.0, 0), MIMAMSA_ERR_NON_FINITE, "an infinity");
+    var err: MimamsaError;
+    mimamsa_error_init(&err, 0);
+    var refusals = 0;
+    var k = 0;
+    while (k < 4) {                                         # each of the four, and the first of several
+        var bad: f64[4];
+        four(&bad, 0.0, 0.0, 0.0, 0.0);
+        bad[k] = -past;
+        var e = mimamsa_four_momentum_new(&p, bad[0], bad[1], bad[2], bad[3], 0);
+        refusals = refusals + (e == MIMAMSA_ERR_COMPUTATION);
+        var none: f64 = -1.0 / 0.0;
+        four(&bad, none, none, none, none);
+        var i = 0;
+        while (i < k) {
+            bad[i] = past;
+            i = i + 1;
+        }
+        bad[k] = 1.0 / 0.0;
+        e = mimamsa_four_momentum_new(&p, bad[0], bad[1], bad[2], bad[3], &err);
+        refusals = refusals + (e == MIMAMSA_ERR_NON_FINITE && err.value > 0.0);
+        k = k + 1;
+    }
+    assert_eq(refusals, 8, "... in each place, and the first that is not finite is named");
+    mimamsa_error_drop(&err);
     assert(p.e == 7.0 && p.pz == 7.0, "... with nothing written");
     assert_eq(mimamsa_four_momentum_new(&p, most, -most, 0.0, 0.0, 0), MIMAMSA_ERR_NONE, "the bound itself is taken");
     assert_eq(mimamsa_four_momentum_add(&p, &p, &p, 0), MIMAMSA_ERR_COMPUTATION, "... and twice it is not");

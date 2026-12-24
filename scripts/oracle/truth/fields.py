@@ -6,7 +6,7 @@ one unit charge for QED. The vacuum sums and the bounds are written from their d
 import published as P
 
 from .gravity import C, G, HBAR, KB, const, e2, fail, schwarzschild_radius, bekenstein_hawking_entropy
-from .real import Real, cos, log, log1p, pi, sin, sqrt
+from .real import Real, atanh, cos, log, log1p, pi, sin, sqrt
 
 
 # ── momenta and propagators ─────────────────────────────────────────────────────────────────────────────────────────
@@ -48,8 +48,8 @@ def tree_level_amplitude(kinds, *a):
 
 
 def position_space(m, t, big, n):
-    """1.0.1's documented rule: the pole's cos(mt)/2m, and the principal value as n midpoints of the regular part on [0, Λ] plus
-    the cutoff's logarithm."""
+    """∫ dE/2π e^(−iEt) i/(E² − m² + i0) over |E| < Λ, the propagator of zero momentum, by 1.0.1's documented rule: the pole's cos(mt)/2m,
+    and the principal value as n midpoints of the regular part on [0, Λ] plus the cutoff's logarithm."""
     m, t, big = map(Real, (m, t, big))
     if not (m > 0 and big > m):
         fail("the cutoff does not exceed the mass")
@@ -57,7 +57,7 @@ def position_space(m, t, big, n):
     for k in range(n):
         e = (k + Real("0.5")) * step
         total = total + regular_part(m, t, e)
-    pv = 2 * total * step + cos(m * t) * log((big - m) / (big + m)) / m
+    pv = 2 * total * step - 2 * cos(m * t) * atanh(m / big) / m             # ln((Λ − m)/(Λ + m)), whose own quotient is 1 for a large Λ
     return cos(m * t) / (2 * m), pv / (2 * pi())
 
 
@@ -87,7 +87,8 @@ def running(k, a0, mu0, mu):
 
 
 def running_rk4(k, a0, mu0, mu, n):
-    """The classical Runge-Kutta rule for that equation, n steps in ln μ, without rounding."""
+    """The classical Runge-Kutta rule for that equation, n steps in ln μ, without rounding. A coupling is above 0 short of the pole, so a
+    rule that has stepped to 0 or below it has no result."""
     h, a = (log(Real(mu)) - log(Real(mu0))) / n, Real(a0)
     for _ in range(n):
         k1 = beta(k, a)
@@ -95,7 +96,7 @@ def running_rk4(k, a0, mu0, mu, n):
         k3 = beta(k, a + h / 2 * k2)
         k4 = beta(k, a + h * k3)
         a = a + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
-    return a
+    return a if a > 0 else fail("too few steps")
 
 
 # ── vacuum energy ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -175,14 +176,22 @@ def entropy_ratio(*a):
     return held(Real(p[3]) / total)
 
 
-def intensity(*a): return 1 - entropy_ratio(*a)
+def rest(p, z1):
+    """E² − Ω_Λ, summed without Ω_Λ: no precision is enough to subtract one of any size."""
+    return e2((*p[:3], 0, p[4]), z1)
+
+
+def intensity(*a):
+    """1 − Ω_Λ/E², the ratio held in [0, 1]."""
+    p, z1, total = _state(a)
+    return held(rest(p, z1) / total)
 
 
 def slope(*a):
     """|d/dz (1 − Ω_Λ/E²)|, and 0 where the ratio is held at 0 or 1."""
     p, z1, total = _state(a)
     ratio = Real(p[3]) / total
-    if ratio <= 0 or ratio >= 1:
+    if ratio <= 0 or rest(p, z1) <= 0:
         return Real(0)
     return abs(ratio * (4 * p[2] * z1 ** 3 + 3 * p[1] * z1 ** 2 + 2 * p[4] * z1) / total)
 

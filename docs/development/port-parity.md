@@ -129,36 +129,36 @@ The maintainer accepted all seven on 2026-12-22, and that `ALPHA_S_MZ` and `M_Z_
 
 `scripts/oracle/truth_check.py`: every numeric function of 1.0.1 as an exact definition (`truth/`) and as the port's binary64 formula (`model/`).
 The sweep is of the model. It was taken before any Cyrius module existed, and again on 2026-12-23 for M5 and for M6, whose cases of
-`fixed_point` and `scale_bridge` now reach z = 10³⁰⁰; the table has the last run.
+`fixed_point` and `scale_bridge` now reach z = 10³⁰⁰; and on 2026-12-24 for the audit's repairs. The table has that last run, of 2.0.1.
 
 | Run | Cases | Rows | Result |
 |---|---:|---:|---|
-| the port's formulas, the record (`--rows 2400`) | 95 | 206,510 | 0 problems; the worst row is 7.93 units, and K = 16 |
-| 1.0.1's formulas, where the port's differ (`--old`) | 52 | 17,607 | each of the 52 fails somewhere |
-| planted faults (`--self-test`) | — | 322 | 0 not reported |
+| the port's formulas, the record (`--rows 2400`) | 98 | 213,817 | 0 problems; the worst row is 7.93 units, and K = 16 |
+| 1.0.1's formulas, where the port's differ (`--old`) | 58 | 20,097 | each of the 58 fails somewhere |
+| planted faults (`--self-test`) | — | 1,025 | 0 not reported |
 | published numbers (`--published`) | — | 10 | 0 problems |
 
-**K = 16 stands.** 80 of the 95 cases stay within 2 units, 92 within 4. The twelve worst:
+**K = 16 stands.** 79 of the 98 cases stay within 2 units, 94 within 4. The twelve worst:
 
 | Function | Rows | Worst, units |
 |---|---:|---:|
 | `scale_bridge.bridge_scale_4` | 2,400 | 7.93 |
-| `expansion.angular_diameter_distance` | 301 | 6.06 |
-| `expansion.luminosity_distance` | 301 | 4.24 |
-| `friedmann.age_of_universe` | 302 | 3.82 |
-| `expansion.lookback_time` | 301 | 3.69 |
-| `expansion.transverse_comoving_distance` | 301 | 3.49 |
-| `coupling.running_coupling_qcd` | 483 | 3.26 |
-| `scale_bridge.scale_coupling_qcd` | 2,400 | 2.91 |
-| `coupling.running_coupling_qcd_analytic` | 2,401 | 2.7 |
+| `expansion.angular_diameter_distance` | 301 | 5.39 |
+| `friedmann.age_of_universe` | 304 | 4.44 |
+| `expansion.lookback_time` | 301 | 4.24 |
+| `expansion.comoving_distance` | 303 | 3.34 |
+| `expansion.transverse_comoving_distance` | 301 | 3.29 |
+| `lorentz.kinetic_energy` | 2,403 | 2.82 |
+| `geodesic.spacelike_beside_its_zero` | 2,400 | 2.74 |
+| `propagator.cutoff_beside_the_mass` | 2,402 | 2.72 |
+| `scale_bridge.scale_coupling_qcd` | 2,403 | 2.71 |
 | `holographic.black_hole_information_bits` | 2,400 | 2.61 |
-| `fixed_point.manifestation_intensity_slope` | 2,403 | 2.5 |
-| `scale_bridge.at_redshift` | 2,402 | 2.43 |
+| `fixed_point.manifestation_intensity_slope` | 2,404 | 2.5 |
 
 `bridge_scale_4`'s is the thermal temperament, a difference of two logarithms near 2,400 K. The distances' is the quadrature's node, repeated
 from one rounded ratio for 16 steps.
 
-What 1.0.1 has wrong, with values, is [ADR 007](../adr/007-port-divergences.md)'s rows A1 to A15. Seen on the way:
+What 1.0.1 has wrong, with values, is [ADR 007](../adr/007-port-divergences.md)'s rows A1 to A22. Seen on the way:
 
 - **Repeating the node 64 times is too many.** The plan's repair for R5 cost 19.7 units; 32 times 10.6, 16 times 5.4, 8 times 2.9. The port takes 16.
 - **RK4 at few steps** (P2's warning) is sampled where the method itself is well conditioned.

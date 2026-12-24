@@ -127,6 +127,18 @@ fn errors() {
     return 0;
 }
 
+# The name of every code, in order.
+fn names() {
+    test_group("the codes' names");
+    var name = "None\0InvalidMetric\0Singularity\0Superluminal\0NegativeEnergy\0Divergence\0ConvergenceFailed\0"
+        + "InvalidCosmology\0Computation\0NonFinite\0OutOfMemory\0Deserialize\0BufferTooSmall\0Unknown\0";
+    for (var code = 0; code <= MIMAMSA_ERR_BUFFER_TOO_SMALL + 1; code = code + 1) {
+        assert_streq(mimamsa_error_name(code), name, name);
+        name = name + strlen(name) + 1;
+    }
+    return 0;
+}
+
 # A complex result over its own argument, and hisab's division straight into the record.
 fn complex_numbers() {
     test_group("the complex record");
@@ -215,6 +227,15 @@ fn json_reading() {
     assert_eq(e == MIMAMSA_ERR_DESERIALIZE && at, 1, "a document cut short: where");
     e = _mimamsa_json_read_record(&rec, shape, 0, 0, &err);
     assert_eq(e == MIMAMSA_ERR_DESERIALIZE && says(&err, "deserialize error: no document") == 1, 1, "none at all");
+    doc = "{\"x\":\"?\",\"a\":1,\"b\":[1,2,3],\"c\":1}";
+    var other: f64[5];
+    e = _mimamsa_json_read_record(&other, shape, doc, strlen(doc), &err);
+    assert_eq(e, MIMAMSA_ERR_NONE, "a field the type has not");
+    var bytes[40];
+    memcpy(&bytes, doc, strlen(doc));
+    store8(&bytes + 6, 255);
+    e = _mimamsa_json_read_record(&rec, shape, &bytes, strlen(doc), &err);
+    assert_eq(e, MIMAMSA_ERR_DESERIALIZE, "... with a byte that is not UTF-8 in it (ADR 007 row 18)");
     k = 0;
     while (k < 5 && rec[k] == 7.0) { k = k + 1; }
     assert_eq(k, 5, "none of them touched the record");
@@ -222,6 +243,67 @@ fn json_reading() {
     e = _mimamsa_json_read_record(&rec, shape, doc, strlen(doc), 0);
     var last = load64(&rec + 32);
     assert_eq(e == MIMAMSA_ERR_NONE && rec[0] == 0.5 && rec[3] == 3.0 && last == 255, 1, "and one that is right");
+    mimamsa_error_drop(&err);
+    return 0;
+}
+
+# Asserts that `doc` is refused as a record of an f64 `a` and a bool `b`, for the reason `why`.
+fn refused(doc: cstring, why: cstring) {
+    var err: MimamsaError;
+    var rec: i64[2];
+    mimamsa_error_init(&err, 0);
+    var e = _mimamsa_json_read_record(&rec, "1a\0tb\0", doc, strlen(doc), &err);
+    assert_eq(e == MIMAMSA_ERR_DESERIALIZE && holds(_mimamsa_error_msg(&err), why) == 1, 1, why);
+    mimamsa_error_drop(&err);
+    return 0;
+}
+
+# An Allocator that has nothing.
+fn no_block(state, size): i64 { return 0; }
+
+# The reasons json_reading() does not come to (ADR 007 row 19), each whole.
+fn json_reasons() {
+    test_group("why a document is refused");
+    refused("{\"a\":\"1\",\"b\":true}", "a: expected a number");
+    refused("{\"a\":1e999,\"b\":true}", "a: the number is out of range");
+    refused("{\"a\":1,\"b\":true,\"a\":1}", "a: given twice");
+    refused("{\"a\":1,\"b\":1}", "b: expected true or false");
+    var err: MimamsaError;
+    var phase = 7;
+    var point: MimamsaGeodesicPoint;
+    var v: MimamsaVertex;
+    var empty: i64[5];
+    mimamsa_error_init(&err, 0);
+    var e = mimamsa_cosmic_phase_from_json(&phase, "17", 2, &err);
+    var why = holds(_mimamsa_error_msg(&err), "expected a variant's name");
+    assert_eq(e == MIMAMSA_ERR_DESERIALIZE && phase == 7 && why == 1, 1, "a number for a variant");
+    e = mimamsa_geodesic_point_from_json(&point, "[1,2,3,4]", 0 - 1, &err);
+    why = holds(_mimamsa_error_msg(&err), "no document");
+    assert_eq(e == MIMAMSA_ERR_DESERIALIZE && why == 1, 1, "a negative length is no document");
+    mimamsa_vertex_init(&v, 0);
+    e = mimamsa_vertex_from_json(&v, "[1,{}]", 6, &err);
+    why = holds(_mimamsa_error_msg(&err), "particles: expected an array");
+    assert_eq(e == MIMAMSA_ERR_DESERIALIZE && why == 1, 1, "an object for a list");
+    empty[0] = &no_block;
+    mimamsa_vertex_init(&v, &empty);
+    e = mimamsa_vertex_from_json(&v, "[1,[\"Scalar\"]]", 14, &err);
+    why = holds(_mimamsa_error_msg(&err), "particles: no room for it");
+    assert_eq(e == MIMAMSA_ERR_OUT_OF_MEMORY && why == 1, 1, "a list whose owner has no memory left");
+    # No memory for the reason, and then none for the place after it: a record's block of 32 bytes holds neither text.
+    var halves = 0;
+    for (var k = 0; k < 2; k = k + 1) {
+        var doc = "\"\\q\"";                                 # unknown escape sequence
+        if (k == 1) { doc = "01"; }                          # a number may not have a leading zero
+        mimamsa_error_drop(&err);
+        mimamsa_error_set(&err, MIMAMSA_ERR_COMPUTATION, "short", 5);
+        fl_fail_after(1 - k);                                # the string's one block, and none for the number
+        e = mimamsa_cosmic_phase_from_json(&phase, doc, strlen(doc), &err);
+        fl_fail_after(-1);
+        if (e != MIMAMSA_ERR_DESERIALIZE || err.msg.cap != 32 || err.msg.len != 0) { halves = halves + 1; }
+        e = mimamsa_cosmic_phase_from_json(&phase, doc, strlen(doc), &err);
+        if (err.msg.len <= 32) { halves = halves + 1; }
+    }
+    assert_eq(halves, 0, "a reason and its place are there together or not at all");
     mimamsa_error_drop(&err);
     return 0;
 }
@@ -282,9 +364,11 @@ fn main(): i64 {
     var live = fl_live_count();
     rust_tests();
     errors();
+    names();
     complex_numbers();
     json_writing();
     json_reading();
+    json_reasons();
     json_lists();
     test_group("what is left");
     assert_eq(fl_live_count(), live, "no block is left behind");

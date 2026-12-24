@@ -95,7 +95,7 @@ def main(argv):
             print(f'  "{p}": "{hashlib.sha256(text.encode()).hexdigest()}"')
         print(f"vendor_crmath --write: {fns} functions from falak {TAG}")
         return 0
-    bad = [p for p, text in files.items() if (ROOT / p).read_text(encoding="utf-8") != text or hashlib.sha256(text.encode()).hexdigest() != WRITTEN[p]]
+    bad = [p for p, text in files.items() if (ROOT / p).read_bytes() != text.encode() or hashlib.sha256(text.encode()).hexdigest() != WRITTEN[p]]
     for p in bad:
         print(f"  not current: {p}")
     print(f"vendor_crmath --check: {fns} functions from falak {TAG}, {len(bad)} files not current")

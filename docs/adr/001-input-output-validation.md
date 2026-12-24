@@ -5,7 +5,7 @@
 
 ## Context
 
-Physics computations with floating-point arithmetic can silently produce NaN or Infinity from valid-looking inputs (e.g., `rest_energy(f64::MAX)` overflows to `-Inf`). Downstream consumers (bhava, soorat) would receive garbage data without any error signal.
+Physics computations with floating-point arithmetic can silently produce NaN or Infinity from valid-looking inputs (e.g., `rest_energy(f64::MAX)` overflows to `+Inf`). Downstream consumers (bhava, soorat) would receive garbage data without any error signal.
 
 ## Decision
 

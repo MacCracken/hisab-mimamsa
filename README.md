@@ -8,9 +8,11 @@
 
 ## Status
 
-**2.0.0 is the port of the Rust crate 1.0.1 to Cyrius.** It has every public item, test, benchmark and example of 1.0.1. Where 1.0.1 was not
-accurate, 2.0.0 is: [ADR 007](docs/adr/007-port-divergences.md) lists every difference, with both values. Every transcendental function is
+**2.0 is the port of the Rust crate 1.0.1 to Cyrius.** It has every public item, test, benchmark and example of 1.0.1. Where 1.0.1 was not
+accurate, 2.0 is: [ADR 007](docs/adr/007-port-divergences.md) lists every difference, with both values. Every transcendental function is
 correctly rounded, so results are the same to the bit on x86_64, aarch64 and Windows.
+
+2.0.1 is the [audit](docs/audit/2026-12-24-audit.md) of 2.0.0 and its repairs: take it for 2.0.0.
 
 1.0.1 is the final Rust release. It stays on crates.io and receives no new features.
 
@@ -19,14 +21,15 @@ correctly rounded, so results are the same to the bit on x86_64, aarch64 and Win
 ```toml
 [deps.hisab-mimamsa]
 git = "https://github.com/MacCracken/hisab-mimamsa.git"
-tag = "2.0.0"
+tag = "2.0.1"
 modules = ["dist/hisab-mimamsa.cyr"]
 ```
 
 - [Getting started](docs/guides/getting-started.md), and four runnable [examples](docs/examples/)
 - [Migrating from 1.x](docs/guides/migration-2.0.md), with what each part of the Rust crate became
 
-A function that can fail returns a code, `MIMAMSA_ERR_NONE` (0) when it did not, and puts its result at its first argument.
+A function that can fail returns a code, `MIMAMSA_ERR_NONE` (0) when it did not, and puts its result at its first argument; one that writes
+text appends it to its last.
 
 ### A black hole of one solar mass
 
@@ -65,11 +68,11 @@ println(" is its share of the most entropy it can have");
 
 **Friedmann equations** — Hubble parameter H(z), critical density, deceleration parameter, age of universe. Planck 2018 ΛCDM parameters (H₀=67.4 km/s/Mpc, Ω_m=0.315, Ω_Λ=0.685).
 
-**Cosmic expansion** — comoving, transverse comoving, luminosity, and angular diameter distances (curvature included), lookback time, Hubble distance, scale factor, CMB temperature evolution. Distance and time integrals use composite Simpson in ln(1+z), accurate to ~10⁻⁷ with 100 steps up to z = 1100.
+**Cosmic expansion** — comoving, transverse comoving, luminosity, and angular diameter distances (curvature included), lookback time, Hubble distance, scale factor, CMB temperature evolution. Distance and time integrals use composite Simpson in ln(1+z), accurate to ~10⁻⁷ with 100 steps up to z = 1100 in Planck's universe and those like it.
 
 ### Quantum Field Theory (`quantum_field`)
 
-**Propagators** — scalar (Klein-Gordon), fermion (Dirac scalar part), gauge boson (Feynman gauge), position-space at zero separation (iε limit taken analytically; converges to e^{−im|t|}/2m).
+**Propagators** — scalar (Klein-Gordon), fermion (Dirac scalar part), gauge boson (Feynman gauge), and the scalar's of zero momentum by time (iε limit taken analytically; converges to e^{−im|t|}/2m).
 
 **Vacuum energy** — zero-point energy, Casimir force/energy, regularized vacuum density, dimensional regularization.
 
@@ -90,8 +93,11 @@ One bundle holds everything, and a program built with `dce = true` carries only 
 
 ### Errors and logging (`error`, `logging`)
 
-Codes, and `MimamsaError` for the message of one. With `-D MIMAMSA_LOGGING`, rejected inputs log at `warn` and failed computations at `error`, and
-functions have spans, by way of the stdlib's sakshi and at the level `HISAB_MIMAMSA_LOG` asks for.
+Codes, and `MimamsaError` for the message of one. With `-D MIMAMSA_LOGGING`, a refusal that 1.0.1 traced logs at `warn`: an argument outside its
+physical domain, a Landau pole, a parameter of the universe that is not finite, a sum without a step. So does a time or a distance across a bounce.
+Any other, such as a NaN, a result that overflows or a JSON document, gives its code alone. Functions have spans, by way of the stdlib's sakshi. Add
+`sakshi` to your stdlib list and call `mimamsa_log_init()` first, which takes the level from `HISAB_MIMAMSA_LOG`: before that call the library logs no
+event, and a span only if you have set sakshi's level yourself.
 
 ## Building
 
@@ -125,7 +131,7 @@ Checks against known results, all of them 1.0.1's tests, which the port holds at
 | QCD asymptotic freedom | α_s(1 TeV) < α_s(M_Z) | confirmed |
 | One-loop α_s(1 TeV), n_f = 5 | 0.08769 | 0.08769 |
 | Running consistent with β(α) = dα/d ln μ | finite difference | to 10⁻⁶ |
-| Position-space propagator Δ_F(t, 0) | e^{−im\|t\|}/(2m) | converges with cutoff |
+| Scalar propagator of zero momentum, by time | e^{−im\|t\|}/(2m) | converges with cutoff |
 | Kinetic energy at 1 m/s | ½mv² | to 10⁻¹⁵ |
 | Orbital speed at the ISCO | c/2 | to 10⁻¹² |
 | Shapiro radar echo (Sun, 1 AU) | ≈ 239 µs | confirmed |
@@ -167,7 +173,7 @@ The bridge functions take plain numbers and no other library's types: see [ADR 0
 
 ## Dependencies
 
-2.0.0 depends on the Cyrius stdlib and on hisab 3.6.0, for complex arithmetic and RK4
+2.0 depends on the Cyrius stdlib and on hisab 3.6.0, for complex arithmetic and RK4
 ([ADR 011](docs/adr/011-hisab-and-the-complex-record.md)).
 
 ## Documentation

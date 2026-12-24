@@ -126,6 +126,53 @@ fn refused() {
     return 0;
 }
 
+# A closed universe with too much Ω_Λ has bounced: here H² < 0 for z of 1.1003 to 1.4252, and no time goes across that,
+# whether a node falls in it or not (ADR 007 row A18).
+fn bounced() {
+    test_group("across a bounce");
+    var p: MimamsaCosmologicalParameters;
+    var x: f64 = 7.0;
+    cosmos(&p, 70.0, 0.3, 0.0, 1.72, -1.02);
+    assert_eq(mimamsa_hubble_parameter(&x, &p, 1.25, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "no z of 1.25");
+    var refusals = 0;
+    for (var n = 1; n <= 200; n = n + 1) {
+        refusals = refusals + (mimamsa_age_of_universe(&x, &p, 1100.0, n, 0) == MIMAMSA_ERR_INVALID_COSMOLOGY);
+    }
+    assert_eq(refusals, 200, "nor a time since 1100, by 1 to 200 steps");
+    assert(x == 7.0 && age(&p, 1.1, 100) > 0.0, "... but one since 1.1");
+    cosmos(&p, 70.0, 2.0, 0.0, 0.01, -1.01);
+    assert_eq(mimamsa_age_of_universe(&x, &p, -0.99, 1, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "nor one that never comes");
+    # Past an Ω_Λ of 1.71346 such a universe has no beginning (Carroll, Press and Turner 1992, equation 11).
+    cosmos(&p, 70.0, 0.3, 0.0, 1.7134, -1.0134);
+    assert(age(&p, 1100.0, 1000) > 60.0, "one that all but stopped is old");
+    cosmos(&p, 70.0, 0.3, 0.0, 1.7135, -1.0135);
+    assert_eq(mimamsa_age_of_universe(&x, &p, 1100.0, 10, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "... and past it none is");
+    # Radiation moves the root of the slope at which H² is least. With matter below 0 it is the other one.
+    cosmos(&p, 70.0, 0.1, 0.5, 3.0, -2.6);
+    assert(age(&p, 9.0, 1000) > 0.0, "radiation, and H² above 0 all the way");
+    cosmos(&p, 70.0, 0.1, 0.5, 3.01, -2.61);
+    assert_eq(mimamsa_age_of_universe(&x, &p, 9.0, 1, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "... and with more Ω_Λ");
+    cosmos(&p, 70.0, -0.5, 0.01, 1.0, 0.49);
+    assert_eq(mimamsa_age_of_universe(&x, &p, 1100.0, 1, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "... with radiation too");
+    cosmos(&p, 70.0, -0.5, 0.125, 2.0, 0.0);                       # least at 1 + z = 3, where E² is −1.375
+    assert_eq(mimamsa_age_of_universe(&x, &p, 5.0, 1, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "... and without curvature");
+    var err: MimamsaError;
+    mimamsa_error_init(&err, 0);
+    var e = mimamsa_age_of_universe(&x, &p, 5.0, 1, &err);
+    var want = "age_of_universe: H² is not above 0 all the way to z = 5";
+    var same = err.msg.len == strlen(want) && memeq(err.msg.ptr, want, err.msg.len) == 1;
+    assert_eq(e == MIMAMSA_ERR_INVALID_COSMOLOGY && same == 1, 1, want);
+    mimamsa_error_drop(&err);
+    # At an end of the way: H² is 0 today, 0 at z, and below 0 at z, where it falls all along.
+    cosmos(&p, 70.0, 1.0, 0.0, 0.0, -1.0);
+    assert_eq(mimamsa_age_of_universe(&x, &p, 1.0, 10, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "one that stands still now");
+    cosmos(&p, 70.0, 0.0, 0.0, 4.0, -1.0);
+    assert_eq(mimamsa_age_of_universe(&x, &p, 1.0, 10, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "... or did at z");
+    assert_eq(mimamsa_age_of_universe(&x, &p, 1.5, 10, 0), MIMAMSA_ERR_INVALID_COSMOLOGY, "... or was not there");
+    assert(x == 7.0, "... with nothing written");
+    return 0;
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
@@ -134,6 +181,7 @@ fn main(): i64 {
     today();
     ages();
     refused();
+    bounced();
     return assert_summary();
 }
 

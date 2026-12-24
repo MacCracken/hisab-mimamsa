@@ -33,6 +33,7 @@ import vendor_crmath  # noqa: E402
 # An entry that no missing literal needs is an error too.
 REPLACED = {
     ("cosmology/friedmann.rs", "CosmologicalParameters::planck2018"): ("*", "ADR 007 row A13: the preset is generated from its source"),
+    ("unified/scale_bridge.rs", "bridge_scale_4"): ("*", "2400 and 50000 stand in src/constants.cyr as their logarithms"),
 }
 
 _FLOAT = re.compile(r"(?<![\w.])\d[\d_]*\.\d[\d_]*(?![\w.])")

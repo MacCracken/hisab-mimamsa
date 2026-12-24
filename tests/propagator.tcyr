@@ -120,7 +120,7 @@ fn from_exact(m: f64, t: f64, n, cutoff: f64): f64 {
 # rust src/quantum_field/propagator.rs: test_position_space_propagator_runs, test_position_space_converges_to_exact
 # rust src/quantum_field/propagator.rs: test_position_space_equal_time_limit, test_position_space_grid_hits_pole
 fn position_space() {
-    test_group("by time at one place");
+    test_group("by time, at zero momentum");
     var z: MimamsaComplex;
     var e = timed(&z, 1.0, 0.1, 256, 50.0);
     assert(e == MIMAMSA_ERR_NONE && gap(&z, 0.4975020826390129, -0.0510587998506398) < 0.000000000000001,
@@ -137,6 +137,11 @@ fn position_space() {
     var far: f64 = 100000000000000000.0;
     e = timed(&z, 1.0, 0.0, 16, far);
     assert(e == MIMAMSA_ERR_NONE && off(z.im, -1.0 / (pi * far)) < 0.000000000000001, "... at a cutoff of 1e17 too");
+    # 2.0.0 took it from its small argument here too, which is near −1 beside the mass, and refused the first of these.
+    e = timed(&z, 1.0, 0.0, 16, 1.0000000000000002);
+    assert(e == MIMAMSA_ERR_NONE && off(z.im, -5.846843404045267) < 0.000000000000001, "... at the f64 after the mass");
+    e = timed(&z, 1.0, 0.0, 16, 1.000001);
+    assert(e == MIMAMSA_ERR_NONE && off(z.im, -2.309124676305154) < 0.000000000000001, "... and a millionth above it");
     e = timed(&z, 1.5, 0.7, 3, 3.0);
     assert(e == MIMAMSA_ERR_NONE && gap(&z, 0.16585701596390903, -0.24652031701708715) < 0.000000000000001,
         "a node on the pole itself");

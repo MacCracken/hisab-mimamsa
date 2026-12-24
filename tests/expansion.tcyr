@@ -30,6 +30,14 @@ fn scale() {
     assert(got(mimamsa_cmb_temperature(&x, -1.0, 0), &x) == 0.0, "... and goes to 0");
     a = got(mimamsa_scale_factor(&x, 2.5, 0), &x);
     assert(f64_abs(got(mimamsa_redshift_from_scale_factor(&x, a, 0), &x) - 2.5) < 0.000000000000001, "there and back");
+    # Beside a = 1, where 1/a has lost the digits of a small redshift and 1 − a has not (ADR 007 row A22).
+    var small: f64 = 0x3D71978000001358;                                                    # 9.999778782808785·10⁻¹³
+    assert(off(got(mimamsa_redshift_from_scale_factor(&x, 0.999999999999, 0), &x), small) < 0.000000000000001,
+      "a small redshift has its digits");
+    small = 0xBEB0C6F687367A60;                                                             # −9.999989999187335·10⁻⁷
+    assert(off(got(mimamsa_redshift_from_scale_factor(&x, 1.000001, 0), &x), small) < 0.000000000000001,
+      "... and one below 0");
+    assert(got(mimamsa_redshift_from_scale_factor(&x, 1.0, 0), &x) == 0.0, "... and 0 is 0");
     return 0;
 }
 
@@ -95,6 +103,28 @@ fn curved() {
     return 0;
 }
 
+# Curvature alone: E is 1 + z, so the distance is c/H₀ ln(1 + z) by any number of steps, and all time is 1/H₀. Past
+# 2^512 the square of 1 + z is no f64 (ADR 007 row A19).
+fn far_away() {
+    test_group("farther than E² reaches");
+    var p: MimamsaCosmologicalParameters;
+    var x: f64 = 0.0;
+    var far: f64 = 0x7E70000000000000;                      # 2^1000
+    cosmos(&p, 70.0, 0.0, 0.0, 0.0, 1.0);
+    var reach: f64 = got(mimamsa_hubble_distance(&x, &p, 0), &x);
+    var good = 0;
+    var n = 1;
+    while (n <= 20) {
+        var d: f64 = got(mimamsa_comoving_distance(&x, &p, far, n, 0), &x);
+        if (off(d / reach, 693.1471805599453) < 0.000000000000005) { good = good + 1; }
+        n = n + 1;
+    }
+    assert_eq(good, 20, "1,000 ln 2 Hubble distances to z = 2^1000, by 1 to 20 steps");
+    var ago: f64 = got(mimamsa_lookback_time(&x, &p, far, 4000, 0), &x);
+    assert(off(ago * MIMAMSA_C, reach) < 0.000001, "... and it was 1/H₀ ago");
+    return 0;
+}
+
 # rust src/cosmology/expansion.rs: test_unphysical_inputs_rejected
 fn refused() {
     test_group("what is refused");
@@ -123,6 +153,7 @@ fn main(): i64 {
     scale();
     distances();
     curved();
+    far_away();
     refused();
     return assert_summary();
 }

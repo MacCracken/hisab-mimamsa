@@ -46,8 +46,9 @@ fn mimamsa_zero_point_energy_sum(out, box_size_m: f64, n_max, err: *MimamsaError
     return mimamsa_ensure_finite(out, sum, "zero_point_energy_sum", err);
 }
 
-# Casimir's force F/A = −π²ħc/(240 d⁴) (N/m²) at `out` between two conducting plates `plate_separation_m` d apart, above
-# 0. Below 0, the plates attract each other.
+# Casimir's force F/A = −π²ħc/(240 d⁴) (N/m²) at `out` between two plates that conduct perfectly, at 0 K,
+# `plate_separation_m` d apart, above 0. Below 0, the plates attract each other. Metal plates have about 0.9 of it at
+# 1 µm, and half at 0.1 µm (Bordag, Mohideen and Mostepanenko 2001).
 fn mimamsa_casimir_force_per_area(out, plate_separation_m: f64, err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
     _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::vacuum::casimir_force_per_area");
@@ -68,8 +69,7 @@ fn mimamsa_casimir_force_per_area(out, plate_separation_m: f64, err: *MimamsaErr
     return mimamsa_ensure_finite(out, pull / d2 / d2, "casimir_force_per_area", err);
 }
 
-# Casimir's energy E/A = −π²ħc/(720 d³) (J/m²) at `out` between two conducting plates `plate_separation_m` d apart,
-# above 0.
+# Casimir's energy E/A = −π²ħc/(720 d³) (J/m²) at `out` between two such plates `plate_separation_m` d apart, above 0.
 fn mimamsa_casimir_energy_per_area(out, plate_separation_m: f64, err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
     _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::vacuum::casimir_energy_per_area");
@@ -91,7 +91,8 @@ fn mimamsa_casimir_energy_per_area(out, plate_separation_m: f64, err: *MimamsaEr
     return mimamsa_ensure_finite(out, bound / d / d / d, "casimir_energy_per_area", err);
 }
 
-# The vacuum's energy density Λ⁴/(16π²) (GeV⁴) at `out` with momenta up to the cutoff Λ (GeV), above 0.
+# The vacuum's energy density Λ⁴/(16π²) (GeV⁴) at `out` of one real scalar field without mass, with momenta up to the
+# cutoff Λ (GeV), above 0. The photon's two polarizations have twice that.
 fn mimamsa_regularized_vacuum_energy_density(out, cutoff_gev: f64, err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
     _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::vacuum::regularized_vacuum_energy_density");
@@ -112,8 +113,8 @@ fn mimamsa_regularized_vacuum_energy_density(out, cutoff_gev: f64, err: *Mimamsa
     return mimamsa_ensure_finite(out, density, "regularized_vacuum_energy_density", err);
 }
 
-# The vacuum's energy density m⁴/(64π²) (ln(m²/μ²) − 3/2) (GeV⁴) at `out` of a scalar field of mass m, by dimensional
-# regularization at the scale μ, both in GeV and above 0.
+# The vacuum's energy density m⁴/(64π²) (ln(m²/μ²) − 3/2) (GeV⁴) at `out` of a real scalar field of mass m, by
+# dimensional regularization in the MS-bar scheme at the scale μ, both in GeV and above 0.
 fn mimamsa_vacuum_energy_density_dimreg(out, mass_gev: f64, mu_gev: f64, err: *MimamsaError): i64 {
     #ifdef MIMAMSA_LOGGING
     _mimamsa_span(SK_TRACE, "hisab_mimamsa::quantum_field::vacuum::vacuum_energy_density_dimreg");

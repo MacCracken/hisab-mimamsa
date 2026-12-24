@@ -131,7 +131,8 @@ def bekenstein_hawking_entropy(m):
 
 
 def evaporation_time(m):
-    """dM/dt = −P/c², P = σT⁴ · 4πr_s² with σ = π²k⁴/60ħ³c², which goes as M⁻²: t = Mc²/3P."""
+    """dM/dt = −P/c², P = σT⁴ · 4πr_s² with σ = π²k⁴/60ħ³c², which goes as M⁻²: t = Mc²/3P. A black body's, as 1.0.1's 5120π says:
+    Page's emission rates (2004 Eq. 15) are 1.6 to 14 times as large."""
     sigma = pi() ** 2 * KB() ** 4 / (60 * HBAR() ** 3 * C() ** 2)
     power = sigma * hawking_temperature(m) ** 4 * 4 * pi() * schwarzschild_radius(m) ** 2
     return m * C() ** 2 / (3 * power)
@@ -143,6 +144,7 @@ def from_mass(m):
 
 
 # ── lensing ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+# In space that is flat and does not expand, where D_ls = D_s − D_l: 1.0.1's simplification, documented in src/lensing.cyr.
 
 def einstein_ring_radius(m, dl, ds):
     """θ where a ray deflected by 4GM/c²(θD_l) comes from the lens's own direction: θD_s = α D_ls."""

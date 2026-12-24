@@ -154,7 +154,8 @@ if want reference; then
     if [ -d ../falak ]; then # src/crmath_ext.cyr against the pinned tag
         beside vendor-check '^vendor_crmath --check: [1-9][0-9]* functions .*, 0 files not current$' $PY scripts/vendor_crmath.py --check ../falak
     else
-        skip "vendor_crmath.py --check (no ../falak checkout: its committed hash stands for it)"
+        beside vendor-check '^vendor_crmath --check: 1 file, 0 not as recorded' $PY scripts/vendor_crmath.py --check # against its recorded hash
+        skip "vendor_crmath.py --check against falak (no ../falak checkout: the recorded hash stands for it)"
     fi
     beside gen-check '^gen --check: .* 0 not current$' $PY scripts/oracle/gen.py --check .
     beside gen-digests 'every digest as recorded$' $PY scripts/oracle/gen.py --digests .
@@ -234,6 +235,10 @@ EOF
                 fi
                 if [ $d = logging ]; then # "off" asks for level 0, which must not be taken for no request
                     run "consumer-$t-off" '^0 is the level' env HISAB_MIMAMSA_LOG=off "${how[@]}" "build/gates/consumer-$t-$d"
+                    # A list with an item that is not understood is refused whole (ADR 007 row 20), and the warning says so
+                    run "consumer-$t-refused" '^3 is the level' env HISAB_MIMAMSA_LOG=debug,other=off "${how[@]}" "build/gates/consumer-$t-$d"
+                    grep -q '\[WARN\] hisab_mimamsa::logging: HISAB_MIMAMSA_LOG not understood, using the default' "$OUT/steps/consumer-$t-refused.out" \
+                        || fail "consumer-$t-refused (no warning)" "$OUT/steps/consumer-$t-refused.out"
                 fi
             done
         done
@@ -265,7 +270,8 @@ EOF
 fi
 
 # ── 4. The suites: ELF, ELF --bounds, aarch64 (qemu), PE (wine) ─────────────────────────────────────────────────────
-suites=$(find tests -name '*.tcyr' | wc -l)
+# How many of each tests/ has, written here and not counted: a count of the files would agree that a lost one is not there.
+suites=27 fuzzers=8 benches=5
 told() { tr -d '\r' < "$1" | grep -vE '^note:|^ +note:'; } # a log less the compiler's own notes
 targets=()
 if want suites foreign; then targets+=(elf); fi # ELF's output is what the others are held to
@@ -302,12 +308,12 @@ join
 
 # ── 6. Alone: benches, fuzzing, coverage, the audit ─────────────────────────────────────────────────────────────────
 if want last; then
-    run bench '^=== [1-9][0-9]* passed, 0 failed ===$' cyrius bench
+    run bench "^=== $benches passed, 0 failed ===\$" cyrius bench
     clean bench
-    run fuzz '^=== [1-9][0-9]* passed, 0 failed ===$' cyrius fuzz --poison=ab --bounds
+    run fuzz "^=== $fuzzers passed, 0 failed ===\$" cyrius fuzz --poison=ab --bounds
     clean fuzz
     if grep -qE '^(pub(lic)? )?fn mimamsa_' src/*.cyr; then
-        run coverage 'Functions executed' cyrius coverage --exec --min 80
+        run coverage 'Functions executed' cyrius coverage --exec --min 100
     else
         fail "coverage (src/ has no public function: there is nothing to measure)"
     fi

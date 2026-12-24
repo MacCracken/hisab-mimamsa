@@ -159,7 +159,7 @@ fn landau_poles() {
     var err: MimamsaError;
     mimamsa_error_init(&err, 0);
     e = mimamsa_running_coupling_qed(&x, far, 91.0, 1.0, 1, &err);
-    var want = "running_coupling_qed: result is -inf";
+    var want = "running_coupling_qed: n_steps is too small: the coupling came to 0 or below";
     var same = err.msg.len == strlen(want) && memeq(err.msg.ptr, want, err.msg.len) == 1;
     assert_eq(e == MIMAMSA_ERR_COMPUTATION && same == 1, 1, "a state that overflows on the way (ADR 007 row 15)");
     e = _mimamsa_run_refused(0, &err);
@@ -198,6 +198,69 @@ fn json() {
     return 0;
 }
 
+# ADR 007 row A20: 1.0.1 has a coupling below 0 in each of these runs, with success.
+fn too_few_steps() {
+    test_group("too few steps");
+    var x: f64 = 7.0;
+    var gut: f64 = 10000000000000000.0;
+    var e = mimamsa_running_coupling_qcd(&x, ALPHA_S, M_Z, gut, 6, 1, 0);
+    assert_eq(e, MIMAMSA_ERR_COMPUTATION, "from M_Z to 1e16 GeV one step gives −10.7");
+    assert_eq(mimamsa_running_coupling_qcd(&x, ALPHA_S, M_Z, gut, 6, 2, 0), MIMAMSA_ERR_COMPUTATION, "... two −0.59");
+    assert_eq(mimamsa_running_coupling_qcd(&x, 1.0, 1.0, M_Z, 3, 3, 0), MIMAMSA_ERR_COMPUTATION, "... three −3e15");
+    e = mimamsa_running_coupling_qed(&x, 1.0, gut, 0.001, 1, 0);
+    assert_eq(e, MIMAMSA_ERR_COMPUTATION, "QED's, down from 1e16 GeV, is −1.8e9");
+    assert_eq(_mimamsa_put_run(&x, 0.0, "a run", 0), MIMAMSA_ERR_COMPUTATION, "... and 0 itself is no coupling");
+    assert_eq(_mimamsa_put_run(&x, 1.0 / 0.0, "a run", 0), MIMAMSA_ERR_COMPUTATION, "... nor is one that runs up to ∞");
+    assert(x == 7.0, "... with nothing written");
+    assert(off(qcd_steps(gut, 6, 3), 0.01887039400243826) < 0.0000000000001, "three from M_Z are 16 % low");
+    assert(off(qcd_steps(gut, 5, 19), qcd(gut, 5)) < 0.00006, "4 times what β asks for, as the comment has it");
+    assert(off(qcd_steps(gut, 5, 47), qcd(gut, 5)) < 0.000002, "... and 10 times");
+    var err: MimamsaError;
+    mimamsa_error_init(&err, 0);
+    e = mimamsa_running_coupling_qcd(&x, ALPHA_S, M_Z, gut, 6, 1, &err);
+    var want = "running_coupling_qcd: n_steps is too small: the coupling came to 0 or below";
+    var same = err.msg.len == strlen(want) && memeq(err.msg.ptr, want, err.msg.len) == 1;
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && same == 1, 1, want);
+    # From 0.5 at 1 GeV two steps end below 0, and ten at −∞. 2.0.0 gave the last as "result is -inf".
+    e = mimamsa_running_coupling_qcd(&x, 0.5, 1.0, gut, 3, 10, &err);
+    same = err.msg.len == strlen(want) && memeq(err.msg.ptr, want, err.msg.len) == 1;
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && same == 1, 1, "... and where it runs off to −∞");
+    mimamsa_error_drop(&err);
+    return 0;
+}
+
+# ADR 007 row A21: 1.0.1 steps from ln μ₀ to ln μ, and has the first 1.8e-14 of itself too high.
+fn near_steps() {
+    test_group("by steps to a scale close by");
+    var x: f64 = 0.0;
+    var e = mimamsa_running_coupling_qcd(&x, 0.3318656394044514, 935831358794757.2, 935831346444266.2, 176, 10, 0);
+    assert(off(got(e, &x), 0.3318656148063981) < 0.000000000000001, "α_s from 9.4e14 GeV to 0.99999999 of it");
+    var high: f64 = 0x7E70000000000000;                     # 2^1000 GeV, and that times 1 + 2^-10
+    var next: f64 = 0x7E70040000000000;
+    e = mimamsa_running_coupling_qed(&x, 1.0, high, next, 10, 0);
+    assert(off(got(e, &x), 1.000207174789162) < 0.000000000000001, "... and QED's from 1 at 2^1000 GeV");
+    assert(off(qcd_steps(1000.0, 5, 100), 0.08768918744017447) < 0.000000000000001, "1 TeV by 100 steps is as it was");
+    return 0;
+}
+
+# ADR 007 row 24: 1.0.1 calls the pole infrared for any number of flavours.
+fn pole_names() {
+    test_group("which pole QCD's is");
+    var x: f64 = 7.0;
+    var err: MimamsaError;
+    mimamsa_error_init(&err, 0);
+    var e = mimamsa_running_coupling_qcd_analytic(&x, 0.5, M_Z, 20000.0, 20, &err);
+    var want = "running_coupling_qcd_analytic: ultraviolet Landau pole encountered";
+    var same = err.msg.len == strlen(want) && memeq(err.msg.ptr, want, err.msg.len) == 1;
+    assert_eq(e == MIMAMSA_ERR_DIVERGENCE && same == 1, 1, "with 20 flavours it is above μ₀");
+    e = mimamsa_running_coupling_qcd_analytic(&x, 0.5, M_Z, 1.0, 5, &err);
+    want = "running_coupling_qcd_analytic: infrared Landau pole encountered";
+    same = err.msg.len == strlen(want) && memeq(err.msg.ptr, want, err.msg.len) == 1;
+    assert_eq(e == MIMAMSA_ERR_DIVERGENCE && same == 1, 1, "... and with 5 below it");
+    mimamsa_error_drop(&err);
+    return 0;
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
@@ -207,6 +270,9 @@ fn main(): i64 {
     refused();
     landau_poles();
     json();
+    too_few_steps();
+    near_steps();
+    pole_names();
     return assert_summary();
 }
 

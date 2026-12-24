@@ -92,7 +92,7 @@ The suites run on three targets, one at a time: x86_64 ELF, x86_64 PE (`cyrius t
 
 - **Accuracy is the reference** (ADRs 006 and 008). Rust says what to port; the truth decides the value.
 - **Never skip benchmarks.** Numbers don't lie. A claim of a speedup carries its numbers.
-- **Tests + benchmarks are the way.** Minimum 80%+ coverage target.
+- **Tests + benchmarks are the way.** The suites run every public function, and the gate's coverage step requires it.
 - **Own the stack.** Complex arithmetic and RK4 are hisab's (ADR 011): what it lacks is filed there, not written here.
 - **No magic.** Every operation is measurable, auditable, traceable.
 - **No abort path in library code.** Every fallible operation returns a code.
@@ -112,8 +112,9 @@ The suites run on three targets, one at a time: x86_64 ELF, x86_64 PE (`cyrius t
 
 - `cyrius fmt` decides the format.
 - Every public function has a doc comment, with units.
-- A rejected input logs at `warn` and a failed computation at `error`, once, where the error is made. Spans are 1.0.1's: `trace` for
-  a computation, `debug` for a function that gathers several; none on one-liners or inside loops (D16).
+- A refusal that 1.0.1 traced, or that a new check of an argument's domain makes (row A18), logs once, where the error is made, at `warn` (`error` for
+  a Runge-Kutta run that hisab refuses); an input or a result that is not finite logs nothing (ADR 007 row 23). Spans are 1.0.1's: `trace` for a
+  computation, `debug` for a function that gathers several; none on one-liners or inside loops (D16).
 - Use clear, imperative-mood commit messages:
   ```
   add the Kerr horizon radii

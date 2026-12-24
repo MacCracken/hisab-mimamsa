@@ -251,9 +251,7 @@ fn _mimamsa_json_list(r: *MimamsaJson, v, read, size, b: *MimamsaBuf): i64 {
 fn _mimamsa_json_write_variant(k, name, count, out: *MimamsaBuf): i64 {
     if (k < 0 || k >= count) { return MIMAMSA_ERR_COMPUTATION; }
     var before = out.len;
-    var e = _mimamsa_json_put_name(out, fncall1(name, k));
-    if (e != MIMAMSA_ERR_NONE) { out.len = before; }
-    return e;
+    return _mimamsa_json_whole(out, before, _mimamsa_json_put_name(out, fncall1(name, k)));
 }
 
 # Reads the `n` bytes at `p` as a variant of a unit enum of `count` into the word at `out`, as a `_from_json` does.
@@ -303,9 +301,7 @@ fn _mimamsa_json_put_record(out: *MimamsaBuf, rec, shape): i64 {
         rec = rec + 8 * cells;
         shape = shape + strlen(shape) + 1;
     }
-    e = e | _mimamsa_buf_cstr(out, "}");
-    if (e != MIMAMSA_ERR_NONE) { out.len = before; }
-    return e;
+    return _mimamsa_json_whole(out, before, e | _mimamsa_buf_cstr(out, "}"));
 }
 
 # Puts the record that the node `v` is at `out`, which has room for it whatever the outcome. Returns how many words it

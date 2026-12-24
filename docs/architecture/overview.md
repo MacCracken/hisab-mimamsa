@@ -5,7 +5,7 @@
 This page gives the Cyrius library's modules, then the map of the Rust 1.0.1 crate they were ported from. How each milestone went is in
 [`state.md`](../development/state.md).
 
-## Module map: Cyrius 2.0.0
+## Module map: Cyrius 2.0
 
 One bundle, `dist/hisab-mimamsa.cyr`. The order is the dependency order in `cyrius.cyml` `[lib]`, and no `src/` file includes another.
 
@@ -119,7 +119,7 @@ GR+QFT bridge, holographic principle, bhava/soorat consciousness bridge.
 |-----------|---------|-----------|
 | `holographic` | Entropy bounds, information content | — |
 | `fixed_point` | Cosmic phase, manifestation intensity | `CosmicPhase`, `FixedPointState` |
-| `scale_bridge` | Scales 3-7 bridge functions | `PlanetaryField`, `BridgeOutput` |
+| `scale_bridge` | Scales 3-7 bridge functions | `PlanetaryField`, `StellarField`, `GalacticField`, `BridgeOutput` |
 
 ## Data Flow: Science → Consciousness
 
@@ -134,7 +134,8 @@ soorat consumes PlanetaryField for field visualization
 cosmology → H(z), a(z), Ω parameters
     ↓
 unified::fixed_point::manifestation_intensity() → f64 [0,1]
-unified::scale_bridge::bridge_scale_6/7() → BridgeOutput
+unified::scale_bridge::bridge_scale_6/7() → f64 [0,1] each
+unified::scale_bridge::BridgeOutput::at_redshift() → BridgeOutput: both, the unity parameter and |dI/dz|
     ↓
 bodh/bhava consume for cosmic-scale consciousness modulation
 ```

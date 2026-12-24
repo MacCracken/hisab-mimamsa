@@ -3,10 +3,11 @@
 # own: 1.0.1's logging.rs has no number
 #
 # Levels are Rust's numbers, which are sakshi's: 0 off, 1 error, 2 warn, 3 info, 4 debug, 5 trace. The level is
-# sakshi's, so it is the whole process's, as Rust's subscriber is. The library's events, which are warn and error, wait
-# for mimamsa_log_init or mimamsa_log_init_with_level, as 1.0.1's wait for a subscriber; its spans follow sakshi's
-# level, which starts at info, above them. A consumer that defines MIMAMSA_LOGGING adds `sakshi` to its own stdlib
-# leaves.
+# sakshi's, so it is the whole process's, as Rust's subscriber is. The library's events, which are warn and error and,
+# for three records, debug, wait for mimamsa_log_init or mimamsa_log_init_with_level, as 1.0.1's wait for a subscriber;
+# its spans follow sakshi's level, which starts at info, above them. So a program that sets sakshi's level itself calls
+# one of the two first, and then sakshi_set_level (ADR 007 row 21). A consumer that defines MIMAMSA_LOGGING adds
+# `sakshi` to its own stdlib leaves.
 #
 # The spans are for one thread: sakshi keeps one stack of them for the whole process. A program that defines
 # MIMAMSA_LOGGING calls the library from one thread at a time, or the spans of one are closed by another; results are
@@ -23,8 +24,8 @@ fn mimamsa_log_init(): i64 {
 }
 
 # Sets the log level from the environment variable HISAB_MIMAMSA_LOG, or from `default_level` when it is unset or not
-# understood. The first call of this or mimamsa_log_init decides; a later one changes nothing. Returns the level in
-# force.
+# understood. The first call of this or mimamsa_log_init decides; a later one changes nothing. Returns the level that
+# the first set: sakshi_get_level has the one in force, which sakshi_set_level may have moved since.
 #
 # HISAB_MIMAMSA_LOG is a comma-separated list. An item is a level, `trace` `debug` `info` `warn` `error` `off` in any
 # case or 5 to 0, or `hisab_mimamsa=<level>`, where `hisab_mimamsa` alone means trace. The last `hisab_mimamsa` item
@@ -136,22 +137,51 @@ fn _mimamsa_log_name(level): cstring {
 # function closes it on every way out with a `defer` on the next line, at the same level:
 #
 #     #ifdef MIMAMSA_LOGGING
-#     _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lorentz::beta");
+#     _mimamsa_span(SK_TRACE, "hisab_mimamsa::relativity::lorentz::lorentz_factor");
 #     defer { sakshi_span_exit_at(SK_TRACE); }
 #     #endif
 #
-# sakshi keeps the name's address until then, so it is a literal. A level that is filtered out costs two compares.
+# sakshi keeps the name's address until then, so it is a literal. A level that is filtered out reads no clock and sends
+# nothing, but its two calls still cost some 170 instructions. mimamsa_lorentz_factor takes some 190 without a span.
 fn _mimamsa_span(level, name: cstring): i64 {
     var n = 0;
     if (level <= sakshi_get_level()) { n = strlen(name); }
     return sakshi_span_enter_at(level, name, n);
 }
 
+# The bytes of an event's text that fit in a line of sakshi's: the whole line has 256, and its time, its level and its
+# newline take up to 31. sakshi cuts what is longer.
+const _MIMAMSA_EVENT_LINE = 225;
+
+# How many of the `n` bytes at `p`, the text of an event with its target in the first `head`, the next line takes: all
+# that fit, or those before the last space that does not part a name from its value.
+#must_use
+fn _mimamsa_event_cut(p, n, head): i64 {
+    if (n <= _MIMAMSA_EVENT_LINE) { return n; }
+    var cut = _MIMAMSA_EVENT_LINE;
+    while (cut > head && (load8(p + cut) != 32 || load8(p + cut - 1) == 58)) { cut = cut - 1; }
+    if (cut == head) { return n; }
+    return cut;
+}
+
+# Sends the `n` bytes at `p` at `level`.
+fn _mimamsa_event_line(level, p, n): i64 {
+    match level {
+        SK_ERROR => { return sakshi_error(p, n); }
+        SK_WARN => { return sakshi_warn(p, n); }
+        SK_INFO => { return sakshi_info(p, n); }
+        SK_DEBUG => { return sakshi_debug(p, n); }
+        _ => { return sakshi_trace(p, n); }
+    }
+    return 0;
+}
+
 # One of 1.0.1's events: "<target>: <message> <fields>", as tracing-subscriber's formatter writes them, at `level` when
 # the level lets it through, and only once mimamsa_log_init or mimamsa_log_init_with_level has been called: 1.0.1's
 # events go nowhere until a subscriber is installed. The words a to f fill the message's placeholders and then the
 # fields' (_mimamsa_buf_format). A field is `name={:?}` for an f64, `name={i}` for an integer, `name={q}` for a `&str`,
-# and `name={s}` for tracing's `%name`, with one space between two of them. Text that memory refuses is left out.
+# and `name={s}` for tracing's `%name`, with one space between two of them. Text that memory refuses is left out. Text
+# longer than a line goes as two events or more, parted between two fields, each with the target first (ADR 007 row 21).
 fn _mimamsa_event(level, target: cstring, message: cstring, fields: cstring = "", a = 0, b = 0, c = 0, d = 0, e = 0,
   f = 0) {
     if (_mimamsa_log_level < 0 || level > sakshi_get_level()) { return 0; }          # no subscriber, no event
@@ -165,19 +195,25 @@ fn _mimamsa_event(level, target: cstring, message: cstring, fields: cstring = ""
     var ev: MimamsaBuf;
     mimamsa_buf_init(&ev, 0);
     var refused = _mimamsa_buf_cstr(&ev, target) | _mimamsa_buf_cstr(&ev, ": ");
+    var head = ev.len;
     var used = _mimamsa_buf_format(&ev, message, &words, 6);
     if (used >= 0 && load8(fields) != 0) {
         refused = refused | _mimamsa_buf_cstr(&ev, " ");
         used = _mimamsa_buf_format(&ev, fields, &words + 8 * used, 6 - used);
     }
     if (used < 0 || refused != MIMAMSA_ERR_NONE) { ev.len = 0; }
-    match level {
-        SK_ERROR => { sakshi_error(ev.ptr, ev.len); }
-        SK_WARN => { sakshi_warn(ev.ptr, ev.len); }
-        SK_INFO => { sakshi_info(ev.ptr, ev.len); }
-        SK_DEBUG => { sakshi_debug(ev.ptr, ev.len); }
-        _ => { sakshi_trace(ev.ptr, ev.len); }
+    var p = ev.ptr;
+    var n = ev.len;
+    var cut = _mimamsa_event_cut(p, n, head);
+    while (cut < n) {
+        _mimamsa_event_line(level, p, cut);
+        p = p + cut + 1 - head;                          # the target again, over the end of what was sent
+        n = n - (cut + 1 - head);
+        memcpy(p, target, head - 2);
+        memcpy(p + head - 2, ": ", 2);
+        cut = _mimamsa_event_cut(p, n, head);
     }
+    _mimamsa_event_line(level, p, n);
     return mimamsa_buf_drop(&ev);
 }
 #endif

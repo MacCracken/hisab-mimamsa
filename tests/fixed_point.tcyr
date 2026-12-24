@@ -123,6 +123,15 @@ fn ratios() {
     }
     cosmos(&p, 70.0, 0.0, 0.0, 1.0, 0.0);
     assert(share(&p, far) == 1.0 && intensity(&p, far) == 0.0, "dark energy alone is at its end, at z = 10¹⁶⁰ too");
+    cosmos(&p, 70.0, 0.0, 0.0, 1.0, 0.0000000001);
+    far = far / 100000.0;
+    var small: f64 = share(&p, far);
+    assert(off(small * far * far * 0.0000000001, 1.0) < 0.000000000000001,
+      "... and with a curvature of 10⁻¹⁰ the ratio is 10⁻³⁰⁰ at 10¹⁵⁵");
+    var most: f64 = 0x7FE0000000000000;                                             # 2^1023
+    far = 0x5FF0000000000000;                                                       # 2^512
+    cosmos(&p, 70.0, 0.0, 0.0, most, 1.0);
+    assert(share(&p, far) == 1.0 / 3.0, "... and a third where the curvature's part, 2^1024, is twice Ω_Λ");
     return 0;
 }
 
@@ -190,6 +199,10 @@ fn slopes() {
       "... and not before it, where the ratio rounds to 1");
     cosmos(&p, 67.4, 0.3, 0.0, -0.1, 0.0);
     assert(slope(&p, 0.0) == 0.0, "0 where the ratio is held at 0");
+    var most: f64 = 0x7E70000000000000;                                             # 2^1000
+    var far: f64 = 0x6070000000000000;                                              # 2^520
+    cosmos(&p, 70.0, 1.0, 0.0, most, 0.0);
+    assert(share(&p, far) > 0.0 && slope(&p, far) == 0.0, "... and where E² is an infinity: 3·2^-1080 is no f64");
     return 0;
 }
 

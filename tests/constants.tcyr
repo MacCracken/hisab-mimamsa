@@ -49,11 +49,27 @@ fn test_relations(): i64 {
     return 0;
 }
 
+# The private ones that stand for a call: each is what the call gives, on every target.
+fn test_derived(): i64 {
+    test_group("the powers and logarithms of constants");
+    var c3: f64 = _mimamsa_powi(MIMAMSA_C, 3);
+    var c4: f64 = _mimamsa_powi(MIMAMSA_C, 4);
+    var c5: f64 = _mimamsa_powi(MIMAMSA_C, 5);
+    assert(_MIMAMSA_C3 == c3 && _MIMAMSA_C4 == c4 && _MIMAMSA_C5 == c5, "c³, c⁴ and c⁵ are rounded once");
+    var ln2: f64 = _mimamsa_ln(2.0);
+    var cool: f64 = _mimamsa_log10(2400.0);
+    var hot: f64 = _mimamsa_log10(50000.0);
+    assert(_MIMAMSA_LN_2 == ln2, "and so is ln 2");
+    assert(_MIMAMSA_LOG10_2400 == cool && _MIMAMSA_LOG10_50000 == hot, "... and Scale 4's two ends of heat");
+    return 0;
+}
+
 # Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
 fn main(): i64 {
     alloc_init();
     test_si();
     test_relations();
+    test_derived();
     return assert_summary();
 }
 
