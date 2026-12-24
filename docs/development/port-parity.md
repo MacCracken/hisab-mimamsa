@@ -194,13 +194,16 @@ What 1.0.1 has wrong, with values, is [ADR 007](../adr/007-port-divergences.md)'
 `scripts/probes/p5_json.py`: **925 documents of the 23 types, 40,026 floats, 0 differ on any of the three targets**, and all 160 damaged ones
 are refused. The model's float text is serde_json's on 15,046 recorded values. [ADR 010](../adr/010-json-byte-compatible-with-1x.md) has the rest.
 
-## P6 — the cost of correct rounding (2026-12-22, x86_64 ELF)
+## P6 — the cost of correct rounding (2026-12-23, x86_64 ELF)
 
 `scripts/probes/p6_cost.py` times ganita's functions and counts how often each of the 20 benches calls them. That is a floor for the Cyrius
-twin, not a forecast. **The host was busy** (load 10 to 14), so these are orders of magnitude, to be taken again on a quiet one in M7.
+twin, not a forecast. Taken again in M7 on a quiet host (load 1.1); M0's figures, at a load of 10 to 14, were 10 to 13 % higher.
 
-- **A call**: `exp` 26 ns, `ln` 43, `ln_1p` 63, `log10` 53, `sin` and `cos` 67, `sinh` 104.
+- **A call**: `exp` 23 ns, `ln` 39, `ln_1p` 56, `log10` 48, `sin` 60, `cos` 61, `sinh` 93.
 - **13 of the 20 benches call none.**
-- **The position-space propagator is the one that will be slower**: at n = 4,096 its 8,192 sines cost about 0.57 ms, where Rust's whole call took
-  0.081. That is seven times.
-- The two analytic couplings call one `ln`, about four times Rust's 10 to 12 ns. The quadratures' 8 `exp` are 0.7 of Rust's whole call.
+- **The position-space propagator is the one where the sines are the cost**: at n = 4,096 its 8,192 take about 0.50 ms of the twin's 0.56, where
+  Rust's whole call took 0.081.
+- The two analytic couplings call one `ln`, three to four times Rust's 10 to 12 ns. The quadratures' 8 `exp` and one `ln_1p` are 0.6 to 0.9 of
+  Rust's whole call.
+
+The twins themselves are in [benchmarks-rust-v-cyrius.md](../benchmarks-rust-v-cyrius.md).

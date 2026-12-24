@@ -1,0 +1,12 @@
+Scalar propagator (electron):
+  On-shell  |Δ| = 1.00e10
+  Off-shell |Δ| = 1.00e-4
+
+Running coupling constants:
+  α(M_Z)   = 0.007815
+  α_s(M_Z) = 0.1179
+  α(   200 GeV) = 0.007826  α_s = 0.1069
+  α(   500 GeV) = 0.007838  α_s = 0.0964
+  α(  1000 GeV) = 0.007847  α_s = 0.0897
+
+Casimir force at 1e-6 m separation: -1.3001e-3 N/m²

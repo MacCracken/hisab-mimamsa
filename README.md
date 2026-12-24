@@ -8,20 +8,50 @@
 
 ## Status
 
-**Hisab-Mimamsa is being ported from Rust to Cyrius. Every module of 1.0.1 is ported; the examples, the migration guide and the
-release are left.** It ships as 2.0.0.
-Progress is in [`state.md`](docs/development/state.md), and the [port plan](docs/development/hisab-mimamsa-port-plan.md) says what comes when.
+**2.0.0 is the port of the Rust crate 1.0.1 to Cyrius.** It has every public item, test, benchmark and example of 1.0.1. Where 1.0.1 was not
+accurate, 2.0.0 is: [ADR 007](docs/adr/007-port-divergences.md) lists every difference, with both values. Every transcendental function is
+correctly rounded, so results are the same to the bit on x86_64, aarch64 and Windows.
 
-Until then, use the Rust crate. 1.0.1 is the final Rust release; it stays on crates.io and receives no new features. Its documentation is
-on [docs.rs](https://docs.rs/hisab-mimamsa/1.0.1), and its four example programs are in [`rust-old/examples/`](rust-old/examples/).
+1.0.1 is the final Rust release. It stays on crates.io and receives no new features.
+
+## Use it
 
 ```toml
-[dependencies]
-hisab-mimamsa = { version = "1", features = ["unified"] }
+[deps.hisab-mimamsa]
+git = "https://github.com/MacCracken/hisab-mimamsa.git"
+tag = "2.0.0"
+modules = ["dist/hisab-mimamsa.cyr"]
 ```
 
-The modules below are 1.0.1's, which is the port's functional spec. Where 1.0.1 is not accurate, 2.0.0 is:
-[ADR 007](docs/adr/007-port-divergences.md) lists every difference.
+- [Getting started](docs/guides/getting-started.md), and four runnable [examples](docs/examples/)
+- [Migrating from 1.x](docs/guides/migration-2.0.md), with what each part of the Rust crate became
+
+A function that can fail returns a code, `MIMAMSA_ERR_NONE` (0) when it did not, and puts its result at its first argument.
+
+### A black hole of one solar mass
+
+```cyrius
+var hole: MimamsaBlackHoleProperties;
+var m_sun: f64 = 1989000000000000000000000000000.0;
+if (mimamsa_black_hole_properties_from_mass(&hole, m_sun, 0) != MIMAMSA_ERR_NONE) { return 1; }
+fmt_float(hole.radius_m, 1);                              # 2954.1
+println(" m to its horizon");
+fmt_float(hole.temperature_k * 1000000000.0, 2);          # 61.68
+println(" nK, by Hawking's formula");
+```
+
+### How far the universe is from its end
+
+```cyrius
+var planck: MimamsaCosmologicalParameters;
+mimamsa_cosmological_parameters_planck2018(&planck);
+var now: MimamsaBridgeOutput;
+if (mimamsa_bridge_output_at_redshift(&now, &planck, 0.0, 0) != MIMAMSA_ERR_NONE) { return 1; }
+fmt_float(now.intensity, 4);                              # 0.3151
+println(" is its manifestation intensity, Scale 6");
+fmt_float(now.unity_param, 4);                            # 0.6849
+println(" is its share of the most entropy it can have");
+```
 
 ## Modules
 
@@ -55,33 +85,34 @@ The modules below are 1.0.1's, which is the port's functional spec. Where 1.0.1 
 
 **Scale bridge** — Scales 3–7 bridge functions for bhava/soorat: planetary field (Scale 3), stellar field (Scale 4), galactic field (Scale 5), manifestation intensity (Scale 6), cosmic breath phase (Scale 7).
 
-In 1.0.1 the features `cosmology`, `qft` and `unified` turn the last three on. In 2.0.0 one bundle holds everything, and dead-code
-elimination drops what a program does not call.
+One bundle holds everything, and a program built with `dce = true` carries only what it calls on x86_64. On aarch64 and Windows it is
+[about 2.8 MB](docs/guides/migration-2.0.md#getting-the-library), most of it hisab.
 
 ### Errors and logging (`error`, `logging`)
 
-One error type with nine kinds. Rejected inputs log at `warn` and failed computations at `error`, filtered by `HISAB_MIMAMSA_LOG`. In 1.0.1
-the `logging` feature turns the subscriber on; in 2.0.0 it is the build flag `-D MIMAMSA_LOGGING`.
+Codes, and `MimamsaError` for the message of one. With `-D MIMAMSA_LOGGING`, rejected inputs log at `warn` and failed computations at `error`, and
+functions have spans, by way of the stdlib's sakshi and at the level `HISAB_MIMAMSA_LOG` asks for.
 
-## Building the port
+## Building
 
 ```sh
-cyrius deps                                      # vendors the pinned stdlib and hisab into lib/
-cyrius build src/main.cyr build/hisab-mimamsa    # compile
-cyrius test                                      # run the suites
+cyrius deps                                     # vendors the pinned stdlib and hisab into lib/
+python3 -I -B scripts/oracle/gen.py --write .   # the golden corpus that tests/parity.tcyr replays (never committed)
+cyrius test                                     # run the suites
+bash scripts/gates.sh                           # every gate, on three targets
 ```
 
 ## Validated Physics
 
-1.0.1's checks against known results, which the port carries over:
+Checks against known results, all of them 1.0.1's tests, which the port holds at least as tightly:
 
 | Test | Expected | Verified |
 |------|----------|----------|
 | Electron rest energy | 0.511 MeV | 0.511 MeV |
-| Sun Schwarzschild radius | ~2953 m | 2953 m |
+| Schwarzschild radius of 1.989·10³⁰ kg | ~2953 m | 2954 m |
 | Solar light deflection (Eddington) | 1.75 arcsec | 1.75 arcsec |
 | Velocity addition (0.9c + 0.9c) | < c (~0.9945c) | 0.9945c |
-| Age of universe since z = 1100 (Planck ΛCDM) | 13.790356 Gyr (independent quadrature) | to 10⁻⁶ |
+| Age of universe since z = 1100 (Planck ΛCDM) | 13.790321 Gyr (13.790356 with 1.0.1's radiation) | to 10⁻⁸ with 100 steps |
 | Comoving distance to z = 1 | 3400.94 Mpc (independent quadrature) | to 10⁻⁵ |
 | Open universe (Ω_m = 0.3, Ω_k = 0.7) luminosity distance | Mattig closed form | to 10⁻⁹ |
 | Einstein–de Sitter age | (2/3H₀)(1 − (1+z)^−3/2) | to 10⁻¹⁰ |
@@ -124,15 +155,15 @@ hisab (math foundation)
 
 The unified module provides bridge functions for [bhava](https://crates.io/crates/bhava) (emotional states) and [soorat](https://crates.io/crates/soorat) (visible world):
 
-- **Scale 3**: Planetary field → personality manifestation (via jyotish) — `PlanetaryField`
-- **Scale 4**: Stellar influence → soul motivation layers (via tara) — `StellarField`
-- **Scale 5**: Galactic structure → civilizational personality fields (via brahmanda) — `GalacticField`
-- **Scale 6**: Cosmic expansion → manifestation intensity scalar — `bridge_scale_6()`
-- **Scale 7**: Cosmic breath phase → unity/differentiation cycle — `bridge_scale_7()`
+- **Scale 3**: planetary field → personality manifestation (via jyotish): `mimamsa_bridge_scale_3`, a `MimamsaPlanetaryField`
+- **Scale 4**: stellar influence → soul motivation layers (via tara): `mimamsa_bridge_scale_4`, a `MimamsaStellarField`
+- **Scale 5**: galactic structure → civilizational personality fields (via brahmanda): `mimamsa_bridge_scale_5`, a `MimamsaGalacticField`
+- **Scale 6**: cosmic expansion → manifestation intensity scalar: `mimamsa_bridge_scale_6`
+- **Scale 7**: cosmic breath phase → unity/differentiation cycle: `mimamsa_bridge_scale_7`
 
 The fixed point at zero (Unity) emerges from the cosmological model: at maximum entropy, all fields converge to ground state, all manifestation intensity → 0.0.
 
-Bridge functions are dependency-free (f64 primitives only) — see [ADR-003](docs/adr/003-dependency-free-bridges.md).
+The bridge functions take plain numbers and no other library's types: see [ADR 003](docs/adr/003-dependency-free-bridges.md).
 
 ## Dependencies
 
@@ -142,6 +173,7 @@ Bridge functions are dependency-free (f64 primitives only) — see [ADR-003](doc
 ## Documentation
 
 - [Architecture overview](docs/architecture/overview.md): module map, data flow
+- [Benchmarks](docs/benchmarks-rust-v-cyrius.md) beside 1.0.1's
 - [Roadmap](docs/development/roadmap.md)
 - [Port plan](docs/development/hisab-mimamsa-port-plan.md) and [state](docs/development/state.md): the move to Cyrius
 - [Decision records](docs/adr/README.md)

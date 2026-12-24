@@ -19,10 +19,12 @@ python3 -I -B scripts/oracle/truth_check.py --old          # 1.0.1's own formula
 python3 -I -B scripts/oracle/truth_check.py --published    # published numbers, and 1.0.1's documented claims
 python3 -I -B scripts/oracle/cr_verify.py --quick          # P2: the math functions on three targets (the full run: no --quick)
 python3 -I -B scripts/vendor_crmath.py --check ../falak    # src/crmath_ext.cyr is what falak 2.1.1 gives
-python3 -I -B scripts/literals.py --check .                # every float literal in src/ has the spec's value
+python3 -I -B scripts/literals.py --complete .             # every float literal in src/ has the spec's value, and the other way round
 bash scripts/probes/run.sh                                 # the gated probes: P1, P2's hisab half, P7
 python3 -I -B scripts/probes/p5_json.py                    # P5: 1.x's JSON on three targets
-bash scripts/gates.sh                                      # all of it, and the suites
+python3 -I -B scripts/probes/m7_moved.py                   # how far results moved from 1.0.1's (--check: the migration guide's tables)
+python3 -I -B scripts/doc_code.py .                        # the README's and the guides' code builds, runs and prints what it says
+bash scripts/gates.sh                                      # all of it, and the suites, in four parts
 ```
 
 | File | What it holds |
@@ -31,13 +33,14 @@ bash scripts/gates.sh                                      # all of it, and the 
 | `golden.py` | the golden row format (its docstring is the specification), and Rust's `{}`, `{:.N}`, `{:.Ne}`, `{:e}` and serde_json's text by exact arithmetic |
 | `rustsrc.py` | the readers of `rust-old/`: a tokenizer and an item parser that raise on any form they do not know |
 | `spec_facts.py`, `spec_facts.txt` | the readers' recorded answers (D19). Every tool reads the record, so deleting `rust-old/` breaks nothing |
-| `gen.py`, `digests.txt` | the golden corpus, and the generated Cyrius files `src/constants.cyr`, `tests/parity_const.cyr` and `tests/parity_fns.cyr`; the corpus is never committed, its digests are |
+| `gen.py`, `digests.txt` | the golden corpus, and the generated files `src/constants.cyr`, `tests/parity_const.cyr`, `tests/parity_fns.cyr` and `docs/examples/*.expected`; the corpus is never committed, its digests are |
 | `model/hisab.py` | hisab's complex arithmetic and RK4, bit for bit, from their documented rules; the unbounded forms are exact rationals |
 | `published.py`, `published.txt` | the published sources at pinned hashes, and the numbers read out of them. `downloads/` is not committed |
 | `constants.py` | P3: each constant rounded once from its definition, against 1.0.1's |
 | `truth/` | the exact mathematics: `real.py` (256-bit arithmetic), `gravity.py`, `fields.py`, `rules.py` (the stepped rules), `signs.py` (Scales 3 to 5, in rationals), and `cases.py`, which samples each function's domain |
 | `model/` (the rest) | the port's binary64 formulas, by module. `v101.py` has 1.0.1's own where they differ, `jsontext.py` its JSON text |
 | `emit/physics.py` | the golden modules of the numeric functions: a table with each function's arguments, results and model. Its arguments are the truth gate's samples, and the branch points on both sides with every hostile value. It writes `tests/parity_fns.cyr`, which calls them |
+| `emit/examples.py` | what the four examples print, transcribed from 1.0.1's on the models |
 | `emit/` (the rest) | the golden modules that are not numbers: `error.py` (the text of each error, the checks of `error.rs`, a message's placeholders), `json.py` on `jsonread.py` (how serde_json reads a document, transcribed), and `logging.py` on `logfilter.py` (tracing-subscriber's `EnvFilter`, transcribed) |
 | `truth_check.py` | the truth gate: the model against the truth, within K = 16 |
 | `milestones.py` | which milestone brings which module; the ledgers read it |

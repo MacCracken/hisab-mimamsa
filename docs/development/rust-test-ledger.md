@@ -5,7 +5,7 @@
 > bench gets a twin named the same way, and every example a counterpart in `docs/examples/`. Each is due when its
 > milestone lands; a test that calls a later milestone's functions waits for that one.
 
-**351 of 360 tests, 20 of 20 benches, 0 of 4 examples accounted for**.
+**360 of 360 tests, 20 of 20 benches, 4 of 4 examples accounted for**.
 
 | Milestone | Tests | Benches | Examples |
 |---|---:|---:|---:|
@@ -15,7 +15,7 @@
 | M4 | 103 of 103 | 7 of 7 |  |
 | M5 | 35 of 35 | 3 of 3 |  |
 | M6 | 49 of 49 | 1 of 1 |  |
-| M7 | 0 of 9 |  | 0 of 4 |
+| M7 | 9 of 9 |  | 4 of 4 |
 
 | File | Name | Milestone | Ported by |
 |---|---|---|---|
@@ -370,15 +370,15 @@
 | `tests/serde_roundtrip.rs` | `roundtrip_cosmic_phase` | M5 | `tests/serde_roundtrip.tcyr:166` |
 | `tests/serde_roundtrip.rs` | `roundtrip_fixed_point_state` | M5 | `tests/serde_roundtrip.tcyr:166` |
 | `tests/serde_roundtrip.rs` | `roundtrip_bridge_output` | M6 | `tests/serde_roundtrip.tcyr:187` |
-| `src/lib.rs` | `doc 54` | M7 | — |
-| `src/lib.rs` | `doc 63` | M7 | — |
-| `src/lib.rs` | `doc 72` | M7 | — |
-| `src/quantum_field/mod.rs` | `doc 25` | M7 | — |
-| `src/quantum_field/mod.rs` | `doc 39` | M7 | — |
-| `src/quantum_field/mod.rs` | `doc 50` | M7 | — |
-| `src/unified/mod.rs` | `doc 27` | M7 | — |
-| `src/unified/mod.rs` | `doc 42` | M7 | — |
-| `src/unified/mod.rs` | `doc 53` | M7 | — |
+| `src/lib.rs` | `doc 54` | M7 | `tests/documentation.tcyr:17` |
+| `src/lib.rs` | `doc 63` | M7 | `tests/documentation.tcyr:17` |
+| `src/lib.rs` | `doc 72` | M7 | `tests/documentation.tcyr:17` |
+| `src/quantum_field/mod.rs` | `doc 25` | M7 | `tests/documentation.tcyr:41` |
+| `src/quantum_field/mod.rs` | `doc 39` | M7 | `tests/documentation.tcyr:41` |
+| `src/quantum_field/mod.rs` | `doc 50` | M7 | `tests/documentation.tcyr:41` |
+| `src/unified/mod.rs` | `doc 27` | M7 | `tests/documentation.tcyr:57` |
+| `src/unified/mod.rs` | `doc 42` | M7 | `tests/documentation.tcyr:57` |
+| `src/unified/mod.rs` | `doc 53` | M7 | `tests/documentation.tcyr:57` |
 | `benches/benchmarks.rs` | `lorentz_factor` | M2 | `tests/relativity.bcyr:30` |
 | `benches/benchmarks.rs` | `schwarzschild_radius` | M2 | `tests/relativity.bcyr:32` |
 | `benches/benchmarks.rs` | `hawking_temperature` | M2 | `tests/relativity.bcyr:38` |
@@ -399,7 +399,7 @@
 | `benches/benchmarks.rs` | `entropy_ratio` | M5 | `tests/unified.bcyr:34` |
 | `benches/benchmarks.rs` | `manifestation_intensity` | M5 | `tests/unified.bcyr:36` |
 | `benches/benchmarks.rs` | `BridgeOutput::at_redshift` | M6 | `tests/unified.bcyr:38` |
-| `examples/cosmology.rs` | `main` | M7 | — |
-| `examples/qft.rs` | `main` | M7 | — |
-| `examples/relativity.rs` | `main` | M7 | — |
-| `examples/unified.rs` | `main` | M7 | — |
+| `examples/cosmology.rs` | `main` | M7 | `docs/examples/cosmology.cyr` |
+| `examples/qft.rs` | `main` | M7 | `docs/examples/qft.cyr` |
+| `examples/relativity.rs` | `main` | M7 | `docs/examples/relativity.cyr` |
+| `examples/unified.rs` | `main` | M7 | `docs/examples/unified.cyr` |

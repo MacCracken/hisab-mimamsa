@@ -9,7 +9,8 @@
 Generated and committed:
 - src/constants.cyr, every scalar constant of 1.0.1, the one that 2.0.0 adds, the Planck preset's two, and π. One with a published source
   is that source's exact value rounded once (constants.py, probe P3); a guard keeps 1.0.1's number; and its tables;
-- tests/parity_const.cyr, which reads each constant back for the replay.
+- tests/parity_const.cyr, which reads each constant back for the replay;
+- docs/examples/*.expected, what each example prints (emit/examples.py).
 src/crmath_ext.cyr is scripts/vendor_crmath.py's. No Rust is run.
 
 The golden modules, one tests/golden/<name>.tsv each, replayed by tests/parity.tcyr. modules.txt lists them:
@@ -40,7 +41,7 @@ import constants as K  # noqa: E402
 import golden as G  # noqa: E402
 import mpfr_ref as M  # noqa: E402
 import rustsrc as R  # noqa: E402
-from emit import error, json, logging, physics  # noqa: E402
+from emit import error, examples, json, logging, physics  # noqa: E402
 from model import num as N  # noqa: E402
 from model import relativity as RE  # noqa: E402
 
@@ -293,7 +294,8 @@ def text_rows():
 
 # Every committed generated file: path → its text's maker. literals.py reads this table.
 COMMITTED = {"src/constants.cyr": constants_file, "tests/parity_const.cyr": parity_const,
-             "tests/parity_fns.cyr": lambda: physics.parity_fns(MARK)}
+             "tests/parity_fns.cyr": lambda: physics.parity_fns(MARK),
+             **{f"docs/examples/{n}.expected": lambda n=n: examples.text(n) for n in examples.NAMES}}
 MODULES = (constant_rows, math_rows, text_rows, error.emit, json.emit, logging.emit, *physics.MODULES)
 
 

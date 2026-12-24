@@ -1,0 +1,95 @@
+# qft.cyr — an electron's propagator, the running couplings and Casimir's force: 1.0.1's examples/qft.rs.
+#
+# 1.0.1's called α's value at zero energy α(M_Z), and ran the coupling from it. This one has the value measured there
+# (ADR 007 row A12).
+#
+#   cyrius build docs/examples/qft.cyr build/qft && ./build/qft
+#
+# It prints qft.expected, which scripts/oracle/gen.py writes from the accurate model.
+
+include "dist/hisab-mimamsa.cyr"
+
+# Prints a C string.
+fn put(s: cstring): i64 {
+    return print(s, strlen(s));
+}
+
+# Prints x with `places` decimals, as Rust's `{:.N}` does.
+fn fixed(x: f64, places): i64 {
+    var text[400];
+    return print(&text, fmt_float_fixed_buf(load64(&x), &text, places));
+}
+
+# Prints x as Rust's `{:.Ne}` does: one digit, `places` decimals, and the power of ten.
+fn exp(x: f64, places): i64 {
+    var text[64];
+    return print(&text, fmt_float_exp_buf(load64(&x), &text, places));
+}
+
+# Writes the propagator's size at `out`, for an electron at rest with the energy `e` in GeV.
+fn size_at(out, e: f64): i64 {
+    var p: MimamsaFourMomentum;
+    var d: MimamsaComplex;
+    var code = mimamsa_four_momentum_new(&p, e, 0.0, 0.0, 0.0, 0);
+    if (code == MIMAMSA_ERR_NONE) { code = mimamsa_scalar_propagator(&d, &p, 0.000511, MIMAMSA_DEFAULT_EPSILON, 0); }
+    if (code != MIMAMSA_ERR_NONE) { return code; }
+    var size: f64 = f64_sqrt(d.re * d.re + d.im * d.im);
+    store64(out, load64(&size));
+    return MIMAMSA_ERR_NONE;
+}
+
+var ENERGIES: f64[3] = {200.0, 500.0, 1000.0};
+
+# Runs the example.
+fn main(): i64 {
+    alloc_init();
+    var x: f64 = 0.0;
+
+    # On its mass shell the electron's propagator is as large as ε lets it be
+    println("Scalar propagator (electron):");
+    if (size_at(&x, 0.000511) != MIMAMSA_ERR_NONE) { return 1; }
+    put("  On-shell  |Δ| = ");
+    exp(x, 2);
+    println("");
+    if (size_at(&x, 100.0) != MIMAMSA_ERR_NONE) { return 1; }
+    put("  Off-shell |Δ| = ");
+    exp(x, 2);
+    println("");
+
+    # α rises with energy, and α_s falls
+    println("");
+    println("Running coupling constants:");
+    put("  α(M_Z)   = ");
+    fixed(MIMAMSA_ALPHA_MZ, 6);
+    println("");
+    put("  α_s(M_Z) = ");
+    fixed(MIMAMSA_ALPHA_S_MZ, 4);
+    println("");
+    var k = 0;
+    while (k < 3) {
+        var mu: f64 = ENERGIES[k];
+        var code = mimamsa_running_coupling_qed_analytic(&x, MIMAMSA_ALPHA_MZ, MIMAMSA_M_Z_GEV, mu, 0);
+        if (code != MIMAMSA_ERR_NONE) { return 1; }
+        if (mu < 1000.0) { put("  α(   "); } else { put("  α(  "); }
+        fixed(mu, 0);
+        put(" GeV) = ");
+        fixed(x, 6);
+        code = mimamsa_running_coupling_qcd_analytic(&x, MIMAMSA_ALPHA_S_MZ, MIMAMSA_M_Z_GEV, mu, 6, 0);
+        if (code != MIMAMSA_ERR_NONE) { return 1; }
+        put("  α_s = ");
+        fixed(x, 4);
+        println("");
+        k = k + 1;
+    }
+
+    # Two plates a micron apart pull each other
+    if (mimamsa_casimir_force_per_area(&x, 0.000001, 0) != MIMAMSA_ERR_NONE) { return 1; }
+    println("");
+    put("Casimir force at 1e-6 m separation: ");
+    exp(x, 4);
+    println(" N/m²");
+    return 0;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

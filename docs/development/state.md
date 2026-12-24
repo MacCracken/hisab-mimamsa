@@ -5,8 +5,8 @@
 
 ## Version
 
-**1.0.1** in `VERSION`, which stays there until the port's release milestone (M7) sets 2.0.0. The Rust crate 1.0.1 (tag
-`1.0.1`, commit 9f28e14, crates.io 2026-12-14) is the last Rust release and the port's functional spec.
+**1.0.1** in `VERSION`. All else of 2.0.0 is ready: it is set on the maintainer's word, with the CHANGELOG's section named for it. The Rust crate
+1.0.1 (tag `1.0.1`, commit 9f28e14, crates.io 2026-12-14) is the last Rust release and the port's functional spec.
 
 ## Port progress
 
@@ -27,8 +27,8 @@ The plan of record is [`hisab-mimamsa-port-plan.md`](hisab-mimamsa-port-plan.md)
 | M4 part 1: `quantum_field` (the momenta), `propagator`, `vacuum` | done 2026-12-23 (aeed2be) |
 | M4 part 2: `coupling`, `feynman`. It closes M4 | done 2026-12-23 (9468c20) |
 | M5: `holographic`, `fixed_point`, in one part. The primary port is complete with it | done 2026-12-23 (8911676) |
-| M6: `scale_bridge`, Scales 3 to 7, in one part. Every module of 1.0.1 is ported with it | done 2026-12-23, awaiting the maintainer's commit |
-| M7: the release | next |
+| M6: `scale_bridge`, Scales 3 to 7, in one part. Every module of 1.0.1 is ported with it | done 2026-12-23 (18f1eca) |
+| M7: the release: the examples, the doc tests, the guides, the workflows | done 2026-12-23 but for `VERSION`, awaiting the maintainer's commit |
 
 **The constants are settled**: the maintainer accepted R10 to R13 on 2026-12-22 (plan §14). `src/constants.cyr` is generated from them.
 
@@ -279,6 +279,29 @@ to A14.
   not run whole. The suites run all 177 public functions. It skips by name the examples (M7) and the guides' code blocks. The CI job's commands
   pass on a fresh copy of the files git would commit; the workflow itself has not run, which needs a push.
 
+### M7, 2026-12-23: the release, but for `VERSION`
+
+- **The four examples**, `docs/examples/`: relativity, cosmology, qft and unified, 1.0.1's. Each prints its `.expected`, which `gen.py` writes from
+  the models (`scripts/oracle/emit/examples.py`), on all three targets. The one of quantum fields differs from 1.0.1's in substance: that
+  called α's value at zero energy α(M_Z), and ran the coupling from it (row A12).
+- **The nine doc tests**, in `tests/documentation.tcyr` on the bundle, by public names alone. **The ledger is at 384 of 384**: 360 tests, 20 benches
+  and 4 examples. No library code changed in M7.
+- **The guides**: the [migration guide](../guides/migration-2.0.md), a new [getting-started guide](../guides/getting-started.md), and the README.
+  `scripts/doc_code.py` builds and runs their eleven pieces of Cyrius, and holds a number in a comment to what is printed. A project made
+  from the migration guide's manifest and first program, on a local copy tagged 2.0.0, builds and runs on the three targets, and with logging.
+- **How far results move** from 1.0.1's: `scripts/probes/m7_moved.py`, 21 values. The gate holds the guide's two tables to it.
+- **The benches again, on a quiet machine**: [figures](../benchmarks-rust-v-cyrius.md), 1.7 to 12 times Rust's record. P6 too.
+- **The gate asks for completeness** now: every test accounted for, every public item carried, and every literal of 1.0.1's in the port or in
+  `scripts/literals.py`'s table of the three replaced. A missing example, guide checker or bundle fails, where it was skipped while the port was
+  under way. It has four parts, and fails if CI does not name them all.
+- **The workflows**: CI runs `scripts/gates.sh` whole, each part on a runner of its own. A release publishes the source, the bundle with its sidecar,
+  and their checksums, and is refused without a CHANGELOG section. Neither has run on GitHub yet, which needs a push.
+- **Checks**, at 6.7.24: all 95 steps of `gates.sh` are green on this tree, with nothing skipped. Its four parts ran at the same time, each in its own
+  copy of the repo, in about two minutes; the script was not run whole in one go. The 27 suites pass on x86_64 ELF, on aarch64 under qemu and as
+  PE under wine, and run all 177 public functions. The CI job's commands pass on a fresh copy of the files git would commit, where four
+  steps skip what a runner does not have: the published sources, and the checkouts of the sibling libraries. The release job's steps pass
+  on a local copy set to 2.0.0, but for the two that need GitHub: installing the toolchain, and publishing.
+
 ## Toolchain
 
 - **Cyrius pin**: 6.7.24 (`cyrius.cyml` `[package].cyrius`), hisab 3.6.0's own
@@ -295,12 +318,13 @@ to A14.
 
 ## Tests
 
-2,153 assertions in 26 suites: `logging` 744, `mathx` 393, `scale_bridge` 134, `feynman` 83, `adversarial` 74, `crmath` 61, `foundation` 60,
+2,164 assertions in 27 suites: `logging` 744, `mathx` 393, `scale_bridge` 134, `feynman` 83, `adversarial` 74, `crmath` 61, `foundation` 60,
 `lorentz` 55, `fixed_point` 53, `invariants` 52, `coupling` 46, `serde_roundtrip` 44, `buffers` 34, `friedmann` 34, `propagator` 34, `quantum_field` 30,
-`geodesic` 27, `vacuum` 27, `expansion` 26, `metric` 26, `black_hole` 25, `holographic` 22, `lensing` 21, `constants` 14, `hisab` 10 and
-`parity` 24, which replays the corpus (101,675 rows; `logging` replays its own 560). `adversarial`, `invariants` and `serde_roundtrip` run on the bundle, as a consumer takes it. The [Rust test
-ledger](rust-test-ledger.md) stands at 351 of 360 (222 unit, 74 adversarial, 34 invariant, 17 serde, 4 integration, 9 doc), and the public
-surface at 369 of 369 items. The nine tests left are the doc tests, which M7 ports with the examples.
+`geodesic` 27, `vacuum` 27, `expansion` 26, `metric` 26, `black_hole` 25, `holographic` 22, `lensing` 21, `constants` 14, `documentation` 11,
+`hisab` 10 and `parity` 24, which replays the corpus (101,675 rows; `logging` replays its own 560). `adversarial`, `documentation`, `invariants` and
+`serde_roundtrip` run on the bundle, as a consumer takes it. The [Rust test
+ledger](rust-test-ledger.md) stands at 360 of 360 (222 unit, 74 adversarial, 34 invariant, 17 serde, 4 integration, 9 doc), with all 20 benches and 4
+examples, and the public surface at 369 of 369 items.
 
 ## Dependencies
 
@@ -309,7 +333,7 @@ surface at 369 of 369 items. The nine tests left are the doc tests, which M7 por
 - **hisab 3.6.0** (commit 4b40cac), locked in `cyrius.lock`
 
 A program that links hisab and calls none of it is 29 KB on x86_64 ELF and 2.3 MB on aarch64 and PE, where cyrius 6.7.24 blanks dead code and
-leaves it in the file.
+leaves it in the file. The four examples are 109 to 159 KB, and 2.8 to 2.9 MB.
 
 ## Consumers
 
@@ -318,8 +342,12 @@ No project beside this one on the maintainer's machine names hisab-mimamsa in it
 
 ## Next
 
-M7 (plan §7), the release: the 4 examples, the 9 doc tests, the migration guide, the benches again on a quiet machine, the whole gate in CI, the
-zugot recipe and the agnosticos page. `VERSION` moves to 2.0.0 only with the maintainer's word. Each ledger's `--complete` is for M7;
-`literals.py --complete` still asks for the three literals of 1.0.1's `planck2018`, which are generated constants here.
+1. **`VERSION` and the CHANGELOG's section for 2.0.0**, on the maintainer's word, with `cyrius distlib` for the bundle's version line.
+2. **The tag**, which is the maintainer's, once CI has passed on the commit. The release workflow does the rest.
+3. **What names a published release**, after it: zugot's recipe (`marketplace/hisab-mimamsa.cyml`), which needs the source tarball's checksum and
+   takes brahmanda's shape, a `native-binary` with no Rust; and the agnosticos registry, whose page (`docs/applications/libs/hisab-mimamsa.md`) and
+   version column still say Rust and 1.0.1.
+
+After that: the audit, its repairs, and then the bridges and consumers (plan §12).
 
 `rust-old/` is still needed: `spec_facts.py --check` compares the record with it.

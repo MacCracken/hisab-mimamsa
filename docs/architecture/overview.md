@@ -2,27 +2,27 @@
 
 > hisab-mimamsa — Theoretical physics engine for AGNOS
 
-Hisab-Mimamsa is mid-port from Rust to Cyrius. This page gives the Cyrius library's planned modules, then the map of the Rust 1.0.1 crate they
-are ported from. What has landed is in [`state.md`](../development/state.md).
+This page gives the Cyrius library's modules, then the map of the Rust 1.0.1 crate they were ported from. How each milestone went is in
+[`state.md`](../development/state.md).
 
-## Module map: Cyrius 2.0.0 (planned)
+## Module map: Cyrius 2.0.0
 
 One bundle, `dist/hisab-mimamsa.cyr`. The order is the dependency order in `cyrius.cyml` `[lib]`, and no `src/` file includes another.
 
 | Module | Milestone | Content |
 |---|---|---|
-| `constants` | M1, landed | generated from the spec record, each value from its cited source |
-| `mathx`, `crmath_ext` | M1, landed | correctly rounded transcendentals and Rust's float rules; `sinh` ([ADR 009](../adr/009-correct-rounding-and-rust-float-semantics.md)) |
-| `numtext` | M1, landed | Rust's text of an f64: `{}`, `{:.3e}` and `{:e}` |
-| `owned` | M1, landed | owned arrays and byte strings, and scratch memory given back at once |
-| `error`, `logging`, `json` | M1, landed | `MIMAMSA_ERR_*` and `MimamsaError`; the JSON parts ([ADR 010](../adr/010-json-byte-compatible-with-1x.md)); spans and events under `-D MIMAMSA_LOGGING` |
-| `lorentz`, `metric` | M2, landed | special relativity and four-vectors; Schwarzschild's radii, clocks and orbits |
-| `black_hole`, `geodesic`, `lensing` | M2, landed | a black hole's thermodynamics; the effective potential, light's deflection and Shapiro's delay; a point mass as a lens |
-| `friedmann`, `expansion` | M3, landed | the parameters, H(z) and Simpson's rule in ln(1+z); distances and times |
-| `quantum_field`, `propagator`, `vacuum` | M4, landed | the momenta and the enums of `quantum_field/mod.rs`; then one per Rust module, on hisab's complex arithmetic ([ADR 011](../adr/011-hisab-and-the-complex-record.md)) |
-| `coupling`, `feynman` | M4, landed | one per Rust module, the couplings on hisab's RK4; a vertex and a diagram own their lists |
-| `holographic`, `fixed_point` | M5, landed | one per Rust module: bounds on entropy, and information; the phase, the entropy ratio and the intensity, on the parameters of `friedmann` |
-| `scale_bridge` | M6, landed | the couplings by energy; Scale 3's parts and Scales 3 to 7, from plain numbers ([ADR 003](../adr/003-dependency-free-bridges.md)); each field a record |
+| `constants` | M1 | generated from the spec record, each value from its cited source |
+| `mathx`, `crmath_ext` | M1 | correctly rounded transcendentals and Rust's float rules; `sinh` ([ADR 009](../adr/009-correct-rounding-and-rust-float-semantics.md)) |
+| `numtext` | M1 | Rust's text of an f64: `{}`, `{:.3e}` and `{:e}` |
+| `owned` | M1 | owned arrays and byte strings, and scratch memory given back at once |
+| `error`, `logging`, `json` | M1 | `MIMAMSA_ERR_*` and `MimamsaError`; the JSON parts ([ADR 010](../adr/010-json-byte-compatible-with-1x.md)); spans and events under `-D MIMAMSA_LOGGING` |
+| `lorentz`, `metric` | M2 | special relativity and four-vectors; Schwarzschild's radii, clocks and orbits |
+| `black_hole`, `geodesic`, `lensing` | M2 | a black hole's thermodynamics; the effective potential, light's deflection and Shapiro's delay; a point mass as a lens |
+| `friedmann`, `expansion` | M3 | the parameters, H(z) and Simpson's rule in ln(1+z); distances and times |
+| `quantum_field`, `propagator`, `vacuum` | M4 | the momenta and the enums of `quantum_field/mod.rs`; then one per Rust module, on hisab's complex arithmetic ([ADR 011](../adr/011-hisab-and-the-complex-record.md)) |
+| `coupling`, `feynman` | M4 | one per Rust module, the couplings on hisab's RK4; a vertex and a diagram own their lists |
+| `holographic`, `fixed_point` | M5 | one per Rust module: bounds on entropy, and information; the phase, the entropy ratio and the intensity, on the parameters of `friedmann` |
+| `scale_bridge` | M6 | the couplings by energy; Scale 3's parts and Scales 3 to 7, from plain numbers ([ADR 003](../adr/003-dependency-free-bridges.md)); each field a record |
 
 # The functional spec: Rust 1.0.1 (`rust-old/src/`)
 

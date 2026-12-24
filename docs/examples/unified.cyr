@@ -1,0 +1,100 @@
+# unified.cyr — information, the phases of the universe and Scales 6 and 7: 1.0.1's examples/unified.rs.
+#
+#   cyrius build docs/examples/unified.cyr build/unified && ./build/unified
+#
+# It prints unified.expected, which scripts/oracle/gen.py writes from the accurate model.
+
+include "dist/hisab-mimamsa.cyr"
+
+# Prints a C string.
+fn put(s: cstring): i64 {
+    return print(s, strlen(s));
+}
+
+# Prints x with `places` decimals, as Rust's `{:.N}` does.
+fn fixed(x: f64, places): i64 {
+    var text[400];
+    return print(&text, fmt_float_fixed_buf(load64(&x), &text, places));
+}
+
+# Prints x as Rust's `{:.Ne}` does: one digit, `places` decimals, and the power of ten.
+fn exp(x: f64, places): i64 {
+    var text[64];
+    return print(&text, fmt_float_exp_buf(load64(&x), &text, places));
+}
+
+# A phase's name. An enum of this library may gain members at its end, so a match has an arm for the rest.
+fn phase_name(phase): cstring {
+    match phase {
+        MIMAMSA_COSMIC_PHASE_RADIATION_DOMINATED => { return "RadiationDominated"; }
+        MIMAMSA_COSMIC_PHASE_MATTER_DOMINATED => { return "MatterDominated"; }
+        MIMAMSA_COSMIC_PHASE_DARK_ENERGY_DOMINATED => { return "DarkEnergyDominated"; }
+        _ => { return "?"; }
+    }
+    return "?";
+}
+
+# Prints the phase and the intensity of the universe `params` at z, after `label`. Returns the code of what went wrong.
+fn epoch(params: *MimamsaCosmologicalParameters, z: f64, label: cstring): i64 {
+    var phase = 0;
+    var intensity: f64 = 0.0;
+    var code = mimamsa_cosmic_phase(&phase, params, z, 0);
+    if (code == MIMAMSA_ERR_NONE) { code = mimamsa_manifestation_intensity(&intensity, params, z, 0); }
+    if (code != MIMAMSA_ERR_NONE) { return code; }
+    put(label);
+    put(phase_name(phase));
+    put(", intensity = ");
+    fixed(intensity, 4);
+    println("");
+    return MIMAMSA_ERR_NONE;
+}
+
+# Runs the example.
+fn main(): i64 {
+    alloc_init();
+    var planck: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&planck);
+
+    # What the horizons of a black hole and of the universe hold
+    var bits: f64 = 0.0;
+    var m_sun: f64 = 1989000000000000000000000000000.0;
+    if (mimamsa_black_hole_information_bits(&bits, m_sun, 0) != MIMAMSA_ERR_NONE) { return 1; }
+    put("Solar mass BH information: ");
+    exp(bits, 2);
+    println(" bits");
+    var entropy: f64 = 0.0;
+    var h0_si: f64 = planck.h0 / MIMAMSA_MPC_IN_KM;
+    if (mimamsa_cosmological_horizon_entropy(&entropy, h0_si, 0) != MIMAMSA_ERR_NONE) { return 1; }
+    put("Cosmological horizon entropy: ");
+    exp(entropy, 2);
+    println(" J/K");
+
+    # What led the expansion, and how far the universe was from its end
+    println("");
+    println("Cosmic phases:");
+    if (epoch(&planck, 10000.0, "   z=10000: ") != MIMAMSA_ERR_NONE) { return 1; }
+    if (epoch(&planck, 10.0, "      z=10: ") != MIMAMSA_ERR_NONE) { return 1; }
+    if (epoch(&planck, 0.0, "       now: ") != MIMAMSA_ERR_NONE) { return 1; }
+
+    # What bhava takes for Scales 6 and 7
+    var now: MimamsaBridgeOutput;
+    if (mimamsa_bridge_output_at_redshift(&now, &planck, 0.0, 0) != MIMAMSA_ERR_NONE) { return 1; }
+    println("");
+    println("bhava Scale 6/7 bridge (now):");
+    put("  Intensity:        ");
+    fixed(now.intensity, 4);
+    println("");
+    put("  Unity parameter:  ");
+    fixed(now.unity_param, 4);
+    println("");
+    put("  Phase:            ");
+    fixed(now.phase, 4);
+    println("");
+    put("  Convergence rate: ");
+    exp(now.convergence_rate, 4);
+    println("");
+    return 0;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

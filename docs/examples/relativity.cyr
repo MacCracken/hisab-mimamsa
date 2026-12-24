@@ -1,0 +1,70 @@
+# relativity.cyr — a fast muon, a black hole and the Earth's clock: 1.0.1's examples/relativity.rs.
+#
+#   cyrius build docs/examples/relativity.cyr build/relativity && ./build/relativity
+#
+# It prints relativity.expected, which scripts/oracle/gen.py writes from the accurate model.
+
+include "dist/hisab-mimamsa.cyr"
+
+# Prints a C string.
+fn put(s: cstring): i64 {
+    return print(s, strlen(s));
+}
+
+# Prints x with `places` decimals, as Rust's `{:.N}` does.
+fn fixed(x: f64, places): i64 {
+    var text[400];
+    return print(&text, fmt_float_fixed_buf(load64(&x), &text, places));
+}
+
+# Prints x as Rust's `{:.Ne}` does: one digit, `places` decimals, and the power of ten.
+fn exp(x: f64, places): i64 {
+    var text[64];
+    return print(&text, fmt_float_exp_buf(load64(&x), &text, places));
+}
+
+# Runs the example.
+fn main(): i64 {
+    alloc_init();
+
+    # A muon at 0.994 c lives 2.2 µs by its own clock
+    var v: f64 = 0.994 * MIMAMSA_C;
+    var gamma: f64 = 0.0;
+    var observed: f64 = 0.0;
+    if (mimamsa_lorentz_factor(&gamma, v, 0) != MIMAMSA_ERR_NONE) { return 1; }
+    if (mimamsa_time_dilation(&observed, 0.0000022, v, 0) != MIMAMSA_ERR_NONE) { return 1; }
+    put("Muon at 0.994c: γ = ");
+    fixed(gamma, 2);
+    put(", observed lifetime = ");
+    exp(observed, 2);
+    println(" s");
+
+    # A black hole as heavy as the Sun
+    var hole: MimamsaBlackHoleProperties;
+    var m_sun: f64 = 1989000000000000000000000000000.0;
+    if (mimamsa_black_hole_properties_from_mass(&hole, m_sun, 0) != MIMAMSA_ERR_NONE) { return 1; }
+    println("");
+    println("Solar mass black hole:");
+    put("  Schwarzschild radius: ");
+    fixed(hole.radius_m, 0);
+    println(" m");
+    put("  Hawking temperature:  ");
+    exp(hole.temperature_k, 2);
+    println(" K");
+    put("  Evaporation time:     ");
+    exp(hole.evaporation_time_s, 2);
+    println(" s");
+
+    # How fast a clock on the ground runs beside one far away
+    var rate: f64 = 0.0;
+    var earth: f64 = 5972000000000000000000000.0;
+    if (mimamsa_gravitational_time_dilation(&rate, earth, 6371000.0, 0) != MIMAMSA_ERR_NONE) { return 1; }
+    println("");
+    put("Gravitational time dilation at Earth surface: ");
+    fixed(rate, 10);
+    println("");
+    return 0;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

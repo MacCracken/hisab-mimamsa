@@ -1,0 +1,89 @@
+# documentation.tcyr — the code in 1.0.1's documentation, ported: its nine doc tests, on the bundle as a consumer takes
+# it. They call public names alone.
+
+include "dist/hisab-mimamsa.cyr"
+
+const M_SUN = 1989000000000000000000000000000.0;
+const PI = 3.141592653589793;           # Rust's std::f64::consts::PI, which the page used
+
+# The f64 at `x` when its call succeeded, or a NaN, so that every check on it fails.
+#must_use
+fn got(code, x): f64 {
+    if (code != MIMAMSA_ERR_NONE) { return 0.0 / 0.0; }
+    var v: f64 = load64(x);
+    return v;
+}
+
+# rust src/lib.rs: doc 54, doc 63, doc 72
+fn library() {
+    test_group("the library's page");
+    var x: f64 = 0.0;
+    var gamma: f64 = got(mimamsa_lorentz_factor(&x, 0.994 * MIMAMSA_C, 0), &x);
+    assert(f64_abs(gamma - 9.14) < 0.01, "a muon at 0.994 c has γ = 9.14");
+    var rs: f64 = got(mimamsa_schwarzschild_radius(&x, M_SUN, 0), &x);
+    assert(f64_abs(rs - 2953.0) < 5.0, "the Sun's Schwarzschild radius is about 2953 m");
+    var t: f64 = got(mimamsa_hawking_temperature(&x, M_SUN, 0), &x);
+    assert(t > 0.000000001 && t < 0.000001, "... and its Hawking temperature 1e-9 to 1e-6 K");
+    return 0;
+}
+
+# The size of the propagator of an electron at rest with the energy e, or a NaN.
+#must_use
+fn size_at(e: f64): f64 {
+    var p: MimamsaFourMomentum;
+    var d: MimamsaComplex;
+    if (mimamsa_four_momentum_new(&p, e, 0.0, 0.0, 0.0, 0) != MIMAMSA_ERR_NONE) { return 0.0 / 0.0; }
+    var code = mimamsa_scalar_propagator(&d, &p, 0.000511, MIMAMSA_DEFAULT_EPSILON, 0);
+    if (code != MIMAMSA_ERR_NONE) { return 0.0 / 0.0; }
+    return f64_sqrt(d.re * d.re + d.im * d.im);
+}
+
+# rust src/quantum_field/mod.rs: doc 25, doc 39, doc 50
+fn quantum_fields() {
+    test_group("quantum fields' page");
+    var on: f64 = size_at(0.000511);
+    var off: f64 = size_at(100.0);
+    assert(on > off && off > 0.0, "an electron's propagator is larger on its mass shell");
+    var x: f64 = 0.0;
+    var a: f64 = MIMAMSA_ALPHA_S_MZ;
+    var code = mimamsa_running_coupling_qcd_analytic(&x, a, MIMAMSA_M_Z_GEV, 1000.0, 6, 0);
+    var at_1_tev: f64 = got(code, &x);
+    assert(at_1_tev < a && at_1_tev > 0.0, "α_s is less at 1 TeV than at M_Z");
+    var f: f64 = got(mimamsa_casimir_force_per_area(&x, 0.000001, 0), &x);
+    assert(f < 0.0, "plates 1 µm apart attract each other");
+    return 0;
+}
+
+# rust src/unified/mod.rs: doc 27, doc 42, doc 53
+fn unified() {
+    test_group("the unified models' page");
+    var x: f64 = 0.0;
+    var rs: f64 = got(mimamsa_schwarzschild_radius(&x, M_SUN, 0), &x);
+    var bound: f64 = got(mimamsa_holographic_bound(&x, 4.0 * PI * rs * rs, 0), &x);
+    var entropy: f64 = got(mimamsa_bekenstein_hawking_entropy(&x, M_SUN, 0), &x);
+    var apart: f64 = f64_abs(bound - entropy) / entropy;
+    assert(apart < 0.00000000000001, "a black hole's entropy is its horizon's bound");
+    var planck: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&planck);
+    var i: f64 = got(mimamsa_manifestation_intensity(&x, &planck, 0.0, 0), &x);
+    assert(i > 0.3 && i < 0.35, "today's intensity is about 0.315");
+    var now: MimamsaBridgeOutput;
+    var code = mimamsa_bridge_output_at_redshift(&now, &planck, 0.0, 0);
+    assert_eq(code, MIMAMSA_ERR_NONE, "Scale 6 today");
+    assert(now.intensity > 0.0 && now.intensity < 1.0, "... has an intensity between 0 and 1");
+    assert(f64_abs(now.intensity + now.unity_param - 1.0) < 0.000000000001, "... and what is left of 1 is unity");
+    return 0;
+}
+
+# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+fn main(): i64 {
+    alloc_init();
+    library();
+    quantum_fields();
+    unified();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

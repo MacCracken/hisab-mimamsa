@@ -52,8 +52,9 @@ Run before any new features to establish a solid baseline.
 
 ### Cleanliness Check
 
-`bash scripts/gates.sh` runs all of these, the oracle's checks and the ledgers, on three targets in one to three minutes. It repairs nothing, and names
-what it skips. Every part ends with it whole. The single steps, for use while working:
+`bash scripts/gates.sh` runs all of these, the oracle's checks and the ledgers, on three targets. It repairs nothing, and names what it skips. Every
+part of the port ends with it whole. CI runs its four parts at once, `reference`, `suites`, `foreign` and `last`, and each can be run by its name.
+The single steps, for use while working:
 
 ```bash
 cyrius fmt --check <files>

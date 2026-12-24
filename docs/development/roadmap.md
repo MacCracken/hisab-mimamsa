@@ -6,7 +6,7 @@
 
 ### 2.0.0 — the Cyrius port
 
-**Under way: M0 began on 2026-12-22.** The plan of record is [`hisab-mimamsa-port-plan.md`](hisab-mimamsa-port-plan.md), and progress is in [`state.md`](state.md). Rust 1.0.1 is the last Rust release; it stays on crates.io. Everything 1.0.1 does, accurate by two gates ([ADR 008](../adr/008-two-gates-truth-and-bits.md)), f64 only. Nothing below folds into it (D18).
+**Done, M0 to M7 (2026-12-22 to 2026-12-23), and its release waits for the maintainer.** The plan of record is [`hisab-mimamsa-port-plan.md`](hisab-mimamsa-port-plan.md), and the state is in [`state.md`](state.md). Rust 1.0.1 is the last Rust release; it stays on crates.io. Everything 1.0.1 does, accurate by two gates ([ADR 008](../adr/008-two-gates-truth-and-bits.md)), f64 only. Nothing below is in it (D18).
 
 | Milestone | Content |
 |---|---|

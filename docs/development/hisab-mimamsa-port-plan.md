@@ -2,8 +2,9 @@
 
 > **Plan of record.** The maintainer accepted D1–D20 (§0.2) on 2026-12-20 ("Accept all").
 > [ADR 006](../adr/006-cyrius-port-rust-spec-accuracy-reference.md) records them.
-> **M0 began on 2026-12-22**, on the maintainer's word ("Start M0"). Its start gate was a hisab release that meets §5: **hisab 3.6.0**, tagged
-> 2026-12-20, checked here on 2026-12-22. The Rust tree is in `rust-old/`. How each part went is in [`state.md`](state.md).
+> **M0 to M7 are done (2026-12-22 to 2026-12-23), but for `VERSION`**, which the maintainer sets. M0 began on the maintainer's word
+> ("Start M0"). Its start gate was a hisab release that meets §5: **hisab 3.6.0**, tagged 2026-12-20, checked here on 2026-12-22. The Rust
+> tree is in `rust-old/`. How each part went is in [`state.md`](state.md).
 >
 > **The goal**, in the maintainer's words (2026-12-20): "Rust is taken as functionality and features - accuracy is the oracle.
 > Moving away from Rust do not make oracles in that language. Bridges can be held until after primary port process."
@@ -338,11 +339,12 @@ lines and falak's 22 for more than twice.
 
 The siblings landed at about 2 to 24 times Rust's time. Most of this library's benches are 2 to 45 ns in Rust, so a call and its checks
 will dominate. The three long ones: `scalar_propagator_position_space` (81 µs at n = 4096), `running_coupling_qcd_rk4` (4.5 µs at
-n = 100) and the quadratures (0.37 µs at n = 100). R5's fix adds one `exp` in 16 steps *(P4)*. **P6's floors** (2026-12-22) are
+n = 100) and the quadratures (0.37 µs at n = 100). R5's fix adds one `exp` in 16 steps *(P4)*. **P6's floors** (2026-12-23) are
 in [`port-parity.md`](port-parity.md): 13 of the 20 benches call no transcendental, and the position-space propagator's 8,192 sines alone cost
-about seven times Rust's whole call. hisab records 6.4 µs for 100 steps of
+about six times Rust's whole call. hisab records 6.4 µs for 100 steps of
 `num_rk4_steps`, more than 1.0.1's whole function takes: that is the price of R14's repair. Its `cx_div_into` is 14 ns and its
-`cx_mul_into` 10. Speed is never gated.
+`cx_mul_into` 10. Speed is never gated. *The twins, on a quiet machine, take 1.7 to 12 times Rust's record
+([figures](../benchmarks-rust-v-cyrius.md), 2026-12-23).*
 
 ---
 
@@ -428,3 +430,7 @@ about seven times Rust's whole call. hisab records 6.4 µs for 100 steps of
   universe without matter the wrong phase at the largest redshifts. M6, the scale bridge, is next.
 - **2026-12-23**: M6 is done ("Committed, go on"): `scale_bridge`, in one part. Every module of 1.0.1 is ported. No decision changed, and
   [ADR 007](../adr/007-port-divergences.md) has no new row. M7, the release, is next.
+- **2026-12-23**: M7 is done but for `VERSION` ("Committed, go on"), which waits for the maintainer's word: the four examples, the nine doc tests, the
+  guides, the benches on a quiet machine and the workflows. The test ledger, the surface and the literals are checked for completeness in
+  every gate run now, and CI runs the whole gate in four parts. The zugot recipe and the agnosticos page wait for the published release,
+  whose checksum and version they name. No decision changed, and ADR 007 has no new row.

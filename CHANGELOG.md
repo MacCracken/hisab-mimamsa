@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/hisab-mimamsa-port-plan.md)). `VERSION` stays at 1.0.1 until the release milestone.
+2.0.0, the port of the Rust crate 1.0.1 to Cyrius ([port plan](docs/development/hisab-mimamsa-port-plan.md)): every public item, test, benchmark and example, correct by two accuracy gates, and the same to the bit on x86_64, aarch64 and Windows. `VERSION` stays at 1.0.1 until the maintainer sets it.
+
+### Breaking
+
+- **hisab-mimamsa is a Cyrius library.** The Rust crate ends at 1.0.1, on crates.io. Names, results and errors are written another way, and corrections move values: the [migration guide](docs/guides/migration-2.0.md) takes them one by one, and [ADR 007](docs/adr/007-port-divergences.md) has both values of each. `scale_coupling_qed` moves the most: 7.1% higher at 1 TeV, since α now starts from its value at the Z boson's mass. With Planck's parameters H(z) at z = 1100 is 0.08% higher, by a corrected radiation density.
 
 ### Added
 
@@ -62,13 +66,16 @@ The port to Cyrius, which ships as 2.0.0 ([port plan](docs/development/hisab-mim
 - **scale_bridge** — the couplings α(μ) and α_s(μ); the shares of the elements, the modalities and the houses, the aspects' tension and harmony, and the share of planets that go backwards; and the fields of Scales 3 to 7, as `MimamsaPlanetaryField`, `MimamsaStellarField`, `MimamsaGalacticField` and `MimamsaBridgeOutput`. `mimamsa_bridge_output_at_redshift` logs what it returns at `debug`, on a success only ([ADR 007](docs/adr/007-port-divergences.md), row 23).
 - α starts from its measured value at the Z boson's mass, 1/127.952, where 1.0.1 started there from its value at zero energy: α(1 TeV) is 0.007847, not 0.007325 (row A12). A longitude on or beside a boundary is in its own sign and house, decided exactly (row A6). A galaxy's filamentarity is no longer NaN for the largest eigenvalues (row A7). The intensity and the convergence rate keep their digits as z → −1, and the unity parameter at large z (rows A1 to A3).
 - JSON functions for `PlanetaryField`, `StellarField`, `GalacticField` and `BridgeOutput`; 14,284 golden rows, M6's 49 tests and its benchmark, and a fuzz harness.
-- `CLAUDE.md`, and `docs/benchmarks-rust-v-cyrius.md`, holding 1.0.1's recorded 20 benchmarks as the Rust column.
+- **M7, the release**: the nine tests in 1.0.1's documentation, in `tests/documentation.tcyr`, with which all 360 tests, 20 benches and 4 examples are accounted for; the four [examples](docs/examples/), whose output the gates compare with the accurate model's on three targets; the [migration guide](docs/guides/migration-2.0.md) and a new [getting-started guide](docs/guides/getting-started.md); `scripts/doc_code.py`, which builds and runs the code in the README and the guides; and `scripts/probes/m7_moved.py`, which measures how far results move from 1.0.1's and holds the guide's tables to it.
+- `docs/benchmarks-rust-v-cyrius.md`, 1.0.1's recorded 20 benchmarks beside their twins, taken on a quiet machine: 1.7 to 12 times Rust's time. And `CLAUDE.md`.
 
 ### Changed
 
 - The Rust 1.0.1 crate moved to `rust-old/`, unchanged. It is the port's functional spec, read as text and never built.
 - ADRs 001–005 moved from `docs/architecture/adr/` to `docs/adr/`.
 - `CONTRIBUTING.md`, the README, the roadmap and the architecture overview describe the port.
+- **release workflow** — a release publishes the source tarball, the bundle with its dependency sidecar, and their checksums, in place of a built binary. A tag with no section in this file is refused.
+- CI runs `scripts/gates.sh` whole, on the three targets, in four parts at once, each on a runner of its own.
 
 ## [1.0.1] — 2026-12-14
 

@@ -1,0 +1,64 @@
+# cosmology.cyr — the age, the deceleration, the background and two distances: 1.0.1's examples/cosmology.rs.
+#
+#   cyrius build docs/examples/cosmology.cyr build/cosmology && ./build/cosmology
+#
+# It prints cosmology.expected, which scripts/oracle/gen.py writes from the accurate model.
+
+include "dist/hisab-mimamsa.cyr"
+
+# Prints a C string.
+fn put(s: cstring): i64 {
+    return print(s, strlen(s));
+}
+
+# Prints x with `places` decimals, as Rust's `{:.N}` does.
+fn fixed(x: f64, places): i64 {
+    var text[400];
+    return print(&text, fmt_float_fixed_buf(load64(&x), &text, places));
+}
+
+# Runs the example.
+fn main(): i64 {
+    alloc_init();
+    var planck: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&planck);
+    var x: f64 = 0.0;
+
+    # The age, since z = 1100, by 10,000 steps
+    if (mimamsa_age_of_universe(&x, &planck, 1100.0, 10000, 0) != MIMAMSA_ERR_NONE) { return 1; }
+    put("Age of the universe: ");
+    fixed(x / (365.25 * 24.0 * 3600.0 * 1000000000.0), 1);
+    println(" Gyr");
+
+    if (mimamsa_deceleration_parameter_now(&x, &planck, 0) != MIMAMSA_ERR_NONE) { return 1; }
+    put("Deceleration parameter q₀: ");
+    fixed(x, 3);
+    println(" (< 0 → accelerating)");
+
+    # The microwave background, now and when it was let go
+    if (mimamsa_cmb_temperature(&x, 0.0, 0) != MIMAMSA_ERR_NONE) { return 1; }
+    put("CMB temperature today: ");
+    fixed(x, 4);
+    println(" K");
+    if (mimamsa_cmb_temperature(&x, 1100.0, 0) != MIMAMSA_ERR_NONE) { return 1; }
+    put("CMB at decoupling (z=1100): ");
+    fixed(x, 0);
+    println(" K");
+
+    # Two distances to z = 1, in gigaparsecs: 10³ megaparsecs, of 10³ metres a kilometre
+    var gpc: f64 = MIMAMSA_MPC_IN_KM * 1000000.0;
+    println("");
+    println("Distances to z=1:");
+    if (mimamsa_comoving_distance(&x, &planck, 1.0, 1000, 0) != MIMAMSA_ERR_NONE) { return 1; }
+    put("  Comoving:   ");
+    fixed(x / gpc, 2);
+    println(" Gpc");
+    if (mimamsa_luminosity_distance(&x, &planck, 1.0, 1000, 0) != MIMAMSA_ERR_NONE) { return 1; }
+    put("  Luminosity: ");
+    fixed(x / gpc, 2);
+    println(" Gpc");
+    return 0;
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

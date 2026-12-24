@@ -5,51 +5,40 @@ text from `rust-old/bench-history.csv`. No Rust is built or run for this file ([
 Each Cyrius twin lands with its module (port plan §7). Speed is measured, never gated; a claim of a speedup carries its numbers here and in the
 CHANGELOG.
 
-**Method for the twins**: the minimum of three runs on one pinned core, with nothing else running, read against a floor (the same loop with no
-call).
+**The twins** (`tests/*.bcyr`, 2026-12-23, cyrius 6.7.24 on x86_64 Linux, an AMD Ryzen 7 5800H) were taken with nothing else running: three runs
+pinned to one core, the load near 1.2. Each figure is the least of 45 windows, of 65,536 calls for the short ones, 2,048 for a hundred steps and 32
+for the propagator by time. The three runs' minima are within 1.6 % of each other. The loop's own floor, 3 to 4 ns, is in every figure. The Rust
+column has no record of its machine, so a ratio is a guide and not a measurement.
 
-**The six of M2** (`tests/relativity.bcyr`, 2026-12-23, cyrius 6.7.24) did not have the machine to themselves: other work kept the
-load near 88 on 16 cores. Each figure is the least of 45 windows of 65,536 calls, over three runs pinned to one core, and has the loop's floor of
-9 ns in it. They are to be taken again on a quiet machine.
+Where the time goes:
 
-**The three of M3** (`tests/cosmology.bcyr`, 2026-12-23) were taken the same way at a load near 21: the least of 45 windows of 2,048 calls. Their
-floor, 8 ns, is lost in them. Most of the time is the loop's: 200 values of the integrand, each with a root and a division.
-
-**Four of M4's seven** (`tests/quantum_field.bcyr`, 2026-12-23) were taken the same way at a load near 27: the least of 45 windows, of 65,536
-calls each, or of 32 for the propagator by time. The loop's floor of 8 ns is in them. That propagator calls 8,192 sines, which take nine tenths
-of its time.
-
-**The other three of M4** (the same file and day) were taken at a load near 52: the least of 45 windows, of 65,536 calls each, or of 2,048 for the
-100 steps. The floor was 10 ns. Each closed form calls one correctly rounded `ln`, which takes half of its time.
-
-**The three of M5** (`tests/unified.bcyr`, 2026-12-23) were taken at a load near 11: the least of 45 windows of 65,536 calls. The floor was 3 ns, so
-the host was faster than for the others, and these are not to be compared with them. Each is a short formula behind the checks of its arguments.
-
-**M6's one** (the same file and day) is the least of 15 windows of 65,536 calls, from the one run whose floor was 3 ns, as M5's was; that run gave
-M5's three again to within 3 ns. With other work on the machine the floor was 7 ns, and the same twin took 421. It is four functions, each
-behind the checks of its arguments: the intensity twice, as in 1.0.1, the ratio and the slope.
+- **The checks.** 13 of the 20 call no transcendental function: a short formula that Rust inlines stands here behind a call, the checks of its
+  arguments and of its result, and a write through a pointer.
+- **Correct rounding.** Each closed form of a running coupling calls one `ln`, 39 ns of its 90. The propagator by time calls 8,192 sines, about nine
+  tenths of its 0.56 ms.
+- **The integrand.** The three distances and times evaluate 200 values of it, each with a root and a division.
 
 Figures are ns per call. The names are criterion's; `n100` is 100 steps, and `n4096` 4,096 points.
 
-| Bench | Rust 1.0.1 | Cyrius |
-|---|---:|---:|
-| `lorentz_factor` | 9.5 | 44 |
-| `schwarzschild_radius` | 2.3 | 37 |
-| `hawking_temperature` | 2.4 | 60 |
-| `light_deflection_weak_field` | 3.7 | 81 |
-| `kinetic_energy` | 14.7 | 87 |
-| `four_vector_boost_x` | 18.0 | 153 |
-| `age_of_universe_z1100_n100` | 363 | 4,115 |
-| `comoving_distance_z1_n100` | 369 | 4,258 |
-| `luminosity_distance_curved_z1_n100` | 391 | 4,619 |
-| `scalar_propagator` | 5.1 | 105 |
-| `casimir_force_per_area` | 2.6 | 40 |
-| `running_coupling_qed_analytic` | 10.5 | 154 |
-| `running_coupling_qcd_analytic` | 12.3 | 169 |
-| `running_coupling_qcd_rk4_n100` | 4,452 | 10,932 |
-| `scalar_propagator_position_space_n4096` | 80,886 | 979,690 |
-| `zero_point_energy_sum_n1e6` | 3.5 | 36 |
-| `holographic_bound` | 2.4 | 30 |
-| `entropy_ratio` | 7.4 | 42 |
-| `manifestation_intensity` | 12.0 | 55 |
-| `BridgeOutput::at_redshift` | 44.7 | 199 |
+| Bench | Rust 1.0.1 | Cyrius | Cyrius / Rust |
+|---|---:|---:|---:|
+| `lorentz_factor` | 9.5 | 22.6 | 2.4 |
+| `schwarzschild_radius` | 2.3 | 15.3 | 6.7 |
+| `hawking_temperature` | 2.4 | 24.9 | 10.4 |
+| `light_deflection_weak_field` | 3.7 | 34.4 | 9.3 |
+| `kinetic_energy` | 14.7 | 44.9 | 3.1 |
+| `four_vector_boost_x` | 18.0 | 66.5 | 3.7 |
+| `age_of_universe_z1100_n100` | 363 | 1,781 | 4.9 |
+| `comoving_distance_z1_n100` | 369 | 1,840 | 5.0 |
+| `luminosity_distance_curved_z1_n100` | 391 | 1,998 | 5.1 |
+| `scalar_propagator` | 5.1 | 47.5 | 9.3 |
+| `casimir_force_per_area` | 2.6 | 15.9 | 6.1 |
+| `running_coupling_qed_analytic` | 10.5 | 87.5 | 8.3 |
+| `running_coupling_qcd_analytic` | 12.3 | 96.1 | 7.8 |
+| `running_coupling_qcd_rk4_n100` | 4,452 | 7,588 | 1.7 |
+| `scalar_propagator_position_space_n4096` | 80,886 | 557,932 | 6.9 |
+| `zero_point_energy_sum_n1e6` | 3.5 | 15.6 | 4.5 |
+| `holographic_bound` | 2.4 | 28.3 | 11.8 |
+| `entropy_ratio` | 7.4 | 38.6 | 5.2 |
+| `manifestation_intensity` | 12.0 | 51.8 | 4.3 |
+| `BridgeOutput::at_redshift` | 44.7 | 198 | 4.4 |
