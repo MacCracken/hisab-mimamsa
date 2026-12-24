@@ -1,0 +1,359 @@
+# bridge.fcyr — the functions of scale_bridge on random skies, stars, galaxies and universes, under `cyrius fuzz
+# --poison=ab --bounds`: any bits at all, sizes over the whole range, and longitudes on and beside each boundary.
+#
+# tests/random.cyr judges each call. What holds without the function is held too: a sign and a house are found again
+# from the longitude's exact remainder in another way, a share is its planets' weight in twelfths, eigenvalues may come
+# in any order, and a whole is its parts. Values are the golden module `scale_bridge`'s.
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/friedmann.cyr"
+include "src/quantum_field.cyr"
+include "src/coupling.cyr"
+include "src/fixed_point.cyr"
+include "src/scale_bridge.cyr"
+include "tests/random.cyr"
+include "tests/universe.cyr"
+
+const ROUNDS = 120000;
+const FUNCTIONS = 12;
+const CELLS = 25;                   # one more than the largest result has
+
+# A round's arguments.
+var sky: f64[10];
+var ring: f64[12];
+var pairs: f64[24];
+var moves: f64[12];
+var star: f64[5];
+var galaxy: f64[9];
+var params: f64[5];
+var energy: f64 = 0.0;
+var flavours = 0;
+var z: f64 = 0.0;
+var count = 0;                      # aspects
+var moved = 0;                      # motions
+
+# A longitude: on or beside a sign's boundary, some turns away, tiny, of any size, any bits one time in 60, or a NaN or
+# an infinity one time in 150.
+fn longitude(): f64 {
+    var bits = random();
+    if (below(60) == 0) { return load64(&bits); }
+    if (below(150) == 0) { return f64_from(below(3) - 1) / 0.0; }
+    var x: f64 = 30.0 * f64_from(below(49) - 24);
+    match below(6) {
+        0 => { return x; }
+        1 => { return beside(x); }
+        2 => { return sized(0 - below(1000)); }
+        3 => { return sized(below(60)); }
+        _ => { return x + f64_abs(sized(below(5))); }
+    }
+    return 0.0;
+}
+
+# Any bits, a NaN or an infinity, or a size that suits the argument: 2^(from) to 2^(from + span), above 0 nine times in
+# ten.
+fn quantity(from, span): f64 {
+    var bits = random();
+    if (below(60) == 0) { return load64(&bits); }
+    if (below(60) == 0) { return sized(below(2046) - 1022); }
+    if (below(60) == 0) { return f64_from(below(3) - 1) / 0.0; }
+    var x: f64 = sized(from + below(span));
+    if (below(10) == 0) { return x; }
+    return f64_abs(x);
+}
+
+# Fills every argument.
+fn draw() {
+    var i = 0;
+    while (i < 10) {
+        sky[i] = longitude();
+        i = i + 1;
+    }
+    var first: f64 = longitude();
+    var plain = below(4);                                  # cusps in order round the circle three times in four
+    i = 0;
+    while (i < 12) {
+        ring[i] = first + 30.0 * f64_from(i);
+        if (plain == 0) { ring[i] = longitude(); }
+        i = i + 1;
+    }
+    count = below(13);
+    moved = below(13);
+    if (below(100) == 0) { count = -1 - below(5); }
+    if (below(100) == 0) { moved = -1 - below(5); }
+    i = 0;
+    while (i < 12) {
+        pairs[2 * i] = 30.0 * f64_from(below(25) - 12) + 8.0 * f64_from(below(3) - 1);
+        if (below(2) == 0) { pairs[2 * i] = beside(pairs[2 * i]); }
+        if (below(6) == 0) { pairs[2 * i] = longitude(); }
+        pairs[2 * i + 1] = quantity(-6, 7);
+        moves[i] = quantity(-8, 12);
+        if (below(3) == 0) { moves[i] = -moves[i]; }
+        i = i + 1;
+    }
+    star[0] = quantity(11, 6);
+    star[1] = quantity(-10, 30);
+    star[2] = quantity(20, 14);
+    star[3] = quantity(24, 12);
+    star[4] = sized(0 - below(4));
+    galaxy[0] = quantity(0, 6);
+    galaxy[1] = sized(4 - below(30));
+    galaxy[2] = quantity(-6, 7);
+    galaxy[3] = quantity(-10, 10);
+    galaxy[4] = quantity(2, 2);
+    var size = below(2040) - 1020;
+    if (below(3) > 0) { size = 0; }
+    galaxy[5] = sized(size);
+    galaxy[6] = sized(size - below(3));
+    galaxy[7] = sized(size - below(3));
+    if (below(5) == 0) { galaxy[7] = galaxy[6]; }
+    if (below(5) == 0) { galaxy[6] = beside(galaxy[5]); }
+    galaxy[8] = sized(-3);
+    if (below(3) == 0) { galaxy[8] = galaxy[6]; }
+    energy = quantity(-10, 60);
+    flavours = below(20);
+    if (below(20) == 0) { flavours = below(600) - 200; }
+    universe(&params);
+    z = redshift();
+    return 0;
+}
+
+# Function `which` on the round's arguments, writing to `out`: its code, and how many cells it fills.
+fn call(which, out, err: *MimamsaError): (i64, i64) {
+    match which {
+        0 => { return (mimamsa_scale_coupling_qed(out, energy, err), 1); }
+        1 => { return (mimamsa_scale_coupling_qcd(out, energy, flavours, err), 1); }
+        2 => { return (mimamsa_element_balance(out, &sky, err), 4); }
+        3 => { return (mimamsa_modality_balance(out, &sky, err), 3); }
+        4 => { return (mimamsa_aspect_tension_harmony(out, &pairs, count, err), 2); }
+        5 => { return (mimamsa_house_emphasis(out, &sky, &ring, err), 12); }
+        6 => { return (mimamsa_retrograde_fraction(out, &moves, moved, err), 1); }
+        7 => { return (mimamsa_bridge_scale_3(out, &sky, &ring, &pairs, count, &moves, moved, err), 24); }
+        8 => { return (mimamsa_bridge_scale_4(out, star[0], star[1], star[2], star[3], star[4], err), 6); }
+        9 => {
+            var eigen = &galaxy + 40;
+            return (mimamsa_bridge_scale_5(out, galaxy[0], galaxy[1], galaxy[2], galaxy[3], galaxy[4], eigen,
+                galaxy[8], err), 7);
+        }
+        10 => { return (mimamsa_bridge_output_at_redshift(out, &params, z, err), 4); }
+        _ => { return (mimamsa_bridge_scale_7(out, &params, z, err), 1); }
+    }
+    return (MIMAMSA_ERR_NONE, 0);
+}
+
+# −1, 0 or 1 as the longitude a is before b, is b, or is after it, from 0 to 360, for two remainders of a turn. Where
+# one is below 0, b − 360 is Knuth's sum of two numbers, exact in two parts, and a stands beside it.
+fn order_of(a: f64, b: f64): i64 {
+    if (b < 0.0 && a >= 0.0) { return -order_of(b, a); }
+    if (a >= 0.0 || b < 0.0) { return (a > b) - (a < b); }
+    var turn: f64 = -360.0;
+    var s: f64 = b + turn;
+    var part: f64 = s - b;
+    var rest: f64 = (b - (s - part)) + (turn - part);
+    if (a != s) { return (a > s) - (a < s); }
+    return (rest < 0.0) - (rest > 0.0);
+}
+
+# 1 when p is on or past a, and before b, going forward round the circle from a.
+fn between(p: f64, a: f64, b: f64): i64 {
+    var past = order_of(p, a) >= 0;
+    if (past != (order_of(b, a) >= 0)) { return past; }
+    return order_of(p, b) < 0;
+}
+
+# The twelfths of the whole that the planets of one house, sign's kind or other class should have at `own`: checks the
+# `n` shares there against the weights at `weight`.
+fn shares_are(own, weight, n): i64 {
+    var k = 0;
+    while (k < n) {
+        var x: f64 = load64(own + 8 * k);
+        expect(x == f64_from(load64(weight + 8 * k)) / 12.0, "a share is its planets' weight in twelfths");
+        k = k + 1;
+    }
+    return 0;
+}
+
+# The sign of a longitude from whole numbers: of its exact remainder r in (−360, 360), the last of the twelve boundaries
+# 0, 30, … 330 that r, or r + 360, is on or past.
+fn sign_of(x: f64): i64 {
+    var r: f64 = _mimamsa_rem(x, 360.0);
+    var k = 0;
+    while (k < 12) {
+        var low: f64 = 30.0 * f64_from(k);
+        if (r < 0.0) { low = low - 360.0; }
+        if (r >= low && r < low + 30.0) { return k; }
+        k = k + 1;
+    }
+    return -1;
+}
+
+# Checks the shares of the elements (4), the modalities (3) or the houses (12) at `own`.
+fn related_shares(own, n): i64 {
+    var weight: i64[12];
+    memset(&weight, 0, 96);
+    var i = 0;
+    while (i < 10) {
+        var at = 0;
+        if (n < 12) {
+            var s = sign_of(sky[i]);
+            expect(s >= 0 && s == _mimamsa_sign_index(sky[i]), "a longitude has one sign");
+            at = s % n;
+        } else {
+            var p: f64 = _mimamsa_rem(sky[i], 360.0);
+            var h = 11;
+            while (h >= 0) {                                       # the first house is found last
+                var a: f64 = _mimamsa_rem(ring[h], 360.0);
+                var b: f64 = _mimamsa_rem(ring[(h + 1) % 12], 360.0);
+                if (order_of(a, b) != 0 && between(p, a, b) == 1) { at = h; }
+                h = h - 1;
+            }
+        }
+        weight[at] = weight[at] + 1 + (i < 2);
+        i = i + 1;
+    }
+    return shares_are(own, &weight, n);
+}
+
+# Checks that a sky's field at `own` is its parts, and that its leaders have the most, the last of equals.
+fn related_field(own): i64 {
+    var f: MimamsaPlanetaryField;
+    var part: f64[12];
+    memcpy(&f, own, sizeof(MimamsaPlanetaryField));
+    related_shares(own, 4);
+    related_shares(own + 32, 3);
+    related_shares(own + 72, 12);
+    var e = mimamsa_aspect_tension_harmony(&part, &pairs, count, 0);
+    expect(e == MIMAMSA_ERR_NONE && f.aspect_tension == part[0] && f.aspect_harmony == part[1], "its aspects");
+    e = mimamsa_retrograde_fraction(&part, &moves, moved, 0);
+    expect(e == MIMAMSA_ERR_NONE && f.retrograde_fraction == part[0], "its motions");
+    expect(f.dominant_element >= 0 && f.dominant_element < 4 && f.dominant_modality >= 0 && f.dominant_modality < 3,
+      "its leaders");
+    var k = 0;
+    while (k < 4) {
+        var most: f64 = f.element_balance[f.dominant_element];
+        if (k <= f.dominant_element) { expect(f.element_balance[k] <= most, "the leading element has the most"); }
+        if (k > f.dominant_element) { expect(f.element_balance[k] < most, "... and is the last that has"); }
+        if (k < 3) {
+            most = f.modality_balance[f.dominant_modality];
+            if (k <= f.dominant_modality) { expect(f.modality_balance[k] <= most, "so has the leading modality"); }
+            if (k > f.dominant_modality) { expect(f.modality_balance[k] < most, "... and is the last"); }
+        }
+        k = k + 1;
+    }
+    return 0;
+}
+
+# Checks a galaxy's field at `own` against the one with its eigenvalues in another order, and in place.
+fn related_galaxy(own): i64 {
+    var again: f64[7];
+    again[0] = galaxy[7];
+    again[1] = galaxy[5];
+    again[2] = galaxy[6];
+    var e = mimamsa_bridge_scale_5(&again, galaxy[0], galaxy[1], galaxy[2], galaxy[3], galaxy[4], &again, galaxy[8], 0);
+    expect(e == MIMAMSA_ERR_NONE && memeq(own, &again, 56) == 1, "the eigenvalues may come in any order, and in place");
+    var above = (galaxy[5] > galaxy[8]) + (galaxy[6] > galaxy[8]) + (galaxy[7] > galaxy[8]);
+    return expect(load64(own + 48) == above, "the web is how many are above the threshold");
+}
+
+# Checks what `which` gave at `own`.
+fn related(which, own): i64 {
+    var x: f64 = load64(own);
+    var y: f64 = 0.0;
+    var shares: i64[12];
+    match which {
+        0 => {
+            if (f64_abs(x / MIMAMSA_ALPHA_MZ - 1.0) < 0.000000000000001) { return 0; }
+            return expect((x > MIMAMSA_ALPHA_MZ) == (energy > MIMAMSA_M_Z_GEV), "α rises with energy");
+        }
+        1 => { return expect(x > 0.0, "a coupling is above 0"); }
+        2 => { return related_shares(own, 4); }
+        3 => { return related_shares(own, 3); }
+        5 => { return related_shares(own, 12); }
+        7 => { return related_field(own); }
+        9 => { return related_galaxy(own); }
+        10 => {
+            var b: MimamsaBridgeOutput;
+            memcpy(&b, own, sizeof(MimamsaBridgeOutput));
+            var e = mimamsa_bridge_scale_6(&y, &params, z, 0);
+            expect(e == MIMAMSA_ERR_NONE && y == b.intensity && y == b.phase, "it is Scale 6's, and its phase");
+            e = mimamsa_entropy_ratio(&y, &params, z, 0);
+            expect(e == MIMAMSA_ERR_NONE && y == b.unity_param, "its unity is the entropy ratio");
+            e = _mimamsa_manifestation_intensity_slope(&y, &params, z, 0);
+            return expect(e == MIMAMSA_ERR_NONE && y == b.convergence_rate, "its rate is the slope");
+        }
+        _ => {}
+    }
+    return 0;
+}
+
+# How many of each function's cells are shares, from 0 to 1.
+#must_use
+#pure
+fn shares_of(which): i64 {
+    match which {
+        0 => { return 0; }
+        1 => { return 0; }
+        2 => { return 4; }
+        3 => { return 3; }
+        4 => { return 2; }
+        5 => { return 12; }
+        7 => { return 22; }
+        8 => { return 5; }
+        9 => { return 6; }
+        10 => { return 3; }
+        _ => { return 1; }
+    }
+    return 0;
+}
+
+# One round: a function on random arguments, with a record for its error and without. The arguments stay as they were.
+fn round(which, err: *MimamsaError): i64 {
+    draw();
+    var kept: f64[73];
+    memcpy(&kept, &sky, 80);
+    memcpy(&kept + 80, &ring, 96);
+    memcpy(&kept + 176, &pairs, 192);
+    memcpy(&kept + 368, &moves, 96);
+    memcpy(&kept + 464, &galaxy, 72);
+    memcpy(&kept + 536, &params, 40);
+    var own: f64[CELLS];
+    var again: f64[CELLS];
+    for (var i = 0; i < CELLS; i = i + 1) {
+        own[i] = 7.0;
+        again[i] = 7.0;
+    }
+    mimamsa_error_drop(err);
+    mimamsa_error_init(err, 0);
+    var e, n = call(which, &own, err);
+    var silent, m = call(which, &again, 0);
+    if (judge(e, silent, &own, &again, n, CELLS, err) == 1) {
+        for (var k = 0; k < shares_of(which); k = k + 1) { expect(own[k] >= 0.0 && own[k] <= 1.0, "a share"); }
+        related(which, &own);
+    }
+    var same = memeq(&kept, &sky, 80) + memeq(&kept + 80, &ring, 96) + memeq(&kept + 176, &pairs, 192);
+    same = same + memeq(&kept + 368, &moves, 96) + memeq(&kept + 464, &galaxy, 72) + memeq(&kept + 536, &params, 40);
+    return expect(same == 6, "the arguments are only read");
+}
+
+# Runs the rounds; a promise that was broken fails the harness.
+fn main(): i64 {
+    alloc_init();
+    fl_poison_enable();
+    var live = fl_live_count();
+    var err: MimamsaError;
+    mimamsa_error_init(&err, 0);
+    for (var k = 0; k < ROUNDS; k = k + 1) { round(k % FUNCTIONS, &err); }
+    mimamsa_error_drop(&err);
+    expect(fl_live_count() == live, "no block is left behind");
+    expect(fl_poison_violations() == 0, "nothing was written outside a block or after its free");
+    return report(ROUNDS);
+}
+
+var exit_code = main();
+sys_exit_group(exit_code);

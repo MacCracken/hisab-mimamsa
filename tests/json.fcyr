@@ -30,6 +30,7 @@ include "src/coupling.cyr"
 include "src/feynman.cyr"
 include "src/holographic.cyr"
 include "src/fixed_point.cyr"
+include "src/scale_bridge.cyr"
 include "tests/json_types.cyr"
 
 const ROUNDS = 60000;
@@ -180,26 +181,10 @@ fn through(form, p, n, err: *MimamsaError, out: *MimamsaBuf): i64 {
         return _mimamsa_json_put_f64(out, x);
     }
     var ty = type_name(form);
-    var shape = _jt_shape(ty, strlen(ty));
-    if (shape == 0) {
-        var known, code = json_type_through(ty, strlen(ty), p, n, err, out);
-        expect(known == 1, "a type that json_types.cyr has");
-        return code;
-    }
-    var rec: i64[_MIMAMSA_JSON_CELLS];                      # a record of numbers, whose words can be watched
-    var c = 0;
-    while (c < _MIMAMSA_JSON_CELLS) {
-        rec[c] = 0x0707070707070707;
-        c = c + 1;
-    }
-    e = _mimamsa_json_read_record(&rec, shape, p, n, err);
-    if (e == MIMAMSA_ERR_NONE) { return _mimamsa_json_put_record(out, &rec, shape); }
-    c = 0;
-    while (c < _MIMAMSA_JSON_CELLS) {
-        expect(rec[c] == 0x0707070707070707, "a refused record is as it was");
-        c = c + 1;
-    }
-    return e;
+    var known, code = json_type_through(ty, strlen(ty), p, n, err, out);
+    expect(known != 0, "a type that json_types.cyr has");
+    expect(known != 2, "a refused record is as it was");
+    return code;
 }
 
 # HISAB_MIMAMSA_LOG's reader on the `n` bytes at `p`: a level or a refusal, which an empty item before or after does not

@@ -1,0 +1,614 @@
+# scale_bridge.tcyr — 1.0.1's 39 tests of unified/scale_bridge.rs, each held at least as tightly, and what ADR 007 rows
+# A2, A6, A7 and A12 have. Every value is the golden module `scale_bridge`'s.
+
+include "src/constants.cyr"
+include "src/crmath_ext.cyr"
+include "src/mathx.cyr"
+include "src/numtext.cyr"
+include "src/owned.cyr"
+include "src/error.cyr"
+include "src/logging.cyr"
+include "src/json.cyr"
+include "src/friedmann.cyr"
+include "src/quantum_field.cyr"
+include "src/coupling.cyr"
+include "src/fixed_point.cyr"
+include "src/scale_bridge.cyr"
+include "tests/check.cyr"
+
+var ARIES: f64[10] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+var SPREAD: f64[10] = {5.0, 35.0, 65.0, 95.0, 125.0, 155.0, 185.0, 215.0, 245.0, 275.0};
+var CUSPS: f64[12] = {0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 180.0, 210.0, 240.0, 270.0, 300.0, 330.0};
+var ASPECTS: f64[6] = {90.0, 0.8, 120.0, 0.9, 60.0, 0.5};
+var MOTIONS: f64[10] = {1.0, 13.0, -0.5, 0.6, 0.5, 0.08, 0.03, 0.01, 0.01, 0.01};
+const NEAR = 0.000000000000001;
+
+# The sum of the `n` f64s at `p`.
+fn sum(p, n): f64 {
+    var all: f64 = 0.0;
+    var k = 0;
+    while (k < n) {
+        var x: f64 = load64(p + 8 * k);
+        all = all + x;
+        k = k + 1;
+    }
+    return all;
+}
+
+# How many of the `n` f64s at `p` are from 0 to 1.
+fn units(p, n): i64 {
+    var in_range = 0;
+    var k = 0;
+    while (k < n) {
+        var x: f64 = load64(p + 8 * k);
+        if (x >= 0.0 && x <= 1.0) { in_range = in_range + 1; }
+        k = k + 1;
+    }
+    return in_range;
+}
+
+# α at μ, or a NaN where it is refused.
+fn qed(mu: f64): f64 {
+    var x: f64 = 0.0;
+    return got(mimamsa_scale_coupling_qed(&x, mu, 0), &x);
+}
+
+# α_s at μ with n_f flavours, or a NaN where it is refused.
+fn qcd(mu: f64, n_f): f64 {
+    var x: f64 = 0.0;
+    return got(mimamsa_scale_coupling_qcd(&x, mu, n_f, 0), &x);
+}
+
+# rust src/unified/scale_bridge.rs: test_scale_coupling_qed_at_mz, test_scale_coupling_qed_increases
+# rust src/unified/scale_bridge.rs: test_scale_coupling_qcd_at_mz, test_scale_coupling_qcd_decreases
+# rust src/unified/scale_bridge.rs: test_qcd_bridge_reference_value, test_negative_scale_rejected
+fn couplings() {
+    test_group("the couplings");
+    # ADR 007 row A12: 1.0.1 has α's value at zero energy here.
+    assert(qed(MIMAMSA_M_Z_GEV) == MIMAMSA_ALPHA_MZ, "at the Z boson's mass α is 1/127.952");
+    assert(qed(200.0) > MIMAMSA_ALPHA_MZ && qed(1.0) < MIMAMSA_ALPHA_MZ, "it rises with energy");
+    assert(off(qed(1000.0), 0.007846595914904804) < NEAR, "0.007847 at 1 TeV");
+    assert(qcd(MIMAMSA_M_Z_GEV, 6) == MIMAMSA_ALPHA_S_MZ, "α_s is 0.1179 there");
+    assert(qcd(1000.0, 6) < MIMAMSA_ALPHA_S_MZ && qcd(1000.0, 17) > MIMAMSA_ALPHA_S_MZ,
+      "it falls with energy, but not with 17 flavours");
+    assert(off(qcd(1000.0, 5), 0.08768918744009936) < NEAR, "0.08769 at 1 TeV with 5");
+    var e = mimamsa_scale_coupling_qed(fresh(), -1.0, 0);
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && sound(e, 1) == 1, 1, "no energy is below 0");
+    e = mimamsa_scale_coupling_qcd(fresh(), -1.0, 6, 0);
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && sound(e, 1) == 1, 1, "... for either");
+    e = mimamsa_scale_coupling_qcd(fresh(), 1000.0, 256, 0) | mimamsa_scale_coupling_qcd(fresh(), 1000.0, -1, 0);
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && sound(e, 1) == 1, 1, "nor are there 256 flavours, or −1");
+    e = mimamsa_scale_coupling_qcd(fresh(), 0.05, 5, 0);
+    assert_eq(e == MIMAMSA_ERR_DIVERGENCE && sound(e, 1) == 1, 1, "below 0.09 GeV is QCD's pole");
+    return 0;
+}
+
+# rust src/unified/scale_bridge.rs: test_element_balance_all_fire, test_element_balance_sums_to_one
+# rust src/unified/scale_bridge.rs: test_modality_balance_sums_to_one
+fn balances() {
+    test_group("the elements and the modalities");
+    var x: f64[4];
+    assert_eq(mimamsa_element_balance(&x, &ARIES, 0), MIMAMSA_ERR_NONE, "every planet at 0 degrees");
+    assert(x[0] == 1.0 && x[1] == 0.0 && x[2] == 0.0 && x[3] == 0.0, "... is in Aries, all fire");
+    assert_eq(mimamsa_modality_balance(&x, &ARIES, 0), MIMAMSA_ERR_NONE, "... and");
+    assert(x[0] == 1.0 && x[1] == 0.0 && x[2] == 0.0, "... all cardinal");
+    var e = mimamsa_element_balance(&x, &SPREAD, 0);
+    assert(e == MIMAMSA_ERR_NONE && f64_abs(sum(&x, 4) - 1.0) < NEAR, "one planet a sign: the shares make 1");
+    assert(x[0] == 4.0 / 12.0 && x[1] == 4.0 / 12.0 && x[2] == 2.0 / 12.0 && x[3] == 2.0 / 12.0,
+      "the Sun and the Moon count twice, in fire and earth");
+    e = mimamsa_modality_balance(&x, &SPREAD, 0);
+    assert(e == MIMAMSA_ERR_NONE && f64_abs(sum(&x, 3) - 1.0) < NEAR, "... and so do the modalities'");
+    assert(x[0] == 5.0 / 12.0 && x[1] == 4.0 / 12.0 && x[2] == 3.0 / 12.0, "5, 4 and 3 of 12");
+    # Just below a boundary 1.0.1 has the next sign (ADR 007 row A6).
+    assert_eq(_mimamsa_sign_index(-0.00000000000000000001), 11, "a hair before Aries is Pisces");
+    assert_eq(_mimamsa_sign_index(29.999999999999996), 0, "... and before Taurus, Aries");
+    assert_eq(_mimamsa_sign_index(30.0) + _mimamsa_sign_index(-330.0) + _mimamsa_sign_index(390.0), 3, "30 is Taurus");
+    assert_eq(_mimamsa_sign_index(360.0) + _mimamsa_sign_index(-360.0) + _mimamsa_sign_index(3600000.0), 0,
+      "a turn is 0");
+    var sky: f64[10];
+    memcpy(&sky, &SPREAD, 80);
+    sky[9] = 1.0 / 0.0;
+    e = mimamsa_element_balance(fresh(), &sky, 0);
+    assert_eq(e == MIMAMSA_ERR_NON_FINITE && sound(e, 4) == 1, 1, "an infinite longitude has no element");
+    e = mimamsa_modality_balance(fresh(), &sky, 0);
+    assert_eq(e == MIMAMSA_ERR_NON_FINITE && sound(e, 3) == 1, 1, "... nor a modality");
+    return 0;
+}
+
+# Asserts that the two aspects (a, s) and (b, t) give the tension and the harmony.
+fn aspects_give(a: f64, s: f64, b: f64, t: f64, tension: f64, harmony: f64, what: cstring): i64 {
+    var pairs: f64[4];
+    var x: f64[2];
+    four(&pairs, a, s, b, t);
+    var e = mimamsa_aspect_tension_harmony(&x, &pairs, 2, 0);
+    return assert(e == MIMAMSA_ERR_NONE && x[0] == tension && x[1] == harmony, what);
+}
+
+# rust src/unified/scale_bridge.rs: test_aspect_tension_hard, test_aspect_harmony_soft, test_aspect_empty
+# rust src/unified/scale_bridge.rs: test_aspect_angles_folded
+fn aspects() {
+    test_group("the aspects");
+    aspects_give(90.0, 1.0, 180.0, 1.0, 1.0, 0.0, "a square and an opposition are all tension");
+    aspects_give(120.0, 1.0, 60.0, 1.0, 0.0, 1.0, "a trine and a sextile all harmony");
+    aspects_give(90.0, 0.25, 60.0, 0.75, 0.25, 0.75, "a square and a sextile share by their strengths");
+    aspects_give(0.0, 1.0, 90.0, 1.0, 0.5, 0.0, "a conjunction is neither, and counts");
+    aspects_give(270.0, 1.0, -90.0, 1.0, 1.0, 0.0, "270 and −90 are squares");
+    aspects_give(240.0, 1.0, 300.0, 1.0, 0.0, 1.0, "240 is a trine and 300 a sextile");
+    aspects_give(540.0, 1.0, -180.0, 1.0, 1.0, 0.0, "540 and −180 are oppositions");
+    aspects_give(90.0, 7.0, 60.0, 1.0, 0.5, 0.5, "a strength is held to 1");
+    aspects_give(90.0, -7.0, 60.0, 0.5, 0.0, 1.0, "... and to 0");
+    aspects_give(90.0, 0.0, 60.0, -1.0, 0.0, 0.0, "without any strength there is neither");
+    aspects_give(82.0, 1.0, 98.0, 1.0, 0.0, 0.0, "8 degrees off is off");
+    aspects_give(82.00000000000001, 1.0, 97.99999999999999, 1.0, 1.0, 0.0, "... and any less is not");
+    # 1.0.1 folds this one to 82 (ADR 007 row A6).
+    aspects_give(-82.00000000000001, 1.0, -97.99999999999999, 1.0, 1.0, 0.0, "... the other way round too");
+    var e = mimamsa_aspect_tension_harmony(fresh(), 0, 0, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && sound(e, 2) == 1 && _cells[0] == 0.0 && _cells[1] == 0.0, 1,
+      "without aspects, 0");
+    e = mimamsa_aspect_tension_harmony(fresh(), 0, -1, 0);
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && sound(e, 2) == 1, 1, "−1 of them is refused");
+    var pairs: f64[4];
+    four(&pairs, 90.0, 1.0, 60.0, 0.0 / 0.0);
+    e = mimamsa_aspect_tension_harmony(fresh(), &pairs, 2, 0);
+    assert_eq(e == MIMAMSA_ERR_NON_FINITE && sound(e, 2) == 1, 1, "... and a strength that is none");
+    return 0;
+}
+
+# rust src/unified/scale_bridge.rs: test_house_emphasis_sums_to_one, test_house_emphasis_zero_width_house_is_empty
+fn houses() {
+    test_group("the houses");
+    var x: f64[12];
+    var e = mimamsa_house_emphasis(&x, &SPREAD, &CUSPS, 0);
+    assert(e == MIMAMSA_ERR_NONE && f64_abs(sum(&x, 12) - 1.0) < NEAR, "one planet a house: the shares make 1");
+    assert(x[0] == 2.0 / 12.0 && x[1] == 2.0 / 12.0 && x[2] == 1.0 / 12.0 && x[9] == 1.0 / 12.0,
+      "... the first two twice");
+    assert(x[10] == 0.0 && x[11] == 0.0, "... and the last two are empty");
+    # The first two cusps are one, at 0: 1.0.0 put every planet there.
+    var cusps: f64[12];
+    var sky: f64[10];
+    cusps[0] = 0.0;
+    var k = 1;
+    while (k < 12) {
+        cusps[k] = f64_from(k - 1) * 360.0 / 11.0;
+        sky[k % 10] = 5.0 + 35.0 * f64_from(k % 10);
+        k = k + 1;
+    }
+    e = mimamsa_house_emphasis(&x, &sky, &cusps, 0);
+    assert(e == MIMAMSA_ERR_NONE && x[0] == 0.0, "a house without width is empty");
+    assert(x[1] == 2.0 / 12.0 && x[2] == 2.0 / 12.0 && f64_abs(sum(&x, 12) - 1.0) < NEAR,
+      "... and the next has its planet");
+    # The eleventh house holds the end of the turn.
+    k = 0;
+    while (k < 12) {
+        cusps[k] = 30.0 * f64_from(k) + 55.0;
+        k = k + 1;
+    }
+    four(&sky, 359.0, 1.0, -1.0, 361.0);
+    e = mimamsa_house_emphasis(&x, &sky, &cusps, 0);
+    assert(e == MIMAMSA_ERR_NONE && x[10] == 6.0 / 12.0, "a house over 0 degrees has what is on both sides");
+    # A hair before the first cusp: 1.0.1 puts it past it (ADR 007 row A6).
+    memcpy(&sky, &ARIES, 80);
+    sky[0] = -0.00000000000000000001;
+    e = mimamsa_house_emphasis(&x, &sky, &CUSPS, 0);
+    assert(e == MIMAMSA_ERR_NONE && x[11] == 2.0 / 12.0 && x[0] == 10.0 / 12.0,
+      "a hair before the first cusp is the last house");
+    k = 0;
+    while (k < 12) {
+        cusps[k] = 10.0;
+        k = k + 1;
+    }
+    e = mimamsa_house_emphasis(&cusps, &SPREAD, &cusps, 0);
+    assert(e == MIMAMSA_ERR_NONE && cusps[0] == 1.0, "a planet in no house is in the first; and in place");
+    memcpy(&cusps, &CUSPS, 96);
+    cusps[11] = 0.0 / 0.0;
+    e = mimamsa_house_emphasis(fresh(), &SPREAD, &cusps, 0);
+    assert_eq(e == MIMAMSA_ERR_NON_FINITE && sound(e, 12) == 1, 1, "a cusp that is none is refused");
+    return 0;
+}
+
+# rust src/unified/scale_bridge.rs: test_retrograde_fraction_none, test_retrograde_fraction_some
+fn backwards() {
+    test_group("the planets that go backwards");
+    var x: f64 = 7.0;
+    var m: f64[10];
+    memcpy(&m, &MOTIONS, 80);
+    m[2] = 1.2;
+    assert(got(mimamsa_retrograde_fraction(&x, &m, 10, 0), &x) == 0.0, "none");
+    m[2] = -0.5;
+    m[4] = -0.3;
+    assert(got(mimamsa_retrograde_fraction(&x, &m, 10, 0), &x) == 0.2, "two of ten");
+    m[4] = -m[9] * 0.0;
+    assert(got(mimamsa_retrograde_fraction(&x, &m, 10, 0), &x) == 0.1, "−0 stands still");
+    assert(got(mimamsa_retrograde_fraction(&x, 0, 0, 0), &x) == 0.0, "of none, 0");
+    var e = mimamsa_retrograde_fraction(fresh(), &m, -1, 0);
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && sound(e, 1) == 1, 1, "−1 of them is refused");
+    m[9] = 1.0 / 0.0;
+    e = mimamsa_retrograde_fraction(fresh(), &m, 10, 0);
+    assert_eq(e == MIMAMSA_ERR_NON_FINITE && sound(e, 1) == 1, 1, "... and a motion that is infinite");
+    return 0;
+}
+
+# Asserts that `out` is, word for word, what each part's own function gives for the sky.
+fn same_parts(f: *MimamsaPlanetaryField): i64 {
+    var x: f64[12];
+    var at = f;
+    var e = mimamsa_element_balance(&x, &SPREAD, 0);
+    var same = memeq(at + offsetof(MimamsaPlanetaryField, element_balance), &x, 32);
+    e = e | mimamsa_modality_balance(&x, &SPREAD, 0);
+    same = same + memeq(at + offsetof(MimamsaPlanetaryField, modality_balance), &x, 24);
+    e = e | mimamsa_aspect_tension_harmony(&x, &ASPECTS, 3, 0);
+    same = same + (f.aspect_tension == x[0] && f.aspect_harmony == x[1]);
+    e = e | mimamsa_house_emphasis(&x, &SPREAD, &CUSPS, 0);
+    same = same + memeq(at + offsetof(MimamsaPlanetaryField, house_emphasis), &x, 96);
+    e = e | mimamsa_retrograde_fraction(&x, &MOTIONS, 10, 0);
+    same = same + (f.retrograde_fraction == x[0]);
+    return assert_eq(e == MIMAMSA_ERR_NONE && same == 5, 1, "each part is its own function's");
+}
+
+# rust src/unified/scale_bridge.rs: test_bridge_scale_3_complete
+fn planets() {
+    test_group("Scale 3");
+    var f: MimamsaPlanetaryField;
+    var e = mimamsa_bridge_scale_3(&f, &SPREAD, &CUSPS, &ASPECTS, 3, &MOTIONS, 10, 0);
+    assert_eq(e, MIMAMSA_ERR_NONE, "a sky");
+    assert_eq(units(&f, 22), 22, "every share is from 0 to 1");
+    same_parts(&f);
+    assert(off(f.aspect_tension, 0.36363636363636365) < NEAR && off(f.aspect_harmony, 0.6363636363636362) < NEAR,
+      "a square of 0.8 against a trine and a sextile of 1.4");
+    assert_eq(f.dominant_element, 1, "fire and earth are equal, and the last leads");
+    assert_eq(f.dominant_modality, 0, "cardinal leads alone");
+    var sky: f64[10];
+    var k = 0;
+    while (k < 10) {
+        sky[k] = 90.0;
+        k = k + 1;
+    }
+    e = mimamsa_bridge_scale_3(&f, &sky, &CUSPS, 0, 0, 0, 0, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && f.dominant_element == 3 && f.dominant_modality == 0, 1, "all in Cancer: water");
+    assert(f.aspect_tension == 0.0 && f.retrograde_fraction == 0.0 && f.house_emphasis[3] == 1.0,
+      "... with nothing else");
+    # Whichever part is refused, the whole is, and has written nothing.
+    var bad: f64[12];
+    memcpy(&bad, &CUSPS, 96);
+    bad[0] = 0.0 / 0.0;
+    e = mimamsa_bridge_scale_3(fresh(), &bad, &CUSPS, &ASPECTS, 3, &MOTIONS, 10, 0);
+    var refused = e == MIMAMSA_ERR_NON_FINITE && sound(e, 24) == 1;
+    e = mimamsa_bridge_scale_3(fresh(), &SPREAD, &bad, &ASPECTS, 3, &MOTIONS, 10, 0);
+    refused = refused + (e == MIMAMSA_ERR_NON_FINITE && sound(e, 24) == 1);
+    e = mimamsa_bridge_scale_3(fresh(), &SPREAD, &CUSPS, &bad, 3, &MOTIONS, 10, 0);
+    refused = refused + (e == MIMAMSA_ERR_NON_FINITE && sound(e, 24) == 1);
+    e = mimamsa_bridge_scale_3(fresh(), &SPREAD, &CUSPS, &ASPECTS, 3, &bad, 10, 0);
+    refused = refused + (e == MIMAMSA_ERR_NON_FINITE && sound(e, 24) == 1);
+    e = mimamsa_bridge_scale_3(fresh(), &SPREAD, &CUSPS, &ASPECTS, -3, &MOTIONS, 10, 0);
+    refused = refused + (e == MIMAMSA_ERR_COMPUTATION && sound(e, 24) == 1);
+    e = mimamsa_bridge_scale_3(fresh(), &SPREAD, &CUSPS, &ASPECTS, 3, &MOTIONS, -10, 0);
+    refused = refused + (e == MIMAMSA_ERR_COMPUTATION && sound(e, 24) == 1);
+    assert_eq(refused, 6, "a bad longitude, cusp, aspect, motion or count refuses the whole");
+    return 0;
+}
+
+# rust src/unified/scale_bridge.rs: test_bridge_scale_4_sun, test_bridge_scale_4_hot_star
+# rust src/unified/scale_bridge.rs: test_bridge_scale_4_cool_star, test_bridge_scale_4_bounds
+# rust src/unified/scale_bridge.rs: test_bridge_scale_4_evolutionary_urgency
+# rust src/unified/scale_bridge.rs: test_bridge_scale_4_invalid_rejected
+fn stars() {
+    test_group("Scale 4");
+    var s: MimamsaStellarField;
+    var e = mimamsa_bridge_scale_4(&s, 5772.0, 1.0, 4600000000.0, 10000000000.0, 0.0, 0);
+    assert(e == MIMAMSA_ERR_NONE && s.lifecycle_fraction == 0.46, "the sun has lived 0.46 of its life");
+    assert(s.luminosity_intensity == 0.25 && off(s.thermal_temperament, 0.28899529732898815) < NEAR,
+      "its light and heat");
+    assert(s.compositional_complexity == 0.8 && off(s.evolutionary_urgency, 0.097336) < NEAR, "its metals and urgency");
+    assert_eq(s.spectral_archetype, 4, "it is a G star");
+    assert_eq(units(&s, 5), 5, "each from 0 to 1");
+    var urgency: f64 = s.evolutionary_urgency;
+    e = mimamsa_bridge_scale_4(&s, 5772.0, 1.0, 9500000000.0, 10000000000.0, 0.0, 0);
+    assert(e == MIMAMSA_ERR_NONE && off(s.evolutionary_urgency, 0.857375) < NEAR, "at 0.95 of its life, 0.86");
+    e = mimamsa_bridge_scale_4(&s, 5772.0, 1.0, 100000000.0, 10000000000.0, 0.0, 0);
+    assert(s.evolutionary_urgency < urgency && s.evolutionary_urgency > 0.0, "... and less when young");
+    e = mimamsa_bridge_scale_4(&s, 40000.0, 100000.0, 1000000.0, 3000000.0, -0.5, 0);
+    assert(e == MIMAMSA_ERR_NONE && off(s.thermal_temperament, 0.9265142224987387) < NEAR, "a star of 40,000 K is hot");
+    assert(s.luminosity_intensity == 0.875 && s.spectral_archetype == 0, "... bright, and an O star");
+    e = mimamsa_bridge_scale_4(&s, 3000.0, 0.01, 1000000000.0, 1000000000000.0, -1.0, 0);
+    assert(e == MIMAMSA_ERR_NONE && off(s.thermal_temperament, 0.07348577750126162) < NEAR, "one of 3,000 K is cool");
+    assert(s.luminosity_intensity == 0.0 && s.spectral_archetype == 6, "... dim, and an M star");
+    e = mimamsa_bridge_scale_4(&s, 1000.0, 0.0001, 20.0, 10.0, -9.0, 0);
+    assert(s.lifecycle_fraction == 1.0 && s.thermal_temperament == 0.0 && s.compositional_complexity == 0.0,
+      "past an end a share stays there");
+    var classes = 0;
+    var bound: f64[6];
+    four(&bound, 30000.0, 10000.0, 7500.0, 6000.0);
+    bound[4] = 5200.0;
+    bound[5] = 3700.0;
+    var k = 0;
+    while (k < 6) {
+        var t: f64 = bound[k];
+        if (_mimamsa_spectral_archetype_from_temperature(t) == k) { classes = classes + 1; }
+        if (_mimamsa_spectral_archetype_from_temperature(t - 0.001) == k + 1) { classes = classes + 1; }
+        k = k + 1;
+    }
+    assert_eq(classes, 12, "each class begins at its temperature");
+    e = mimamsa_bridge_scale_4(fresh(), -1.0, 1.0, 1000000000.0, 10000000000.0, 0.0, 0);
+    var refused = e == MIMAMSA_ERR_COMPUTATION && sound(e, 6) == 1;
+    e = mimamsa_bridge_scale_4(fresh(), 5772.0, -1.0, 1000000000.0, 10000000000.0, 0.0, 0);
+    refused = refused + (e == MIMAMSA_ERR_COMPUTATION && sound(e, 6) == 1);
+    e = mimamsa_bridge_scale_4(fresh(), 5772.0, 1.0, 1000000000.0, -1.0, 0.0, 0);
+    refused = refused + (e == MIMAMSA_ERR_COMPUTATION && sound(e, 6) == 1);
+    e = mimamsa_bridge_scale_4(fresh(), 5772.0, 1.0, 1000000000.0, 10000000000.0, 0.0 / 0.0, 0);
+    refused = refused + (e == MIMAMSA_ERR_NON_FINITE && sound(e, 6) == 1);
+    assert_eq(refused, 4, "no star has a temperature, a light or a life below 0, or metals that are none");
+    return 0;
+}
+
+# The Milky Way's field with the density contrast `delta` and the eigenvalues a, b and c, at `g`.
+fn milky_way(g: *MimamsaGalacticField, delta: f64, a: f64, b: f64, c: f64): i64 {
+    var eigen: f64[4];
+    four(&eigen, a, b, c, 0.0);
+    return mimamsa_bridge_scale_5(g, 10.0, delta, 1.0, 0.01, 8.7, &eigen, 0.0, 0);
+}
+
+# The density pressure at a contrast, or a NaN where it is refused.
+fn pressure(delta: f64): f64 {
+    var g: MimamsaGalacticField;
+    var e = milky_way(&g, delta, 1.0, 0.3, -0.5);
+    var x: f64 = g.density_pressure;
+    return got(e, &x);
+}
+
+# The filamentarity of three eigenvalues, or a NaN where it is refused.
+fn filament(a: f64, b: f64, c: f64): f64 {
+    var g: MimamsaGalacticField;
+    var e = milky_way(&g, 0.0, a, b, c);
+    var x: f64 = g.filamentarity;
+    return got(e, &x);
+}
+
+# rust src/unified/scale_bridge.rs: test_bridge_scale_5_milky_way, test_bridge_scale_5_void
+# rust src/unified/scale_bridge.rs: test_bridge_scale_5_cluster_node, test_bridge_scale_5_cosmic_noon
+# rust src/unified/scale_bridge.rs: test_bridge_scale_5_bounds, test_bridge_scale_5_density_pressure_anchors
+# rust src/unified/scale_bridge.rs: test_bridge_scale_5_eigenvalue_order_irrelevant
+fn galaxies() {
+    test_group("Scale 5");
+    var g: MimamsaGalacticField;
+    assert_eq(milky_way(&g, 0.0, 1.0, 0.3, -0.5), MIMAMSA_ERR_NONE, "the Milky Way");
+    assert(g.concentration == 7.0 / 17.0 && g.density_pressure == 0.5 && g.structure_growth == 1.0,
+      "at the mean density");
+    assert(off(g.cosmic_activity, 0.1) < NEAR && off(g.chemical_complexity, 2.0 / 3.0) < NEAR, "its stars and metals");
+    assert(off(g.filamentarity, 0.8 / 1.5) < NEAR && g.web_environment == 2, "it is in a filament");
+    assert_eq(units(&g, 6), 6, "each from 0 to 1");
+    var eigen: f64[4];
+    four(&eigen, -0.1, -0.3, -0.5, 0.0);
+    var e = mimamsa_bridge_scale_5(&g, 5.0, -0.8, 0.3, 0.001, 7.8, &eigen, 0.0, 0);
+    assert(e == MIMAMSA_ERR_NONE && off(g.concentration, 2.0 / 17.0) < NEAR && g.web_environment == 0, "a void");
+    assert(off(g.density_pressure, 1.0 / 6.0) < NEAR && g.structure_growth == 0.3, "... is empty and young");
+    four(&eigen, 2.0, 1.5, 0.5, 0.0);
+    e = mimamsa_bridge_scale_5(&g, 15.0, 5.0, 1.0, 0.05, 9.0, &eigen, 0.0, 0);
+    assert(e == MIMAMSA_ERR_NONE && off(g.concentration, 12.0 / 17.0) < NEAR && g.web_environment == 3,
+      "a cluster's node");
+    assert(off(g.density_pressure, 6.0 / 7.0) < NEAR, "... is dense");
+    four(&eigen, 0.5, 0.1, -0.2, 0.0);
+    e = mimamsa_bridge_scale_5(&g, 8.0, 1.0, 0.5, 0.1, 8.5, &eigen, 0.0, 0);
+    assert(e == MIMAMSA_ERR_NONE && g.cosmic_activity == 1.0, "at cosmic noon the most stars form");
+    e = mimamsa_bridge_scale_5(&g, 8.0, 1.0, 0.5, 0.1, 8.5, &eigen, 0.1, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && g.web_environment == 1, 1, "an eigenvalue at the threshold is not above it");
+    assert(pressure(-1.0) == 0.0 && pressure(-1.5) == 0.0 && pressure(0.0) == 0.5,
+      "0 where nothing is, and ½ at the mean");
+    assert(off(pressure(10.0), 11.0 / 12.0) < NEAR && pressure(1000000.0) > 0.99999, "ρ/(ρ + ρ̄)");
+    assert(pressure(-0.5) < pressure(0.0) && pressure(0.0) < pressure(2.0), "... which rises");
+    var x: f64 = filament(1.0, 0.3, -0.5);
+    assert(filament(-0.5, 1.0, 0.3) == x && filament(0.3, -0.5, 1.0) == x && filament(1.0, -0.5, 0.3) == x
+      && filament(0.3, 1.0, -0.5) == x && filament(-0.5, 0.3, 1.0) == x, "the eigenvalues may come in any order");
+    assert(filament(1.0, 1.0, -1.0) == 1.0 && filament(1.0, -1.0, -1.0) == 0.0, "1 for a filament and 0 for a sheet");
+    assert(filament(0.00000000000000000001, 0.00000000000000000001, 0.00000000000000000001) == 0.5, "½ for equal ones");
+    assert(filament(0.0000000000000002, 0.0000000000000002, -0.0000000000000001) == 1.0,
+      "small ones are not equal ones");
+    # λ₁ − λ₃ is an infinity here, and 1.0.1 returned a NaN (ADR 007 row A7).
+    var most: f64 = hostile(6);
+    assert(filament(most, 0.0, -most) == 0.5 && filament(-most, most, most) == 1.0, "nor are the largest");
+    e = mimamsa_bridge_scale_5(fresh(), 8.0, 1.0, 0.5, 0.1, 8.5, &eigen, 0.0 / 0.0, 0);
+    assert_eq(e == MIMAMSA_ERR_NON_FINITE && sound(e, 7) == 1, 1, "a threshold that is none is refused");
+    eigen[2] = 1.0 / 0.0;
+    e = mimamsa_bridge_scale_5(fresh(), 8.0, 1.0, 0.5, 0.1, 8.5, &eigen, 0.0, 0);
+    assert_eq(e == MIMAMSA_ERR_NON_FINITE && sound(e, 7) == 1, 1, "... and so is an infinite eigenvalue");
+    return 0;
+}
+
+# rust src/unified/scale_bridge.rs: test_bridge_scale_6_bounds, test_bridge_scale_7_bounds
+# rust src/unified/scale_bridge.rs: test_bridge_output_consistency, test_bridge_output_convergence_rate_exact
+fn universes() {
+    test_group("Scales 6 and 7");
+    var p: MimamsaCosmologicalParameters;
+    var b: MimamsaBridgeOutput;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    var x: f64 = 0.0;
+    var y: f64 = 0.0;
+    var same = 0;
+    var k = 0;
+    while (k < 5) {
+        var z: f64 = 0.5 * f64_from(k);                                            # 1.0.1's 0, 0.5, 1, 5 and 100
+        if (k == 3) { z = 5.0; }
+        if (k == 4) { z = 100.0; }
+        var e = mimamsa_bridge_scale_6(&x, &p, z, 0) | mimamsa_bridge_scale_7(&y, &p, z, 0);
+        e = e | mimamsa_bridge_output_at_redshift(&b, &p, z, 0);
+        if (e == MIMAMSA_ERR_NONE && x > 0.0 && x < 1.0 && x == y && b.intensity == x && b.phase == x) {
+            var i: f64 = 0.0;
+            var u: f64 = 0.0;
+            var slope: f64 = 0.0;
+            e = mimamsa_manifestation_intensity(&i, &p, z, 0) | mimamsa_entropy_ratio(&u, &p, z, 0);
+            e = e | _mimamsa_manifestation_intensity_slope(&slope, &p, z, 0);
+            var whole = i == x && b.unity_param == u && b.convergence_rate == slope;
+            if (e == MIMAMSA_ERR_NONE && whole == 1) { same = same + 1; }
+        }
+        k = k + 1;
+    }
+    assert_eq(same, 5, "both are the manifestation intensity, and the whole is its parts");
+    var e = mimamsa_bridge_output_at_redshift(&b, &p, 0.0, 0);
+    assert(e == MIMAMSA_ERR_NONE && f64_abs(b.intensity + b.unity_param - 1.0) < NEAR,
+      "the intensity and the unity make 1");
+    # dI/dz at z = 0 is Ω_Λ(4Ω_r + 3Ω_m + 2Ω_k)/E⁴.
+    var e2: f64 = p.omega_r + p.omega_m + p.omega_k + p.omega_lambda;
+    var rate: f64 = p.omega_lambda * (4.0 * p.omega_r + 3.0 * p.omega_m + 2.0 * p.omega_k) / (e2 * e2);
+    assert(off(b.convergence_rate, rate) < NEAR && b.convergence_rate > 0.0, "the rate is the slope's formula");
+    e = mimamsa_bridge_output_at_redshift(&b, &p, 1100.0, 0);
+    assert(e == MIMAMSA_ERR_NONE && off(b.unity_param, 0.0000000012324288046303464) < NEAR,
+      "the unity has its digits at z = 1100");
+    e = mimamsa_bridge_output_at_redshift(&b, &p, -1.0, 0);
+    assert(e == MIMAMSA_ERR_NONE && b.intensity == 0.0 && b.unity_param == 1.0 && b.convergence_rate == 0.0, "the end");
+    e = mimamsa_bridge_output_at_redshift(fresh(), &p, -2.0, 0);
+    assert_eq(e == MIMAMSA_ERR_INVALID_COSMOLOGY && sound(e, 4) == 1, 1, "past it there is nothing");
+    p.omega_m = 0.0 / 0.0;
+    e = mimamsa_bridge_output_at_redshift(fresh(), &p, 0.0, 0);
+    assert_eq(e == MIMAMSA_ERR_INVALID_COSMOLOGY && sound(e, 4) == 1, 1, "... nor with a density that is none");
+    return 0;
+}
+
+# Asserts that the record of `cells` words at `rec` is written as an object whose first field is `first`, and read back
+# the same; and that the codecs refuse one without a field, one with a field too many, and a u8 of 256, the last word,
+# where the record has one.
+fn round_trip(write, read, rec, cells, first: cstring, whole): i64 {
+    var out: MimamsaBuf;
+    var back: f64[SOUND_CELLS];
+    mimamsa_buf_init(&out, 0);
+    var e = fncall2(write, rec, &out) | fncall4(read, &back, out.ptr, out.len, 0);
+    var same = memeq(rec, &back, 8 * cells) == 1 && memeq(out.ptr, first, strlen(first)) == 1;
+    assert_eq(e == MIMAMSA_ERR_NONE && same == 1, 1, first);
+    var size = out.len;
+    e = fncall4(read, fresh(), "[]", 2, 0);
+    var refused = e == MIMAMSA_ERR_DESERIALIZE && sound(MIMAMSA_ERR_COMPUTATION, 0) == 1;
+    e = fncall4(read, fresh(), out.ptr, out.len - 1, 0);
+    refused = refused + (e == MIMAMSA_ERR_DESERIALIZE && sound(MIMAMSA_ERR_COMPUTATION, 0) == 1);
+    if (whole == 0) {
+        store64(&back + 8 * (cells - 1), 256);
+        e = fncall2(write, &back, &out);
+        refused = refused + (e == MIMAMSA_ERR_COMPUTATION && out.len == size);
+        store64(&back + 8 * (cells - 1), -1);
+        e = fncall2(write, &back, &out);
+        refused = refused + (e == MIMAMSA_ERR_COMPUTATION && out.len == size);
+    }
+    mimamsa_buf_drop(&out);
+    return assert_eq(refused, 4 - 2 * whole, "... and nothing else is");
+}
+
+# rust src/unified/scale_bridge.rs: test_bridge_output_serde, test_bridge_scale_3_serde, test_bridge_scale_4_serde
+# rust src/unified/scale_bridge.rs: test_bridge_scale_5_serde
+fn json() {
+    test_group("JSON");
+    var p: MimamsaCosmologicalParameters;
+    var b: MimamsaBridgeOutput;
+    var f: MimamsaPlanetaryField;
+    var s: MimamsaStellarField;
+    var g: MimamsaGalacticField;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    var e = mimamsa_bridge_output_at_redshift(&b, &p, 0.5, 0) | milky_way(&g, 0.0, 1.0, 0.3, -0.5);
+    e = e | mimamsa_bridge_scale_3(&f, &SPREAD, &CUSPS, &ASPECTS, 1, &MOTIONS, 10, 0);
+    e = e | mimamsa_bridge_scale_4(&s, 5772.0, 1.0, 4600000000.0, 10000000000.0, 0.0, 0);
+    assert_eq(e, MIMAMSA_ERR_NONE, "one of each");
+    var first = "{\"intensity\":0.60828810939035,\"phase\":0.60828810939035,\"unity_param\":0.39171189060965,";
+    round_trip(&mimamsa_bridge_output_to_json, &mimamsa_bridge_output_from_json, &b, 4, first, 1);
+    first = "{\"element_balance\":[0.3333333333333333,0.3333333333333333,0.16666666666666666,0.16666666666666666],";
+    round_trip(&mimamsa_planetary_field_to_json, &mimamsa_planetary_field_from_json, &f, 24, first, 0);
+    first = "{\"lifecycle_fraction\":0.46,\"luminosity_intensity\":0.25,";
+    round_trip(&mimamsa_stellar_field_to_json, &mimamsa_stellar_field_from_json, &s, 6, first, 0);
+    first = "{\"concentration\":0.4117647058823529,\"density_pressure\":0.5,\"structure_growth\":1.0,";
+    round_trip(&mimamsa_galactic_field_to_json, &mimamsa_galactic_field_from_json, &g, 7, first, 0);
+    return 0;
+}
+
+# 1 when the error's text is `want`. Clears it for the next.
+fn said(err: *MimamsaError, want: cstring): i64 {
+    var out: MimamsaBuf;
+    mimamsa_buf_init(&out, 0);
+    var e = mimamsa_error_display(err, &out);
+    var same = e == MIMAMSA_ERR_NONE && out.len == strlen(want) && memeq(out.ptr, want, out.len) == 1;
+    mimamsa_buf_drop(&out);
+    mimamsa_error_drop(err);
+    mimamsa_error_init(err, 0);
+    return same;
+}
+
+# What no golden row shows: the order of two longitudes a rounded turn apart, reads that stop at an array's end, and the
+# texts of refusals that no argument of 1.0.1's reaches.
+fn edges() {
+    test_group("the edges of the parts");
+    # a + 360 beside b, where 360 − b has no f64: the last bits decide.
+    assert_eq(_mimamsa_turn_order(-359.9, 0.1), 1, "−359.9 is a hair past 0.1");
+    assert_eq(_mimamsa_turn_order(0.1, -359.9), -1, "... which is before it");
+    assert_eq(_mimamsa_turn_order(-359.3, 0.7), -1, "−359.3 is a hair before 0.7");
+    assert_eq(_mimamsa_turn_order(-180.0, 180.0) + _mimamsa_turn_order(-90.0, -90.0), 0,
+      "a half turn either way is one");
+    assert_eq(_mimamsa_turn_order(-10.0, 10.0), 1, "−10 is after 10");
+    assert_eq(_mimamsa_turn_order(-350.0, 11.0), -1, "... and −350 before 11");
+    var more: f64[13];
+    var parts: f64[12];
+    var k = 0;
+    while (k < 13) {
+        more[k] = 10.0;
+        k = k + 1;
+    }
+    more[12] = 200.0;
+    assert_eq(_mimamsa_house_of(250.0, &more), 0, "twelve houses without width leave the first");
+    assert_eq(_mimamsa_web_environment_from_eigenvalues(&more, 9.0), 3, "of four eigenvalues three count");
+    more[10] = 0.0 / 0.0;
+    more[12] = 0.0 / 0.0;
+    var e = mimamsa_element_balance(&parts, &more, 0) | mimamsa_modality_balance(&parts, &more, 0);
+    assert_eq(e | mimamsa_house_emphasis(&parts, &more, &CUSPS, 0), MIMAMSA_ERR_NONE, "ten longitudes are read");
+    more[10] = 10.0;
+    assert_eq(mimamsa_house_emphasis(&parts, &SPREAD, &more, 0), MIMAMSA_ERR_NONE, "... and twelve cusps");
+    var nothing: f64[3];
+    memset(&nothing, 0, 24);
+    var total: f64 = _mimamsa_shares(fresh(), &nothing, 3);
+    assert_eq(total == 0.0 && sound(MIMAMSA_ERR_COMPUTATION, 0) == 1, 1, "weights of nothing have no shares");
+    # Eigenvalues whose range is just within, and just past, a part in 10¹² of the largest.
+    var near: f64[3];
+    near[0] = 1.875;
+    near[1] = 1.875;
+    near[2] = 1.874999999998125;
+    assert(_mimamsa_filamentarity(&near) == 0.5, "equal to a part in 10¹² is ½");
+    near[2] = 1.8749999999981248;
+    assert(_mimamsa_filamentarity(&near) == 1.0, "... and an ulp further apart is not");
+    near[0] = 5000000000000000.0;
+    near[1] = 4999999999995000.0;
+    near[2] = near[1];
+    assert(_mimamsa_filamentarity(&near) == 0.5, "just that part of the largest is ½");
+    near[0] = -near[1];
+    near[1] = near[0];
+    near[2] = -5000000000000000.0;
+    assert(_mimamsa_filamentarity(&near) == 0.5, "... below 0 too");
+    var err: MimamsaError;
+    mimamsa_error_init(&err, 0);
+    var text = "computation error: element_balance: zero total weight";
+    e = _mimamsa_weightless(0, 0.0, &err);
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && said(&err, text) == 1, 1, text);
+    text = "computation error: modality_balance: zero total weight";
+    e = _mimamsa_weightless(1, 0.0, &err);
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && said(&err, text) == 1, 1, text);
+    text = "computation error: house_emphasis: zero total weight";
+    e = _mimamsa_weightless(2, 0.0, &err);
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && said(&err, text) == 1, 1, text);
+    text = "computation error: aspect_tension_harmony: a count must not be negative";
+    e = mimamsa_aspect_tension_harmony(fresh(), 0, -1, &err);
+    assert_eq(e == MIMAMSA_ERR_COMPUTATION && said(&err, text) == 1, 1, text);
+    mimamsa_error_drop(&err);
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    couplings();
+    balances();
+    aspects();
+    houses();
+    backwards();
+    planets();
+    stars();
+    galaxies();
+    universes();
+    json();
+    edges();
+    return assert_summary();
+}
+
+var exit_code = main();
+if (exit_code > 0) { exit_code = 1; }
+sys_exit_group(exit_code);

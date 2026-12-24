@@ -24,6 +24,7 @@ include "src/coupling.cyr"
 include "src/feynman.cyr"
 include "src/holographic.cyr"
 include "src/fixed_point.cyr"
+include "src/scale_bridge.cyr"
 include "tests/json_types.cyr"
 
 # 1 when the bytes of `b` are the C string `s`.

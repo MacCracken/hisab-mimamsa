@@ -5,7 +5,7 @@
 > bench gets a twin named the same way, and every example a counterpart in `docs/examples/`. Each is due when its
 > milestone lands; a test that calls a later milestone's functions waits for that one.
 
-**302 of 360 tests, 19 of 20 benches, 0 of 4 examples accounted for**.
+**351 of 360 tests, 20 of 20 benches, 0 of 4 examples accounted for**.
 
 | Milestone | Tests | Benches | Examples |
 |---|---:|---:|---:|
@@ -14,7 +14,7 @@
 | M3 | 50 of 50 | 3 of 3 |  |
 | M4 | 103 of 103 | 7 of 7 |  |
 | M5 | 35 of 35 | 3 of 3 |  |
-| M6 | 0 of 49 | 0 of 1 |  |
+| M6 | 49 of 49 | 1 of 1 |  |
 | M7 | 0 of 9 |  | 0 of 4 |
 
 | File | Name | Milestone | Ported by |
@@ -48,15 +48,15 @@
 | `src/cosmology/friedmann.rs` | `test_hubble_parameter_de_sitter_limit` | M3 | `tests/friedmann.tcyr:53` |
 | `src/cosmology/friedmann.rs` | `test_hubble_parameter_bounce_rejected` | M3 | `tests/friedmann.tcyr:53` |
 | `src/cosmology/friedmann.rs` | `test_critical_density_today` | M3 | `tests/friedmann.tcyr:69` |
-| `src/error.rs` | `test_ensure_finite_nan` | M1 | `tests/foundation.tcyr:45` |
-| `src/error.rs` | `test_ensure_finite_inf` | M1 | `tests/foundation.tcyr:45` |
-| `src/error.rs` | `test_require_finite_complex_nan_re` | M1 | `tests/foundation.tcyr:45` |
-| `src/error.rs` | `test_require_finite_complex_nan_im` | M1 | `tests/foundation.tcyr:46` |
-| `src/error.rs` | `test_require_positive` | M1 | `tests/foundation.tcyr:46` |
-| `src/error.rs` | `test_require_non_negative` | M1 | `tests/foundation.tcyr:46` |
-| `src/error.rs` | `test_ensure_finite_complex_nan` | M1 | `tests/foundation.tcyr:47` |
-| `src/logging.rs` | `test_init` | M1 | `tests/logging.tcyr:93` |
-| `src/logging.rs` | `test_init_with_level` | M1 | `tests/logging.tcyr:93` |
+| `src/error.rs` | `test_ensure_finite_nan` | M1 | `tests/foundation.tcyr:46` |
+| `src/error.rs` | `test_ensure_finite_inf` | M1 | `tests/foundation.tcyr:46` |
+| `src/error.rs` | `test_require_finite_complex_nan_re` | M1 | `tests/foundation.tcyr:46` |
+| `src/error.rs` | `test_require_finite_complex_nan_im` | M1 | `tests/foundation.tcyr:47` |
+| `src/error.rs` | `test_require_positive` | M1 | `tests/foundation.tcyr:47` |
+| `src/error.rs` | `test_require_non_negative` | M1 | `tests/foundation.tcyr:47` |
+| `src/error.rs` | `test_ensure_finite_complex_nan` | M1 | `tests/foundation.tcyr:48` |
+| `src/logging.rs` | `test_init` | M1 | `tests/logging.tcyr:94` |
+| `src/logging.rs` | `test_init_with_level` | M1 | `tests/logging.tcyr:94` |
 | `src/quantum_field/coupling.rs` | `test_beta_qed_positive` | M4 | `tests/coupling.tcyr:44` |
 | `src/quantum_field/coupling.rs` | `test_beta_qcd_negative` | M4 | `tests/coupling.tcyr:44` |
 | `src/quantum_field/coupling.rs` | `test_asymptotic_freedom` | M4 | `tests/coupling.tcyr:44` |
@@ -202,45 +202,45 @@
 | `src/unified/holographic.rs` | `test_black_hole_information_positive` | M5 | `tests/holographic.tcyr:47` |
 | `src/unified/holographic.rs` | `test_cosmological_horizon_entropy_positive` | M5 | `tests/holographic.tcyr:66` |
 | `src/unified/holographic.rs` | `test_negative_inputs_rejected` | M5 | `tests/holographic.tcyr:119` |
-| `src/unified/scale_bridge.rs` | `test_scale_coupling_qed_at_mz` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_scale_coupling_qed_increases` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_scale_coupling_qcd_at_mz` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_scale_coupling_qcd_decreases` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_scale_6_bounds` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_scale_7_bounds` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_output_consistency` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_output_serde` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_element_balance_all_fire` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_element_balance_sums_to_one` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_modality_balance_sums_to_one` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_aspect_tension_hard` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_aspect_harmony_soft` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_aspect_empty` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_house_emphasis_sums_to_one` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_retrograde_fraction_none` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_retrograde_fraction_some` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_scale_3_complete` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_scale_3_serde` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_scale_4_sun` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_scale_4_hot_star` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_scale_4_cool_star` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_scale_4_bounds` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_scale_4_invalid_rejected` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_scale_4_serde` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_scale_4_evolutionary_urgency` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_scale_5_milky_way` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_scale_5_void` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_scale_5_cluster_node` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_scale_5_cosmic_noon` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_scale_5_bounds` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_scale_5_serde` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_scale_5_density_pressure_anchors` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_scale_5_eigenvalue_order_irrelevant` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_aspect_angles_folded` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_house_emphasis_zero_width_house_is_empty` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_bridge_output_convergence_rate_exact` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_qcd_bridge_reference_value` | M6 | — |
-| `src/unified/scale_bridge.rs` | `test_negative_scale_rejected` | M6 | — |
+| `src/unified/scale_bridge.rs` | `test_scale_coupling_qed_at_mz` | M6 | `tests/scale_bridge.tcyr:62` |
+| `src/unified/scale_bridge.rs` | `test_scale_coupling_qed_increases` | M6 | `tests/scale_bridge.tcyr:62` |
+| `src/unified/scale_bridge.rs` | `test_scale_coupling_qcd_at_mz` | M6 | `tests/scale_bridge.tcyr:63` |
+| `src/unified/scale_bridge.rs` | `test_scale_coupling_qcd_decreases` | M6 | `tests/scale_bridge.tcyr:63` |
+| `src/unified/scale_bridge.rs` | `test_bridge_scale_6_bounds` | M6 | `tests/scale_bridge.tcyr:416` |
+| `src/unified/scale_bridge.rs` | `test_bridge_scale_7_bounds` | M6 | `tests/scale_bridge.tcyr:416` |
+| `src/unified/scale_bridge.rs` | `test_bridge_output_consistency` | M6 | `tests/scale_bridge.tcyr:417` |
+| `src/unified/scale_bridge.rs` | `test_bridge_output_serde` | M6 | `tests/scale_bridge.tcyr:492` |
+| `src/unified/scale_bridge.rs` | `test_element_balance_all_fire` | M6 | `tests/scale_bridge.tcyr:86` |
+| `src/unified/scale_bridge.rs` | `test_element_balance_sums_to_one` | M6 | `tests/scale_bridge.tcyr:86` |
+| `src/unified/scale_bridge.rs` | `test_modality_balance_sums_to_one` | M6 | `tests/scale_bridge.tcyr:87` |
+| `src/unified/scale_bridge.rs` | `test_aspect_tension_hard` | M6 | `tests/scale_bridge.tcyr:127` |
+| `src/unified/scale_bridge.rs` | `test_aspect_harmony_soft` | M6 | `tests/scale_bridge.tcyr:127` |
+| `src/unified/scale_bridge.rs` | `test_aspect_empty` | M6 | `tests/scale_bridge.tcyr:127` |
+| `src/unified/scale_bridge.rs` | `test_house_emphasis_sums_to_one` | M6 | `tests/scale_bridge.tcyr:157` |
+| `src/unified/scale_bridge.rs` | `test_retrograde_fraction_none` | M6 | `tests/scale_bridge.tcyr:209` |
+| `src/unified/scale_bridge.rs` | `test_retrograde_fraction_some` | M6 | `tests/scale_bridge.tcyr:209` |
+| `src/unified/scale_bridge.rs` | `test_bridge_scale_3_complete` | M6 | `tests/scale_bridge.tcyr:248` |
+| `src/unified/scale_bridge.rs` | `test_bridge_scale_3_serde` | M6 | `tests/scale_bridge.tcyr:492` |
+| `src/unified/scale_bridge.rs` | `test_bridge_scale_4_sun` | M6 | `tests/scale_bridge.tcyr:290` |
+| `src/unified/scale_bridge.rs` | `test_bridge_scale_4_hot_star` | M6 | `tests/scale_bridge.tcyr:290` |
+| `src/unified/scale_bridge.rs` | `test_bridge_scale_4_cool_star` | M6 | `tests/scale_bridge.tcyr:291` |
+| `src/unified/scale_bridge.rs` | `test_bridge_scale_4_bounds` | M6 | `tests/scale_bridge.tcyr:291` |
+| `src/unified/scale_bridge.rs` | `test_bridge_scale_4_invalid_rejected` | M6 | `tests/scale_bridge.tcyr:293` |
+| `src/unified/scale_bridge.rs` | `test_bridge_scale_4_serde` | M6 | `tests/scale_bridge.tcyr:492` |
+| `src/unified/scale_bridge.rs` | `test_bridge_scale_4_evolutionary_urgency` | M6 | `tests/scale_bridge.tcyr:292` |
+| `src/unified/scale_bridge.rs` | `test_bridge_scale_5_milky_way` | M6 | `tests/scale_bridge.tcyr:366` |
+| `src/unified/scale_bridge.rs` | `test_bridge_scale_5_void` | M6 | `tests/scale_bridge.tcyr:366` |
+| `src/unified/scale_bridge.rs` | `test_bridge_scale_5_cluster_node` | M6 | `tests/scale_bridge.tcyr:367` |
+| `src/unified/scale_bridge.rs` | `test_bridge_scale_5_cosmic_noon` | M6 | `tests/scale_bridge.tcyr:367` |
+| `src/unified/scale_bridge.rs` | `test_bridge_scale_5_bounds` | M6 | `tests/scale_bridge.tcyr:368` |
+| `src/unified/scale_bridge.rs` | `test_bridge_scale_5_serde` | M6 | `tests/scale_bridge.tcyr:493` |
+| `src/unified/scale_bridge.rs` | `test_bridge_scale_5_density_pressure_anchors` | M6 | `tests/scale_bridge.tcyr:368` |
+| `src/unified/scale_bridge.rs` | `test_bridge_scale_5_eigenvalue_order_irrelevant` | M6 | `tests/scale_bridge.tcyr:369` |
+| `src/unified/scale_bridge.rs` | `test_aspect_angles_folded` | M6 | `tests/scale_bridge.tcyr:128` |
+| `src/unified/scale_bridge.rs` | `test_house_emphasis_zero_width_house_is_empty` | M6 | `tests/scale_bridge.tcyr:157` |
+| `src/unified/scale_bridge.rs` | `test_bridge_output_convergence_rate_exact` | M6 | `tests/scale_bridge.tcyr:417` |
+| `src/unified/scale_bridge.rs` | `test_qcd_bridge_reference_value` | M6 | `tests/scale_bridge.tcyr:64` |
+| `src/unified/scale_bridge.rs` | `test_negative_scale_rejected` | M6 | `tests/scale_bridge.tcyr:64` |
 | `tests/adversarial.rs` | `fuzz_lorentz_factor` | M2 | `tests/adversarial.tcyr:34` |
 | `tests/adversarial.rs` | `fuzz_time_dilation` | M2 | `tests/adversarial.tcyr:34` |
 | `tests/adversarial.rs` | `fuzz_length_contraction` | M2 | `tests/adversarial.tcyr:34` |
@@ -307,14 +307,14 @@
 | `tests/adversarial.rs` | `fuzz_entropy_ratio` | M5 | `tests/adversarial.tcyr:459` |
 | `tests/adversarial.rs` | `fuzz_manifestation_intensity` | M5 | `tests/adversarial.tcyr:459` |
 | `tests/adversarial.rs` | `fuzz_unity_parameter` | M5 | `tests/adversarial.tcyr:459` |
-| `tests/adversarial.rs` | `fuzz_scale_coupling_qed` | M6 | — |
-| `tests/adversarial.rs` | `fuzz_scale_coupling_qcd` | M6 | — |
-| `tests/adversarial.rs` | `fuzz_bridge_scale_6` | M6 | — |
-| `tests/adversarial.rs` | `fuzz_bridge_output` | M6 | — |
-| `tests/adversarial.rs` | `fuzz_bridge_scale_4` | M6 | — |
-| `tests/adversarial.rs` | `fuzz_bridge_scale_5` | M6 | — |
-| `tests/adversarial.rs` | `fuzz_bridge_scale_3` | M6 | — |
-| `tests/adversarial.rs` | `fuzz_bridge_scale_7` | M6 | — |
+| `tests/adversarial.rs` | `fuzz_scale_coupling_qed` | M6 | `tests/adversarial.tcyr:483` |
+| `tests/adversarial.rs` | `fuzz_scale_coupling_qcd` | M6 | `tests/adversarial.tcyr:483` |
+| `tests/adversarial.rs` | `fuzz_bridge_scale_6` | M6 | `tests/adversarial.tcyr:483` |
+| `tests/adversarial.rs` | `fuzz_bridge_output` | M6 | `tests/adversarial.tcyr:484` |
+| `tests/adversarial.rs` | `fuzz_bridge_scale_4` | M6 | `tests/adversarial.tcyr:568` |
+| `tests/adversarial.rs` | `fuzz_bridge_scale_5` | M6 | `tests/adversarial.tcyr:568` |
+| `tests/adversarial.rs` | `fuzz_bridge_scale_3` | M6 | `tests/adversarial.tcyr:568` |
+| `tests/adversarial.rs` | `fuzz_bridge_scale_7` | M6 | `tests/adversarial.tcyr:484` |
 | `tests/integration.rs` | `test_sr_and_gr_consistency` | M2 | `tests/invariants.tcyr:95` |
 | `tests/integration.rs` | `test_schwarzschild_properties_consistent` | M2 | `tests/invariants.tcyr:95` |
 | `tests/integration.rs` | `test_black_hole_thermodynamics_laws` | M2 | `tests/invariants.tcyr:137` |
@@ -351,7 +351,7 @@
 | `tests/invariants.rs` | `holographic_bound_matches_bh_entropy` | M5 | `tests/invariants.tcyr:431` |
 | `tests/invariants.rs` | `entropy_ratio_monotonic` | M5 | `tests/invariants.tcyr:455` |
 | `tests/invariants.rs` | `manifestation_intensity_complement_of_entropy_ratio` | M5 | `tests/invariants.tcyr:455` |
-| `tests/invariants.rs` | `bridge_scale_6_bounded` | M6 | — |
+| `tests/invariants.rs` | `bridge_scale_6_bounded` | M6 | `tests/invariants.tcyr:488` |
 | `tests/invariants.rs` | `bridge_intensity_plus_unity_equals_one` | M5 | `tests/invariants.tcyr:456` |
 | `tests/serde_roundtrip.rs` | `roundtrip_four_vector` | M2 | `tests/serde_roundtrip.tcyr:27` |
 | `tests/serde_roundtrip.rs` | `roundtrip_interval_type` | M2 | `tests/serde_roundtrip.tcyr:151` |
@@ -369,7 +369,7 @@
 | `tests/serde_roundtrip.rs` | `roundtrip_vertex` | M4 | `tests/serde_roundtrip.tcyr:111` |
 | `tests/serde_roundtrip.rs` | `roundtrip_cosmic_phase` | M5 | `tests/serde_roundtrip.tcyr:166` |
 | `tests/serde_roundtrip.rs` | `roundtrip_fixed_point_state` | M5 | `tests/serde_roundtrip.tcyr:166` |
-| `tests/serde_roundtrip.rs` | `roundtrip_bridge_output` | M6 | — |
+| `tests/serde_roundtrip.rs` | `roundtrip_bridge_output` | M6 | `tests/serde_roundtrip.tcyr:187` |
 | `src/lib.rs` | `doc 54` | M7 | — |
 | `src/lib.rs` | `doc 63` | M7 | — |
 | `src/lib.rs` | `doc 72` | M7 | — |
@@ -395,10 +395,10 @@
 | `benches/benchmarks.rs` | `scalar_propagator_position_space_n4096` | M4 | `tests/quantum_field.bcyr:34` |
 | `benches/benchmarks.rs` | `zero_point_energy_sum_n1e6` | M4 | `tests/quantum_field.bcyr:32` |
 | `benches/benchmarks.rs` | `running_coupling_qcd_analytic` | M4 | `tests/quantum_field.bcyr:38` |
-| `benches/benchmarks.rs` | `holographic_bound` | M5 | `tests/unified.bcyr:29` |
-| `benches/benchmarks.rs` | `entropy_ratio` | M5 | `tests/unified.bcyr:31` |
-| `benches/benchmarks.rs` | `manifestation_intensity` | M5 | `tests/unified.bcyr:33` |
-| `benches/benchmarks.rs` | `BridgeOutput::at_redshift` | M6 | — |
+| `benches/benchmarks.rs` | `holographic_bound` | M5 | `tests/unified.bcyr:32` |
+| `benches/benchmarks.rs` | `entropy_ratio` | M5 | `tests/unified.bcyr:34` |
+| `benches/benchmarks.rs` | `manifestation_intensity` | M5 | `tests/unified.bcyr:36` |
+| `benches/benchmarks.rs` | `BridgeOutput::at_redshift` | M6 | `tests/unified.bcyr:38` |
 | `examples/cosmology.rs` | `main` | M7 | — |
 | `examples/qft.rs` | `main` | M7 | — |
 | `examples/relativity.rs` | `main` | M7 | — |

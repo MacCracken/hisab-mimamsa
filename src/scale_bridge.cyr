@@ -1,0 +1,631 @@
+# scale_bridge.cyr — the numbers that bhava's and bodh's models of consciousness read at Scales 3 to 7: the planets', a
+# star's, a galaxy's, and the whole universe's two; and the couplings at any energy (unified/scale_bridge.rs).
+# spec: unified/scale_bridge.rs
+#
+# It takes plain numbers and arrays of them, and no other library's types: the caller has the positions from jyotish,
+# the star from tara and the galaxy from brahmanda (ADR 003). Each share it gives is from 0 to 1. Angles are in degrees,
+# and any number of turns away; energies in GeV.
+
+# ── the couplings ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+# QED's α at the scale μ (GeV), at `out`: from MIMAMSA_ALPHA_MZ at the Z boson's mass, at one loop in closed form.
+# 0.007847 at 1 TeV. Refused past its Landau pole, at 10²⁶³ GeV.
+#
+# 1.0.1 started from the value at zero energy, and was 6.6 % low at every scale (ADR 007 row A12).
+fn mimamsa_scale_coupling_qed(out, mu_gev: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::scale_bridge::scale_coupling_qed");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_finite(mu_gev, "scale_coupling_qed", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (mu_gev <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::unified::scale_bridge", "scale_coupling_qed: scale must be positive",
+          "mu_gev={:?}", mu_gev);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "scale_coupling_qed: scale must be positive");
+    }
+    return mimamsa_running_coupling_qed_analytic(out, MIMAMSA_ALPHA_MZ, MIMAMSA_M_Z_GEV, mu_gev, err);
+}
+
+# QCD's α_s at the scale μ (GeV) with n_f active flavours, from 0 to 255, at `out`: from MIMAMSA_ALPHA_S_MZ at the Z
+# boson's mass, as mimamsa_scale_coupling_qed. With 5 flavours 0.0877 at 1 TeV, and refused below 0.09 GeV.
+fn mimamsa_scale_coupling_qcd(out, mu_gev: f64, n_f, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::scale_bridge::scale_coupling_qcd");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_finite(mu_gev, "scale_coupling_qcd", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (mu_gev <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::unified::scale_bridge", "scale_coupling_qcd: scale must be positive",
+          "mu_gev={:?}", mu_gev);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "scale_coupling_qcd: scale must be positive");
+    }
+    return mimamsa_running_coupling_qcd_analytic(out, MIMAMSA_ALPHA_S_MZ, MIMAMSA_M_Z_GEV, mu_gev, n_f, err);
+}
+
+# ── Scale 3: the planets ────────────────────────────────────────────────────────────────────────────────────────────
+# Ten longitudes stand in the order Sun, Moon, Mercury, Venus, Mars, Jupiter, Saturn, Uranus, Neptune, Pluto, and the
+# Sun and the Moon count twice. A sign, a house and an aspect are decided from the exact remainder of a turn. 1.0.1
+# rounded a longitude into 0 to 360 first, which puts one just below a boundary past it (ADR 007 row A6).
+
+# The sky at one moment: the shares of fire, earth, air and water; of the cardinal, fixed and mutable signs; of the hard
+# and of the soft aspects; of the twelve houses; of the planets that go backwards; and the element (0 to 3) and the
+# modality (0 to 2) with the largest share.
+struct MimamsaPlanetaryField {
+    element_balance: f64[4];
+    modality_balance: f64[3];
+    aspect_tension: f64;
+    aspect_harmony: f64;
+    house_emphasis: f64[12];
+    retrograde_fraction: f64;
+    dominant_element;
+    dominant_modality;
+}
+
+# The sign of the zodiac, 0 to 11 from Aries on, that a finite longitude lies in. The rounded quotient can reach the
+# next sign, never fall short of its own.
+#must_use
+fn _mimamsa_sign_index(longitude_deg: f64): i64 {
+    var r: f64 = _mimamsa_rem(longitude_deg, 360.0);
+    var k = f64_to(f64_floor(r / 30.0));
+    if (r < 30.0 * f64_from(k)) { k = k - 1; }
+    if (k < 0) { return k + 12; }
+    return k;
+}
+
+# Writes at `out` the share that each of the `n` weights at `weights` has of their sum, and returns the sum. When that
+# is not above 0 it writes nothing.
+fn _mimamsa_shares(out, weights, n): f64 {
+    var total: f64 = 0.0;
+    var k = 0;
+    while (k < n) {
+        var w: f64 = load64(weights + 8 * k);
+        total = total + w;
+        k = k + 1;
+    }
+    if (total <= 0.0) { return total; }
+    k = 0;
+    while (k < n) {
+        var share: f64 = load64(weights + 8 * k);
+        share = share / total;
+        store64(out + 8 * k, load64(&share));
+        k = k + 1;
+    }
+    return total;
+}
+
+# Refuses weights whose sum `total` is not above 0: of the elements (0), of the modalities (1) or of the houses. Ten
+# planets always weigh 12, so no argument gets here; 1.0.1 has the same branches. Returns MIMAMSA_ERR_COMPUTATION.
+fn _mimamsa_weightless(which, total: f64, err: *MimamsaError): i64 {
+    match which {
+        0 => {
+            #ifdef MIMAMSA_LOGGING
+            _mimamsa_event(SK_WARN, "hisab_mimamsa::unified::scale_bridge", "element_balance: zero total weight",
+              "total={:?}", total);
+            #endif
+            return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "element_balance: zero total weight");
+        }
+        1 => {
+            #ifdef MIMAMSA_LOGGING
+            _mimamsa_event(SK_WARN, "hisab_mimamsa::unified::scale_bridge", "modality_balance: zero total weight",
+              "total={:?}", total);
+            #endif
+            return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "modality_balance: zero total weight");
+        }
+        _ => {
+            #ifdef MIMAMSA_LOGGING
+            _mimamsa_event(SK_WARN, "hisab_mimamsa::unified::scale_bridge", "house_emphasis: zero total weight",
+              "total={:?}", total);
+            #endif
+            return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "house_emphasis: zero total weight");
+        }
+    }
+    return MIMAMSA_ERR_COMPUTATION;
+}
+
+# Adds the planet `i`'s weight to the f64 at `weight`.
+fn _mimamsa_add_planet(weight, i): i64 {
+    var w: f64 = load64(weight);
+    w = w + _MIMAMSA_PLANET_WEIGHTS[i];
+    store64(weight, load64(&w));
+    return 0;
+}
+
+# Writes at `counts` what the planets at the ten longitudes at `longitudes_deg` count for in each of `n` kinds of sign.
+# The kind of each of the twelve signs is in the table `kinds`.
+fn _mimamsa_weigh_signs(counts, n, kinds, longitudes_deg): i64 {
+    memset(counts, 0, 8 * n);
+    var i = 0;
+    while (i < 10) {
+        var sign = _mimamsa_sign_index(load64(longitudes_deg + 8 * i));
+        _mimamsa_add_planet(counts + 8 * load64(kinds + 8 * sign), i);
+        i = i + 1;
+    }
+    return 0;
+}
+
+# The shares of fire, earth, air and water, four f64s at `out` whose sum is 1, by the signs that the ten longitudes at
+# `longitudes_deg` lie in.
+fn mimamsa_element_balance(out, longitudes_deg, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::scale_bridge::element_balance");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_all_finite(longitudes_deg, 10, "element_balance", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var counts: f64[4];
+    _mimamsa_weigh_signs(&counts, 4, &_MIMAMSA_SIGN_ELEMENT, longitudes_deg);
+    var total: f64 = _mimamsa_shares(out, &counts, 4);
+    if (total <= 0.0) { return _mimamsa_weightless(0, total, err); }
+    return MIMAMSA_ERR_NONE;
+}
+
+# The shares of the cardinal, fixed and mutable signs, three f64s at `out`, as mimamsa_element_balance gives those of
+# the elements.
+fn mimamsa_modality_balance(out, longitudes_deg, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::scale_bridge::modality_balance");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_all_finite(longitudes_deg, 10, "modality_balance", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var counts: f64[3];
+    _mimamsa_weigh_signs(&counts, 3, &_MIMAMSA_SIGN_MODALITY, longitudes_deg);
+    var total: f64 = _mimamsa_shares(out, &counts, 3);
+    if (total <= 0.0) { return _mimamsa_weightless(1, total, err); }
+    return MIMAMSA_ERR_NONE;
+}
+
+# How far apart two longitudes are, 0 to 180 degrees, whose finite difference is `angle_deg`. It is exact.
+#must_use
+fn _mimamsa_angular_separation(angle_deg: f64): f64 {
+    var a: f64 = f64_abs(_mimamsa_rem(angle_deg, 360.0));
+    if (a > 180.0) { return 360.0 - a; }
+    return a;
+}
+
+# The shares of the hard aspects and of the soft ones, two f64s at `out`, among the `n` aspects at `aspects`: each an
+# angle in degrees and its strength, held to 0 to 1. Hard are the square and the opposition, and soft the sextile and
+# the trine, each within 8 degrees; a conjunction is neither. Without an aspect, or with none that has any strength,
+# both are 0. A negative `n` is refused.
+fn mimamsa_aspect_tension_harmony(out, aspects, n, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::scale_bridge::aspect_tension_harmony");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var context = "aspect_tension_harmony";
+    if (n < 0) { return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION, "{s}: a count must not be negative", context); }
+    var hard: f64 = 0.0;
+    var soft: f64 = 0.0;
+    var total: f64 = 0.0;
+    var k = 0;
+    while (k < n) {
+        var angle: f64 = load64(aspects + 16 * k);
+        var strength: f64 = load64(aspects + 16 * k + 8);
+        var e = _mimamsa_require_both_finite(angle, strength, context, err);
+        if (e != MIMAMSA_ERR_NONE) { return e; }
+        var s: f64 = _mimamsa_clamp(strength, 0.0, 1.0);
+        total = total + s;
+        var a: f64 = _mimamsa_angular_separation(angle);
+        if (f64_abs(a - 90.0) < _MIMAMSA_ASPECT_ORB || f64_abs(a - 180.0) < _MIMAMSA_ASPECT_ORB) { hard = hard + s; }
+        if (f64_abs(a - 60.0) < _MIMAMSA_ASPECT_ORB || f64_abs(a - 120.0) < _MIMAMSA_ASPECT_ORB) { soft = soft + s; }
+        k = k + 1;
+    }
+    var tension: f64 = 0.0;
+    var harmony: f64 = 0.0;
+    if (total > 0.0) {
+        tension = _mimamsa_clamp(hard / total, 0.0, 1.0);
+        harmony = _mimamsa_clamp(soft / total, 0.0, 1.0);
+    }
+    store64(out, load64(&tension));
+    store64(out + 8, load64(&harmony));
+    return MIMAMSA_ERR_NONE;
+}
+
+# −1, 0 or 1 as the longitude a comes before b in a turn from 0 to 360, is b, or comes after it, for two remainders of a
+# turn, from −360 to 360. It is decided exactly: a negative one is as far along as 360 more, which is not added to it.
+#must_use
+fn _mimamsa_turn_order(a: f64, b: f64): i64 {
+    if ((a < 0.0) == (b < 0.0)) { return (a > b) - (a < b); }
+    if (b < 0.0) { return -_mimamsa_turn_order(b, a); }
+    # a + 360 beside b is 360 − b, which is exactly s + rest, beside −a.
+    var s: f64 = 360.0 - b;
+    var rest: f64 = (360.0 - s) - b;
+    var size: f64 = -a;
+    if (size < s) { return 1; }
+    if (size > s) { return -1; }
+    return (rest > 0.0) - (rest < 0.0);
+}
+
+# The house, 0 to 11, that a longitude lies in: the first whose cusp it is on or past, and before the next one's. A
+# house whose two cusps are one is empty, and a longitude in none is in the first. `p` is the longitude's remainder of
+# a turn, and the twelve f64s at `cusps` are theirs.
+#must_use
+fn _mimamsa_house_of(p: f64, cusps): i64 {
+    var h = 0;
+    while (h < 12) {
+        var start: f64 = load64(cusps + 8 * h);
+        var end: f64 = load64(cusps + 8 * ((h + 1) % 12));
+        var width = _mimamsa_turn_order(end, start);
+        var after = _mimamsa_turn_order(p, start) >= 0;
+        var before = _mimamsa_turn_order(p, end) < 0;
+        if (width > 0 && after == 1 && before == 1) { return h; }
+        if (width < 0 && (after == 1 || before == 1)) { return h; }          # it holds the end of the turn
+        h = h + 1;
+    }
+    return 0;
+}
+
+# The shares of the twelve houses, twelve f64s at `out` whose sum is 1, by the ten longitudes at `planet_longitudes` and
+# the twelve cusps at `house_cusps`: house h goes from cusp h to the next, and the last to the first.
+fn mimamsa_house_emphasis(out, planet_longitudes, house_cusps, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::scale_bridge::house_emphasis");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    var e = mimamsa_require_all_finite(planet_longitudes, 10, "house_emphasis", err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_require_all_finite(house_cusps, 12, "house_emphasis", err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var emphasis: f64[12];
+    var cusps: f64[12];
+    memset(&emphasis, 0, 96);
+    var h = 0;
+    while (h < 12) {
+        cusps[h] = _mimamsa_rem(load64(house_cusps + 8 * h), 360.0);
+        h = h + 1;
+    }
+    var i = 0;
+    while (i < 10) {
+        h = _mimamsa_house_of(_mimamsa_rem(load64(planet_longitudes + 8 * i), 360.0), &cusps);
+        _mimamsa_add_planet(&emphasis + 8 * h, i);
+        i = i + 1;
+    }
+    var total: f64 = _mimamsa_shares(out, &emphasis, 12);
+    if (total <= 0.0) { return _mimamsa_weightless(2, total, err); }
+    return MIMAMSA_ERR_NONE;
+}
+
+# The share at `out` of the `n` daily motions at `daily_motions` (degrees a day) that are below 0: the planets that go
+# backwards. 0 without any, and a negative `n` is refused.
+fn mimamsa_retrograde_fraction(out, daily_motions, n, err: *MimamsaError): i64 {
+    var e = mimamsa_require_all_finite(daily_motions, n, "retrograde_fraction", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    var back = 0;
+    var k = 0;
+    while (k < n) {
+        var motion: f64 = load64(daily_motions + 8 * k);
+        if (motion < 0.0) { back = back + 1; }
+        k = k + 1;
+    }
+    var share: f64 = 0.0;
+    if (n > 0) { share = f64_from(back) / f64_from(n); }
+    return mimamsa_ensure_finite(out, share, "retrograde_fraction", err);
+}
+
+# The place of the largest of the `n` f64s at `values`, the last of equals.
+#must_use
+fn _mimamsa_last_largest(values, n): i64 {
+    var best = 0;
+    var most: f64 = load64(values);
+    var k = 1;
+    while (k < n) {
+        var x: f64 = load64(values + 8 * k);
+        if (x >= most) {
+            best = k;
+            most = x;
+        }
+        k = k + 1;
+    }
+    return best;
+}
+
+# Scale 3: makes `out` the field of ten longitudes, twelve cusps, `aspect_count` aspects and `motion_count` daily
+# motions, each as the function of its part takes them. When one part is refused, so is the whole, with that one's
+# error, and `out` is as it was.
+fn mimamsa_bridge_scale_3(out: *MimamsaPlanetaryField, planet_longitudes, house_cusps, aspects, aspect_count,
+  daily_motions, motion_count, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_DEBUG, "hisab_mimamsa::unified::scale_bridge::bridge_scale_3");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var f: MimamsaPlanetaryField;
+    var at = &f;
+    var elements = at + offsetof(MimamsaPlanetaryField, element_balance);
+    var modalities = at + offsetof(MimamsaPlanetaryField, modality_balance);
+    var strengths: f64[2];
+    var e = mimamsa_element_balance(elements, planet_longitudes, err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_modality_balance(modalities, planet_longitudes, err); }
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_aspect_tension_harmony(&strengths, aspects, aspect_count, err); }
+    if (e == MIMAMSA_ERR_NONE) {
+        var houses = at + offsetof(MimamsaPlanetaryField, house_emphasis);
+        e = mimamsa_house_emphasis(houses, planet_longitudes, house_cusps, err);
+    }
+    if (e == MIMAMSA_ERR_NONE) {
+        var backwards = at + offsetof(MimamsaPlanetaryField, retrograde_fraction);
+        e = mimamsa_retrograde_fraction(backwards, daily_motions, motion_count, err);
+    }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    f.aspect_tension = strengths[0];
+    f.aspect_harmony = strengths[1];
+    f.dominant_element = _mimamsa_last_largest(elements, 4);
+    f.dominant_modality = _mimamsa_last_largest(modalities, 3);
+    memcpy(out, &f, sizeof(MimamsaPlanetaryField));
+    return MIMAMSA_ERR_NONE;
+}
+
+# ── Scale 4: a star ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+# A star: how much of its life on the main sequence is over; its light, on a scale of logarithms from 0.01 to 10⁶ suns;
+# its heat, on one from 2,400 to 50,000 K; its metals, from [Fe/H] of −2 to +0.5; the cube of the first; and its
+# spectral class, 0 to 6 for O, B, A, F, G, K and M.
+struct MimamsaStellarField {
+    lifecycle_fraction: f64;
+    luminosity_intensity: f64;
+    thermal_temperament: f64;
+    compositional_complexity: f64;
+    evolutionary_urgency: f64;
+    spectral_archetype;
+}
+
+# The spectral class, 0 to 6 for O, B, A, F, G, K and M, of a star's temperature (K).
+#must_use
+#pure
+fn _mimamsa_spectral_archetype_from_temperature(temperature_k: f64): i64 {
+    if (temperature_k >= 30000.0) { return 0; }
+    if (temperature_k >= 10000.0) { return 1; }
+    if (temperature_k >= 7500.0) { return 2; }
+    if (temperature_k >= 6000.0) { return 3; }
+    if (temperature_k >= 5200.0) { return 4; }
+    if (temperature_k >= 3700.0) { return 5; }
+    return 6;
+}
+
+# Scale 4: makes `out` the field of a star by its temperature (K), its light (suns), its age and its life on the main
+# sequence (years), and its metals [Fe/H], 0 for the sun. The temperature, the light and the life must be above 0.
+fn mimamsa_bridge_scale_4(out: *MimamsaStellarField, temperature_k: f64, luminosity_solar: f64, age_years: f64,
+  main_sequence_lifetime_years: f64, metallicity_feh: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_DEBUG, "hisab_mimamsa::unified::scale_bridge::bridge_scale_4");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var given: f64[5];
+    given[0] = temperature_k;
+    given[1] = luminosity_solar;
+    given[2] = age_years;
+    given[3] = main_sequence_lifetime_years;
+    given[4] = metallicity_feh;
+    var e = mimamsa_require_all_finite(&given, 5, "bridge_scale_4", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    if (temperature_k <= 0.0 || luminosity_solar <= 0.0 || main_sequence_lifetime_years <= 0.0) {
+        #ifdef MIMAMSA_LOGGING
+        _mimamsa_event(SK_WARN, "hisab_mimamsa::unified::scale_bridge",
+          "bridge_scale_4: temperature, luminosity, and lifetime must be positive",
+          "temperature_k={:?} luminosity_solar={:?} main_sequence_lifetime_years={:?}", temperature_k,
+          luminosity_solar, main_sequence_lifetime_years);
+        #endif
+        return _mimamsa_fail(err, MIMAMSA_ERR_COMPUTATION,
+          "bridge_scale_4: temperature, luminosity, and lifetime must be positive");
+    }
+    var tau: f64 = _mimamsa_clamp(age_years / main_sequence_lifetime_years, 0.0, 1.0);
+    var light: f64 = _mimamsa_log10(_mimamsa_max(luminosity_solar, 0.01));
+    var cool: f64 = _mimamsa_log10(2400.0);
+    var hot: f64 = _mimamsa_log10(50000.0);
+    var heat: f64 = _mimamsa_log10(temperature_k);
+    out.lifecycle_fraction = tau;
+    out.luminosity_intensity = _mimamsa_clamp((light + 2.0) / 8.0, 0.0, 1.0);
+    out.thermal_temperament = _mimamsa_clamp((heat - cool) / (hot - cool), 0.0, 1.0);
+    out.compositional_complexity = _mimamsa_clamp((metallicity_feh + 2.0) / 2.5, 0.0, 1.0);
+    out.evolutionary_urgency = _mimamsa_clamp(tau * tau * tau, 0.0, 1.0);
+    out.spectral_archetype = _mimamsa_spectral_archetype_from_temperature(temperature_k);
+    return MIMAMSA_ERR_NONE;
+}
+
+# ── Scale 5: a galaxy ───────────────────────────────────────────────────────────────────────────────────────────────
+
+# A galaxy and its surroundings: how concentrated its halo is, from c of 3 to 20; ρ/(ρ + ρ̄) for the density ρ about it,
+# ½ where that is the mean; the growth of structure; its star formation, 1 at 0.1 suns a year per Mpc³; its metals,
+# from 12 + log(O/H) of 7.5 to 9.3; whether matter flows in as onto a sheet (0) or a filament (1); and its place in the
+# cosmic web: 0 a void, 1 a sheet, 2 a filament, 3 a node.
+struct MimamsaGalacticField {
+    concentration: f64;
+    density_pressure: f64;
+    structure_growth: f64;
+    cosmic_activity: f64;
+    chemical_complexity: f64;
+    filamentarity: f64;
+    web_environment;
+}
+
+# Swaps the f64s at `p` and `q` when the first comes before the second in Rust's total_cmp.
+fn _mimamsa_larger_first(p, q): i64 {
+    var a: f64 = load64(p);
+    var b: f64 = load64(q);
+    if (_mimamsa_total_cmp(a, b) < 0) {
+        store64(p, load64(&b));
+        store64(q, load64(&a));
+    }
+    return 0;
+}
+
+# (λ₂ − λ₃)/(λ₁ − λ₃) of the three f64s at `sorted`, the largest first; ½ where they are equal to a part in 10¹². Where
+# the range is an infinity they are halved first: 1.0.1 returned a NaN with success (ADR 007 row A7).
+#must_use
+fn _mimamsa_filamentarity(sorted): f64 {
+    var l1: f64 = load64(sorted);
+    var l2: f64 = load64(sorted + 8);
+    var l3: f64 = load64(sorted + 16);
+    if (_mimamsa_is_finite(l1 - l3) == 0) {
+        l1 = 0.5 * l1;
+        l2 = 0.5 * l2;
+        l3 = 0.5 * l3;
+    }
+    var eigen_range: f64 = l1 - l3;
+    if (eigen_range > 0.000000000001 * _mimamsa_max(f64_abs(l1), f64_abs(l3))) {
+        return _mimamsa_clamp((l2 - l3) / eigen_range, 0.0, 1.0);
+    }
+    return 0.5;
+}
+
+# How many of the three f64s at `eigenvalues` are above the threshold: 0 for a void, 1 a sheet, 2 a filament, 3 a node.
+#must_use
+fn _mimamsa_web_environment_from_eigenvalues(eigenvalues, threshold: f64): i64 {
+    var above = 0;
+    var k = 0;
+    while (k < 3) {
+        var x: f64 = load64(eigenvalues + 8 * k);
+        if (x > threshold) { above = above + 1; }
+        k = k + 1;
+    }
+    return above;
+}
+
+# Scale 5: makes `out` the field of a galaxy by its halo's concentration c, the density contrast δ about it, the linear
+# growth factor D(z)/D(0), the density of star formation (suns a year per Mpc³), its metals 12 + log(O/H), the tidal
+# tensor's three eigenvalues, f64s in any order at `tidal_eigenvalues`, and the threshold above which matter collapses
+# along an eigenvalue's axis, 0 to 0.2 as a rule.
+fn mimamsa_bridge_scale_5(out: *MimamsaGalacticField, halo_concentration: f64, density_contrast: f64,
+  growth_factor: f64, sfr_density: f64, metallicity_12log_oh: f64, tidal_eigenvalues, tidal_threshold: f64,
+  err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_DEBUG, "hisab_mimamsa::unified::scale_bridge::bridge_scale_5");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var given: f64[9];
+    given[0] = halo_concentration;
+    given[1] = density_contrast;
+    given[2] = growth_factor;
+    given[3] = sfr_density;
+    given[4] = metallicity_12log_oh;
+    var sorted = &given + 40;                                   # the three eigenvalues, put in order below
+    memcpy(sorted, tidal_eigenvalues, 24);
+    given[8] = tidal_threshold;
+    var e = mimamsa_require_all_finite(&given, 9, "bridge_scale_5", err);
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    _mimamsa_larger_first(sorted, sorted + 8);
+    _mimamsa_larger_first(sorted + 8, sorted + 16);
+    _mimamsa_larger_first(sorted, sorted + 8);
+    var density_ratio: f64 = _mimamsa_max(1.0 + density_contrast, 0.0);
+    out.concentration = _mimamsa_clamp((halo_concentration - 3.0) / 17.0, 0.0, 1.0);
+    out.density_pressure = _mimamsa_clamp(density_ratio / (1.0 + density_ratio), 0.0, 1.0);
+    out.structure_growth = _mimamsa_clamp(growth_factor, 0.0, 1.0);
+    out.cosmic_activity = _mimamsa_clamp(sfr_density / 0.1, 0.0, 1.0);
+    out.chemical_complexity = _mimamsa_clamp((metallicity_12log_oh - 7.5) / 1.8, 0.0, 1.0);
+    out.filamentarity = _mimamsa_filamentarity(sorted);
+    out.web_environment = _mimamsa_web_environment_from_eigenvalues(sorted, tidal_threshold);
+    return MIMAMSA_ERR_NONE;
+}
+
+# ── Scales 6 and 7: the universe ────────────────────────────────────────────────────────────────────────────────────
+
+# The universe at one redshift: the manifestation intensity (Scale 6), the phase of the cosmic breath (Scale 7), the
+# unity parameter, which is what the first leaves of 1, and |dI/dz|, how fast the intensity goes to its end.
+struct MimamsaBridgeOutput { intensity: f64; phase: f64; unity_param: f64; convergence_rate: f64; }
+
+# Scale 6: the manifestation intensity at `out` of the universe `params` at the redshift `z`, −1 or more
+# (mimamsa_manifestation_intensity).
+fn mimamsa_bridge_scale_6(out, params: *MimamsaCosmologicalParameters, z: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::scale_bridge::bridge_scale_6");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    return mimamsa_manifestation_intensity(out, params, z, err);
+}
+
+# Scale 7: the phase of the cosmic breath at `out`, 1 at the universe's beginning and 0 at its end. In a universe with a
+# cosmological constant it is the manifestation intensity, as Scale 6 (ADR 004).
+fn mimamsa_bridge_scale_7(out, params: *MimamsaCosmologicalParameters, z: f64, err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_TRACE, "hisab_mimamsa::unified::scale_bridge::bridge_scale_7");
+    defer { sakshi_span_exit_at(SK_TRACE); }
+    #endif
+    return mimamsa_manifestation_intensity(out, params, z, err);
+}
+
+# Makes `out` the universe at the redshift `z`, −1 or more. When one of its parts is refused, so is the whole, with that
+# one's error, and `out` is as it was. The unity parameter is the entropy ratio itself, as
+# mimamsa_fixed_point_state_at_redshift has it (ADR 007 row A2).
+fn mimamsa_bridge_output_at_redshift(out: *MimamsaBridgeOutput, params: *MimamsaCosmologicalParameters, z: f64,
+  err: *MimamsaError): i64 {
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_span(SK_DEBUG, "hisab_mimamsa::unified::scale_bridge::at_redshift");
+    defer { sakshi_span_exit_at(SK_DEBUG); }
+    #endif
+    var intensity: f64 = 0.0;     # lit: the out-pointer's start
+    var phase: f64 = 0.0;     # lit: the out-pointer's start
+    var unity: f64 = 0.0;     # lit: the out-pointer's start
+    var rate: f64 = 0.0;     # lit: the out-pointer's start
+    var e = mimamsa_bridge_scale_6(&intensity, params, z, err);
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_bridge_scale_7(&phase, params, z, err); }
+    if (e == MIMAMSA_ERR_NONE) { e = mimamsa_entropy_ratio(&unity, params, z, err); }
+    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_manifestation_intensity_slope(&rate, params, z, err); }
+    if (e != MIMAMSA_ERR_NONE) { return e; }
+    #ifdef MIMAMSA_LOGGING
+    _mimamsa_event(SK_DEBUG, "hisab_mimamsa::unified::scale_bridge", "return=Ok(BridgeOutput {",
+      "intensity: {:?}, phase: {:?}, unity_param: {:?}, convergence_rate: {:?} })", intensity, phase, unity, rate);
+    #endif
+    out.intensity = intensity;
+    out.phase = phase;
+    out.unity_param = unity;
+    out.convergence_rate = rate;
+    return MIMAMSA_ERR_NONE;
+}
+
+# ── JSON ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+# The four records are numbers, arrays of them and small integers (src/json.cyr's records of numbers). A `_to_json`
+# appends the record as serde_json writes 1.0.1's type. It returns MIMAMSA_ERR_COMPUTATION for an integer outside Rust's
+# u8, 0 to 255, or MIMAMSA_ERR_OUT_OF_MEMORY, with `out` as it was. A `_from_json` reads the `n` bytes at `p` as 1.0.1
+# does, by name or by position. Whether the numbers are any field's is not checked, as in 1.0.1. Anything else is
+# MIMAMSA_ERR_DESERIALIZE with the reason, and `out` is then as it was.
+
+const _MIMAMSA_BRIDGE_OUTPUT_SHAPE = "1intensity\01phase\01unity_param\01convergence_rate\0";
+const _MIMAMSA_PLANETARY_FIELD_SHAPE = "4element_balance\03modality_balance\01aspect_tension\01aspect_harmony\0"
+    + "chouse_emphasis\01retrograde_fraction\0udominant_element\0udominant_modality\0";
+const _MIMAMSA_STELLAR_FIELD_SHAPE = "1lifecycle_fraction\01luminosity_intensity\01thermal_temperament\0"
+    + "1compositional_complexity\01evolutionary_urgency\0uspectral_archetype\0";
+const _MIMAMSA_GALACTIC_FIELD_SHAPE = "1concentration\01density_pressure\01structure_growth\01cosmic_activity\0"
+    + "1chemical_complexity\01filamentarity\0uweb_environment\0";
+
+# Appends a BridgeOutput.
+fn mimamsa_bridge_output_to_json(b: *MimamsaBridgeOutput, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_put_record(out, b, _MIMAMSA_BRIDGE_OUTPUT_SHAPE);
+}
+
+# Reads a BridgeOutput.
+fn mimamsa_bridge_output_from_json(out: *MimamsaBridgeOutput, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_record(out, _MIMAMSA_BRIDGE_OUTPUT_SHAPE, p, n, err);
+}
+
+# Appends a PlanetaryField.
+fn mimamsa_planetary_field_to_json(f: *MimamsaPlanetaryField, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_put_record(out, f, _MIMAMSA_PLANETARY_FIELD_SHAPE);
+}
+
+# Reads a PlanetaryField.
+fn mimamsa_planetary_field_from_json(out: *MimamsaPlanetaryField, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_record(out, _MIMAMSA_PLANETARY_FIELD_SHAPE, p, n, err);
+}
+
+# Appends a StellarField.
+fn mimamsa_stellar_field_to_json(f: *MimamsaStellarField, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_put_record(out, f, _MIMAMSA_STELLAR_FIELD_SHAPE);
+}
+
+# Reads a StellarField.
+fn mimamsa_stellar_field_from_json(out: *MimamsaStellarField, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_record(out, _MIMAMSA_STELLAR_FIELD_SHAPE, p, n, err);
+}
+
+# Appends a GalacticField.
+fn mimamsa_galactic_field_to_json(f: *MimamsaGalacticField, out: *MimamsaBuf): i64 {
+    return _mimamsa_json_put_record(out, f, _MIMAMSA_GALACTIC_FIELD_SHAPE);
+}
+
+# Reads a GalacticField.
+fn mimamsa_galactic_field_from_json(out: *MimamsaGalacticField, p, n, err: *MimamsaError): i64 {
+    return _mimamsa_json_read_record(out, _MIMAMSA_GALACTIC_FIELD_SHAPE, p, n, err);
+}

@@ -1,5 +1,5 @@
-# unified.bcyr — the twins of 1.0.1's criterion benches of holographic and fixed_point, on the same arguments
-# (docs/benchmarks-rust-v-cyrius.md).
+# unified.bcyr — the twins of 1.0.1's criterion benches of holographic, fixed_point and scale_bridge, on the same
+# arguments (docs/benchmarks-rust-v-cyrius.md).
 
 include "src/constants.cyr"
 include "src/crmath_ext.cyr"
@@ -12,15 +12,18 @@ include "src/json.cyr"
 include "src/metric.cyr"
 include "src/black_hole.cyr"
 include "src/friedmann.cyr"
+include "src/quantum_field.cyr"
+include "src/coupling.cyr"
 include "src/holographic.cyr"
 include "src/fixed_point.cyr"
+include "src/scale_bridge.cyr"
 
 const CALLS = 65536;      # calls a window
 const WINDOWS = 15;       # the least of these is the figure to read on a busy host
 
 var argument: f64 = 0.0;  # the arguments, from memory as criterion's black_box has them
 var params: f64[5];
-var out: f64 = 0.0;
+var out: f64[4];
 var sink = 0;
 
 # One call by number; 0 is the loop's floor.
@@ -32,6 +35,8 @@ fn call(which): i64 {
         2 => { return mimamsa_entropy_ratio(&out, &params, argument, 0); }
         # rust benches/benchmarks.rs: manifestation_intensity
         3 => { return mimamsa_manifestation_intensity(&out, &params, argument, 0); }
+        # rust benches/benchmarks.rs: BridgeOutput::at_redshift
+        4 => { return mimamsa_bridge_output_at_redshift(&out, &params, argument, 0); }
         _ => { return 0; }
     }
     return 0;
@@ -62,6 +67,7 @@ fn main(): i64 {
     measure("holographic_bound", 1, 4.0 * _MIMAMSA_PI * rs * rs);
     measure("entropy_ratio", 2, 0.0);
     measure("manifestation_intensity", 3, 0.0);
+    measure("BridgeOutput::at_redshift", 4, 0.0);
     return sink != 0;
 }
 

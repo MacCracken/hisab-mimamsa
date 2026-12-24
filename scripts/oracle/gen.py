@@ -8,7 +8,7 @@
 
 Generated and committed:
 - src/constants.cyr, every scalar constant of 1.0.1, the one that 2.0.0 adds, the Planck preset's two, and π. One with a published source
-  is that source's exact value rounded once (constants.py, probe P3); a guard keeps 1.0.1's number. The tables join with their modules;
+  is that source's exact value rounded once (constants.py, probe P3); a guard keeps 1.0.1's number; and its tables;
 - tests/parity_const.cyr, which reads each constant back for the replay.
 src/crmath_ext.cyr is scripts/vendor_crmath.py's. No Rust is run.
 
@@ -75,8 +75,13 @@ DOC = {
     "PLANCK2018_OMEGA_R": "The Planck 2018 preset's radiation density over the critical one, with every neutrino massless",
     "ASPECT_ORB": "How far from an exact angle an aspect still counts (degrees).",
 }
-# The bridge's tables, which src/scale_bridge.cyr brings (M6).
-TABLES = {("unified/scale_bridge.rs", n) for n in ("SIGN_ELEMENT", "SIGN_MODALITY", "PLANET_WEIGHTS")}
+# 1.0.1's tables: what each holds, after the scalars of its file.
+TABLES = {
+    ("unified/scale_bridge.rs", "SIGN_ELEMENT"): "The element of each sign of the zodiac, from Aries on: 0 fire, 1 earth, 2 air, 3 water.",
+    ("unified/scale_bridge.rs", "SIGN_MODALITY"): "The modality of each sign of the zodiac, from Aries on: 0 cardinal, 1 fixed, 2 mutable.",
+    ("unified/scale_bridge.rs", "PLANET_WEIGHTS"): "What each planet counts for, in the order Sun, Moon, Mercury, Venus, Mars, Jupiter, Saturn, "
+                                                   "Uranus, Neptune, Pluto.",
+}
 FRIEDMANN = "cosmology/friedmann.rs"
 
 
@@ -116,6 +121,15 @@ def scalars():
     return out
 
 
+def tables():
+    """[(file, name, Cyrius name, values, description)] of src/constants.cyr's tables, each all integers or all f64s."""
+    out = [(file, name, f"_MIMAMSA_{name}", list(value), TABLES[file, name])
+           for file in R.FILES for owner, name, vis, _, value, _ in R.consts(file) if (file, name) in TABLES]
+    if [x[:2] for x in out] != list(TABLES) or any(len({type(v) for v in x[3]}) != 1 for x in out):
+        raise ValueError("a table is missing, or holds two kinds of number")
+    return out
+
+
 def positional(text):
     """A decimal text in positional form, its digits unchanged: 6.6743e-11 -> 0.000000000066743."""
     t = format(Decimal(text), "f")
@@ -140,6 +154,12 @@ def constants_file():
         doc = doc if short else f"{doc} It is {value!r}, whose decimal is {len(text)} characters long, so its bits stand here."
         lines += [*(f"# {x}" for x in textwrap.wrap(doc, 116)),
                   f"const {cn} = {text};" if short else f"var {cn}: f64 = 0x{M.bits(value):016X};", ""]
+    for file, _, cn, values, doc in tables():
+        if file != last:
+            raise ValueError(f"{cn} is not beside the scalars of {file}")
+        kind = "f64" if isinstance(values[0], float) else "i64"
+        cells = ", ".join(positional(repr(v)) if kind == "f64" else str(v) for v in values)
+        lines += [*(f"# {x}" for x in textwrap.wrap(doc, 116)), f"var {cn}: {kind}[{len(values)}] = {{{cells}}};", ""]
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
@@ -147,6 +167,9 @@ def constant_rows():
     m = G.Module("constants")
     for file, name, _, value, _ in scalars():
         m.row(f"{file}::{name}", "A", ["n:"], [G.f(value)])
+    for file, name, _, values, _ in tables():
+        for k, v in enumerate(values):
+            m.row(f"{file}::{name}", "A", [G.i(k)], [G.f(v) if isinstance(v, float) else G.i(v)])
     return m
 
 
@@ -156,7 +179,12 @@ def parity_const():
              "fn _par_const(p, n): (i64, i64) {", "    var x: f64 = 0.0;"]
     for file, name, cn, _, _ in scalars():
         lines += [f'    if (_par_eq(p, n, "{file}::{name}") == 1) {{', f"        x = {cn};", "        return (1, load64(&x));", "    }"]
-    return "\n".join(lines + ["    return (0, 0);", "}"]) + "\n"
+    lines += ["    return (0, 0);", "}", "", "# Records the word of the table that the `n` bytes at `p` name whose number is the row's input: 1, or 0 if none is.",
+              "fn _par_table(p, n): i64 {", "    var k = load64(_par_in_val);"]
+    for file, name, cn, values, _ in tables():
+        kind = 102 if isinstance(values[0], float) else 105
+        lines += [f'    if (_par_eq(p, n, "{file}::{name}") == 1) {{', f"        return 1 + _par_got({kind}, load64(&{cn} + 8 * k));", "    }"]
+    return "\n".join(lines + ["    return 0;", "}"]) + "\n"
 
 
 # ── the golden modules ──────────────────────────────────────────────────────────────────────────────────────────────

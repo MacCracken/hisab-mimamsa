@@ -30,6 +30,7 @@ include "src/coupling.cyr"
 include "src/feynman.cyr"
 include "src/holographic.cyr"
 include "src/fixed_point.cyr"
+include "src/scale_bridge.cyr"
 include "tests/parity_core.cyr"
 
 # What sakshi passed on since the last forget(): how many, the last one's level and text, and the text of all, each
@@ -558,6 +559,103 @@ fn unified_spans() {
     return 0;
 }
 
+# Appends to `want` the span `name` of the scale bridge, opened when `mark` is "10:" and closed when it is "11:".
+fn bridge_mark(want: *MimamsaBuf, mark: cstring, name: cstring): i64 {
+    var e = _mimamsa_buf_cstr(want, mark) | _mimamsa_buf_cstr(want, "hisab_mimamsa::unified::scale_bridge::");
+    return e | _mimamsa_buf_cstr(want, name) | _mimamsa_buf_cstr(want, " ");
+}
+
+# The scale bridge's: at debug the fields of Scales 3 to 5 and the whole universe's, which sends what it returns, and at
+# trace the rest but the share of planets that go backwards, which has none.
+fn bridge_spans() {
+    test_group("the spans of scale_bridge");
+    var out: f64[24];
+    var sky: f64[22];
+    var p: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    memset(&sky, 0, 176);
+    forget(SK_TRACE);
+    area = "";
+    mimamsa_scale_coupling_qed(&out, 200.0, 0);
+    nested("unified::scale_bridge::scale_coupling_qed", "quantum_field::coupling::running_coupling_qed_analytic\0\0");
+    mimamsa_scale_coupling_qcd(&out, 200.0, 5, 0);
+    nested("unified::scale_bridge::scale_coupling_qcd", "quantum_field::coupling::running_coupling_qcd_analytic\0\0");
+    area = "unified::";
+    mimamsa_element_balance(&out, &sky, 0);
+    nested("scale_bridge::element_balance", "\0");
+    mimamsa_modality_balance(&out, &sky, 0);
+    nested("scale_bridge::modality_balance", "\0");
+    mimamsa_aspect_tension_harmony(&out, &sky, 2, 0);
+    nested("scale_bridge::aspect_tension_harmony", "\0");
+    mimamsa_house_emphasis(&out, &sky, &sky, 0);
+    nested("scale_bridge::house_emphasis", "\0");
+    var e = mimamsa_retrograde_fraction(&out, &sky, 10, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && seen == 0, 1, "retrograde_fraction has none");
+    var ratio = "fixed_point::manifestation_intensity\0fixed_point::entropy_ratio\0\0";
+    mimamsa_bridge_scale_6(&out, &p, 1.0, 0);
+    nested("scale_bridge::bridge_scale_6", ratio);
+    mimamsa_bridge_scale_7(&out, &p, 1.0, 0);
+    nested("scale_bridge::bridge_scale_7", ratio);
+    var want: MimamsaBuf;
+    mimamsa_buf_init(&want, 0);
+    e = bridge_mark(&want, "10:", "bridge_scale_3");
+    e = e | bridge_mark(&want, "10:", "element_balance") | bridge_mark(&want, "11:", "element_balance");
+    e = e | bridge_mark(&want, "10:", "modality_balance") | bridge_mark(&want, "11:", "modality_balance");
+    e = e | bridge_mark(&want, "10:", "aspect_tension_harmony") | bridge_mark(&want, "11:", "aspect_tension_harmony");
+    e = e | bridge_mark(&want, "10:", "house_emphasis") | bridge_mark(&want, "11:", "house_emphasis");
+    e = e | bridge_mark(&want, "11:", "bridge_scale_3") | _mimamsa_buf_append(&want, "\0", 1, 1);
+    e = e | mimamsa_bridge_scale_3(&out, &sky, &sky, &sky, 2, &sky, 2, 0);
+    assert_eq(e, MIMAMSA_ERR_NONE, "a sky");
+    assert_streq(&trail, want.ptr, "... has its parts' spans, one after another");
+    var level = SK_TRACE;
+    while (level >= SK_DEBUG) {
+        forget(level);
+        mimamsa_bridge_scale_4(&out, 5772.0, 1.0, 1.0, 2.0, 0.0, 0);
+        nested("scale_bridge::bridge_scale_4", "\0");
+        forget(level);
+        mimamsa_bridge_scale_5(&out, 8.0, 0.0, 1.0, 0.1, 8.0, &sky, 0.0, 0);
+        nested("scale_bridge::bridge_scale_5", "\0");
+        level = level - 1;
+    }
+    forget(SK_DEBUG);
+    mimamsa_bridge_scale_3(&out, &sky, &sky, &sky, 2, &sky, 2, 0);
+    nested("scale_bridge::bridge_scale_3", "\0");
+    area = "relativity::";
+    var text = "hisab_mimamsa::unified::scale_bridge: return=Ok(BridgeOutput { intensity: 0.31509209605450983, "
+        + "phase: 0.31509209605450983, unity_param: 0.6849079039454903, convergence_rate: 0.6474902784911122 }) ";
+    want.len = 0;
+    e = bridge_mark(&want, "10:", "at_redshift") | _mimamsa_buf_cstr(&want, "4:") | _mimamsa_buf_cstr(&want, text);
+    e = e | bridge_mark(&want, "11:", "at_redshift") | _mimamsa_buf_append(&want, "\0", 1, 1);
+    forget(SK_DEBUG);
+    e = e | mimamsa_bridge_output_at_redshift(&out, &p, 0.0, 0);
+    assert_eq(e, MIMAMSA_ERR_NONE, "today's universe");
+    assert_streq(&trail, want.ptr, text);
+    forget(SK_TRACE);
+    e = e | mimamsa_bridge_output_at_redshift(&out, &p, 0.0, 0);
+    assert_eq(seen, 19, "at trace nine spans, open and closed, and the event");
+    want.len = 0;
+    e = e | bridge_mark(&want, "10:", "at_redshift") | bridge_mark(&want, "11:", "at_redshift");
+    e = e | _mimamsa_buf_append(&want, "\0", 1, 1);
+    forget(SK_DEBUG);
+    assert_eq(mimamsa_bridge_output_at_redshift(&out, &p, 1.0 / 0.0, 0), MIMAMSA_ERR_NON_FINITE, "a refusal");
+    assert_streq(&trail, want.ptr, "... has its span alone");
+    mimamsa_buf_drop(&want);
+    forget(SK_DEBUG);
+    e = e | mimamsa_scale_coupling_qed(&out, 200.0, 0) | mimamsa_scale_coupling_qcd(&out, 200.0, 5, 0);
+    e = e | mimamsa_element_balance(&out, &sky, 0) | mimamsa_modality_balance(&out, &sky, 0);
+    e = e | mimamsa_aspect_tension_harmony(&out, &sky, 2, 0) | mimamsa_house_emphasis(&out, &sky, &sky, 0);
+    e = e | mimamsa_bridge_scale_6(&out, &p, 1.0, 0) | mimamsa_bridge_scale_7(&out, &p, 1.0, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && seen == 0, 1, "at debug the others are not sent");
+    forget(SK_INFO);
+    e = e | mimamsa_bridge_output_at_redshift(&out, &p, 0.0, 0) | mimamsa_bridge_scale_5(&out, 8.0, 0.0, 1.0, 0.1,
+      8.0, &sky, 0.0, 0);
+    e = e | mimamsa_bridge_scale_3(&out, &sky, &sky, &sky, 2, &sky, 2, 0);
+    e = e | mimamsa_bridge_scale_4(&out, 5772.0, 1.0, 1.0, 2.0, 0.0, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && seen == 0, 1, "and at info nothing is");
+    assert_eq(sakshi_span_depth(), 0, "every span was closed");
+    return 0;
+}
+
 # Many more calls than sakshi's stack has places leave it empty, whatever the level.
 fn spans_balance() {
     test_group("spans over many calls");
@@ -641,6 +739,48 @@ fn said_unified(which): cstring {
         }
         _ => {
             return "hisab_mimamsa::unified::fixed_point: unity_parameter: intensity out of [0, 1] intensity=1.5";
+        }
+    }
+    return "";
+}
+
+# Those of the scale bridge, for raise(): 58 to 63.
+fn raise_bridge(which, out, err: *MimamsaError): i64 {
+    var field: MimamsaStellarField;
+    match which {
+        58 => { return mimamsa_scale_coupling_qed(out, -1.0, err); }
+        59 => { return mimamsa_scale_coupling_qcd(out, 0.0, 6, err); }
+        60 => { return _mimamsa_weightless(0, 0.0, err); }
+        61 => { return _mimamsa_weightless(1, 0.0, err); }
+        62 => { return _mimamsa_weightless(2, -1.0, err); }
+        _ => { return mimamsa_bridge_scale_4(&field, 5772.0, -0.5, 1.0, 0.0, 0.0, err); }
+    }
+    return MIMAMSA_ERR_NONE;
+}
+
+# What raise_bridge() sends.
+#must_use
+#pure
+fn said_bridge(which): cstring {
+    match which {
+        58 => {
+            return "hisab_mimamsa::unified::scale_bridge: scale_coupling_qed: scale must be positive mu_gev=-1.0";
+        }
+        59 => {
+            return "hisab_mimamsa::unified::scale_bridge: scale_coupling_qcd: scale must be positive mu_gev=0.0";
+        }
+        60 => {
+            return "hisab_mimamsa::unified::scale_bridge: element_balance: zero total weight total=0.0";
+        }
+        61 => {
+            return "hisab_mimamsa::unified::scale_bridge: modality_balance: zero total weight total=0.0";
+        }
+        62 => {
+            return "hisab_mimamsa::unified::scale_bridge: house_emphasis: zero total weight total=-1.0";
+        }
+        _ => {
+            return "hisab_mimamsa::unified::scale_bridge: bridge_scale_4: temperature, luminosity, and lifetime must "
+                + "be positive temperature_k=5772.0 luminosity_solar=-0.5 main_sequence_lifetime_years=0.0";
         }
     }
     return "";
@@ -806,7 +946,8 @@ fn said_quantum(which): cstring {
 }
 
 # One of 1.0.1's events, through the function that sends it: error.rs's two, relativity's twelve, cosmology's seven,
-# quantum field theory's twenty-seven and the ten of holographic and fixed_point. Returns the function's code.
+# quantum field theory's twenty-seven, the ten of holographic and fixed_point, and scale_bridge's six. Returns the
+# function's code.
 fn raise(which): i64 {
     var err: MimamsaError;
     mimamsa_error_init(&err, 0);
@@ -851,7 +992,13 @@ fn raise(which): i64 {
         21 => { e = mimamsa_lookback_time(&out, &p, -1.0, 10, &err); }
         22 => { e = mimamsa_redshift_from_scale_factor(&out, -0.5, &err); }
         _ => {
-            if (which < 48) { e = raise_quantum(which, &out, &err); } else { e = raise_unified(which, &out, &err); }
+            if (which < 48) {
+                e = raise_quantum(which, &out, &err);
+            } elif (which < 58) {
+                e = raise_unified(which, &out, &err);
+            } else {
+                e = raise_bridge(which, &out, &err);
+            }
         }
     }
     mimamsa_error_drop(&err);
@@ -952,6 +1099,7 @@ fn said(which): cstring {
                 + "r1=1000.0 r2=0.5 impact_parameter=2.0";
         }
         _ => {
+            if (which > 57) { return said_bridge(which); }
             if (which > 47) { return said_unified(which); }
             return said_quantum(which);
         }
@@ -959,7 +1107,7 @@ fn said(which): cstring {
     return "";
 }
 
-const EVENTS = 58;
+const EVENTS = 64;
 
 # The code of each: what its function refuses with, or raise()'s own.
 #must_use
@@ -1040,6 +1188,7 @@ fn main(): i64 {
     quantum_spans();
     collision_spans();
     unified_spans();
+    bridge_spans();
     returned();
     events();
     test_group("golden levels");

@@ -26,9 +26,9 @@ The plan of record is [`hisab-mimamsa-port-plan.md`](hisab-mimamsa-port-plan.md)
 | M3: `friedmann` and `expansion`, in one part | done 2026-12-23 (03e26eb) |
 | M4 part 1: `quantum_field` (the momenta), `propagator`, `vacuum` | done 2026-12-23 (aeed2be) |
 | M4 part 2: `coupling`, `feynman`. It closes M4 | done 2026-12-23 (9468c20) |
-| M5: `holographic`, `fixed_point`, in one part. The primary port is complete with it | done 2026-12-23, awaiting the maintainer's commit |
-| M6: `scale_bridge` | next |
-| M7 | — |
+| M5: `holographic`, `fixed_point`, in one part. The primary port is complete with it | done 2026-12-23 (8911676) |
+| M6: `scale_bridge`, Scales 3 to 7, in one part. Every module of 1.0.1 is ported with it | done 2026-12-23, awaiting the maintainer's commit |
+| M7: the release | next |
 
 **The constants are settled**: the maintainer accepted R10 to R13 on 2026-12-22 (plan §14). `src/constants.cyr` is generated from them.
 
@@ -254,6 +254,31 @@ to A14.
   functions. It skips by name the examples (M7) and the guides' code blocks. The CI job's commands pass on a fresh copy of the files git would
   commit; the workflow itself has not run, which needs a push.
 
+### M6, 2026-12-23
+
+- **`src/scale_bridge.cyr`**: the couplings by energy; the shares of the elements, the modalities and the houses, the aspects' tension and harmony,
+  and the share of planets that go backwards; and Scales 3 to 7, with four records for their fields. It takes plain numbers alone
+  ([ADR 003](../adr/003-dependency-free-bridges.md)). **Every module of 1.0.1 is ported with it.**
+- **No new row in [ADR 007](../adr/007-port-divergences.md)**: A1 to A3, A6, A7 and A12 have its differences. The truth gate now samples
+  `at_redshift` to z = 10³⁰⁰, as it does those of `fixed_point`, and found nothing more. Row A2 now says that its trace has one more span.
+- **A branch is gone from the model and the port**: the sign of a longitude was corrected upwards where a rounded quotient fell short of it, which
+  a correctly rounded division never does. The planted faults showed it.
+- **Three refusals that no argument reaches** stand as in 1.0.1, "zero total weight": ten planets always weigh 12. Their events and texts are tested.
+- **The three tables**, the signs' elements and modalities and the planets' weights, are generated into `src/constants.cyr` with the constants.
+- **14,284 golden rows**, bit for bit on the three targets.
+- **M6's 49 tests are all ported**, as are its bench ([figures](../benchmarks-rust-v-cyrius.md)) and its 44 public items, and the gates now require
+  them. The stand-ins of `tests/json_types.cyr` are gone: all 23 types go through the library's own JSON functions.
+- **A new fuzz harness**, `tests/bridge.fcyr`: 120,000 calls over 12 functions, on longitudes on and beside each boundary. It finds each sign and
+  house again in another way, and holds a whole to its parts.
+- **750 faults planted in copies, by script**: 36 do not compile, and 656 of the other 714 are reported. The first run had shown gaps, which now
+  have checks: the exact order of two longitudes a rounded turn apart, the edge at which two eigenvalues are equal, three texts, and reads past an
+  array's end. The 58 that are left change nothing that a caller can see: twelve levels of a span's exit, 13 on the three refusals above, 14 sizes
+  one larger than an array on the stack, seven values that are written over or never read, and 12 that give the same result for every
+  argument.
+- **Checks**, at 6.7.24: all 55 steps of `gates.sh` are green, its sections at the same time in copies of the repo, as for M5; the script itself was
+  not run whole. The suites run all 177 public functions. It skips by name the examples (M7) and the guides' code blocks. The CI job's commands
+  pass on a fresh copy of the files git would commit; the workflow itself has not run, which needs a push.
+
 ## Toolchain
 
 - **Cyrius pin**: 6.7.24 (`cyrius.cyml` `[package].cyrius`), hisab 3.6.0's own
@@ -265,17 +290,17 @@ to A14.
   at `rust-old/`.
 - **Cyrius port**: `constants`, `crmath_ext`, `mathx`, `numtext`, `owned`, `error`, `logging`, `json`, `lorentz`,
   `metric`, `black_hole`, `geodesic`, `lensing`,
-  `friedmann`, `expansion`, `quantum_field`, `propagator`, `vacuum`, `coupling`, `feynman`, `holographic` and `fixed_point`, 4,416 lines as a bundle, and the scaffold's binary, `src/main.cyr`.
+  `friedmann`, `expansion`, `quantum_field`, `propagator`, `vacuum`, `coupling`, `feynman`, `holographic`, `fixed_point` and `scale_bridge`, 5,056
+  lines as a bundle, and the scaffold's binary, `src/main.cyr`.
 
 ## Tests
 
-1,924 assertions in 25 suites: `logging` 666, `mathx` 393, `feynman` 83, `adversarial` 68, `crmath` 61, `foundation` 60, `lorentz` 55,
-`fixed_point` 53, `invariants` 47, `coupling` 46, `serde_roundtrip` 39, `buffers` 34, `friedmann` 34, `propagator` 34, `quantum_field` 30,
+2,153 assertions in 26 suites: `logging` 744, `mathx` 393, `scale_bridge` 134, `feynman` 83, `adversarial` 74, `crmath` 61, `foundation` 60,
+`lorentz` 55, `fixed_point` 53, `invariants` 52, `coupling` 46, `serde_roundtrip` 44, `buffers` 34, `friedmann` 34, `propagator` 34, `quantum_field` 30,
 `geodesic` 27, `vacuum` 27, `expansion` 26, `metric` 26, `black_hole` 25, `holographic` 22, `lensing` 21, `constants` 14, `hisab` 10 and
-`parity` 23, which replays the corpus (87,357 rows;
-`logging` replays its own 560). `adversarial`, `invariants` and `serde_roundtrip` run on the bundle, as a consumer takes it. The [Rust test
-ledger](rust-test-ledger.md) stands at 302 of 360 (222 unit, 74 adversarial, 34 invariant, 17 serde, 4 integration, 9 doc), and the public
-surface at 325 of 369 items: those of M1 (33), M2 (105), M3 (36), M4 (111) and M5 (40) are all there.
+`parity` 24, which replays the corpus (101,675 rows; `logging` replays its own 560). `adversarial`, `invariants` and `serde_roundtrip` run on the bundle, as a consumer takes it. The [Rust test
+ledger](rust-test-ledger.md) stands at 351 of 360 (222 unit, 74 adversarial, 34 invariant, 17 serde, 4 integration, 9 doc), and the public
+surface at 369 of 369 items. The nine tests left are the doc tests, which M7 ports with the examples.
 
 ## Dependencies
 
@@ -293,7 +318,8 @@ No project beside this one on the maintainer's machine names hisab-mimamsa in it
 
 ## Next
 
-M6 (plan §7): `scale_bridge`, Scales 3 to 7. Its truth and models stand since M0 part 3. Its case `at_redshift` samples redshifts only as far as
-those of `fixed_point` did before M5, and may want the same reach.
+M7 (plan §7), the release: the 4 examples, the 9 doc tests, the migration guide, the benches again on a quiet machine, the whole gate in CI, the
+zugot recipe and the agnosticos page. `VERSION` moves to 2.0.0 only with the maintainer's word. Each ledger's `--complete` is for M7;
+`literals.py --complete` still asks for the three literals of 1.0.1's `planck2018`, which are generated constants here.
 
 `rust-old/` is still needed: `spec_facts.py --check` compares the record with it.

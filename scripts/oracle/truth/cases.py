@@ -441,7 +441,7 @@ UNIFIED = [
 ]
 
 BRIDGE = [
-    Case("scale_bridge.at_redshift", epoch(1e76), PARAMS(B.bridge_at_redshift), F.bridge, "rrrr", old=PARAMS(V.bridge_at_redshift),
+    Case("scale_bridge.at_redshift", epoch(1e300), PARAMS(B.bridge_at_redshift), F.bridge, "rrrr", old=PARAMS(V.bridge_at_redshift),
          holds=unit_(0, 1, 2), edges=((*PLANCK, 1100.0), (*PLANCK, 1e5))),
     Case("scale_bridge.scale_coupling_qed", each(size(1e-3, 1e19)), B.scale_coupling_qed, F.scale_coupling_qed, "r", old=V.scale_coupling_qed,
          starts=("ALPHA_MZ", "M_Z_GEV")),

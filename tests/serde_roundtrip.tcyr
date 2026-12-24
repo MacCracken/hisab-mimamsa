@@ -184,6 +184,56 @@ fn fixed_point() {
     return 0;
 }
 
+# rust tests/serde_roundtrip.rs: roundtrip_bridge_output
+fn bridge() {
+    test_group("BridgeOutput, StellarField, GalacticField and PlanetaryField");
+    var p: MimamsaCosmologicalParameters;
+    var b: MimamsaBridgeOutput;
+    var back: MimamsaBridgeOutput;
+    var out: MimamsaBuf;
+    mimamsa_buf_init(&out, 0);
+    var e = mimamsa_cosmological_parameters_planck2018(&p) | mimamsa_bridge_output_at_redshift(&b, &p, 0.0, 0);
+    e = e | mimamsa_bridge_output_to_json(&b, &out);
+    var want = "{\"intensity\":0.31509209605450983,\"phase\":0.31509209605450983,"
+        + "\"unity_param\":0.6849079039454903,\"convergence_rate\":0.6474902784911122}";
+    assert_eq(e == MIMAMSA_ERR_NONE && out.len == strlen(want) && memeq(out.ptr, want, out.len) == 1, 1, want);
+    e = mimamsa_bridge_output_from_json(&back, out.ptr, out.len, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && memeq(&b, &back, sizeof(MimamsaBridgeOutput)) == 1, 1, "... the same");
+    var s: MimamsaStellarField;
+    var g: MimamsaGalacticField;
+    var f: MimamsaPlanetaryField;
+    var eigen: f64[3];
+    var sky: f64[22];
+    var square: f64[2];
+    eigen[0] = 1.0;
+    eigen[1] = 0.25;
+    eigen[2] = 0.0;
+    square[0] = 90.0;
+    square[1] = 1.0;
+    memset(&sky, 0, 176);
+    out.len = 0;
+    e = mimamsa_bridge_scale_4(&s, 5772.0, 1.0, 1.0, 2.0, 0.5, 0);
+    s.thermal_temperament = 0.25;
+    e = e | mimamsa_stellar_field_to_json(&s, &out);
+    want = "{\"lifecycle_fraction\":0.5,\"luminosity_intensity\":0.25,\"thermal_temperament\":0.25,"
+        + "\"compositional_complexity\":1.0,\"evolutionary_urgency\":0.125,\"spectral_archetype\":4}";
+    assert_eq(e == MIMAMSA_ERR_NONE && out.len == strlen(want) && memeq(out.ptr, want, out.len) == 1, 1, want);
+    out.len = 0;
+    e = mimamsa_bridge_scale_5(&g, 20.0, 0.0, 0.5, 0.2, 7.5, &eigen, 0.0, 0) | mimamsa_galactic_field_to_json(&g, &out);
+    want = "{\"concentration\":1.0,\"density_pressure\":0.5,\"structure_growth\":0.5,\"cosmic_activity\":1.0,"
+        + "\"chemical_complexity\":0.0,\"filamentarity\":0.25,\"web_environment\":2}";
+    assert_eq(e == MIMAMSA_ERR_NONE && out.len == strlen(want) && memeq(out.ptr, want, out.len) == 1, 1, want);
+    out.len = 0;
+    e = mimamsa_bridge_scale_3(&f, &sky, &sky + 80, &square, 1, &square, 2, 0);
+    e = e | mimamsa_planetary_field_to_json(&f, &out);
+    want = "{\"element_balance\":[1.0,0.0,0.0,0.0],\"modality_balance\":[1.0,0.0,0.0],\"aspect_tension\":1.0,"
+        + "\"aspect_harmony\":0.0,\"house_emphasis\":[1.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],"
+        + "\"retrograde_fraction\":0.0,\"dominant_element\":0,\"dominant_modality\":0}";
+    assert_eq(e == MIMAMSA_ERR_NONE && out.len == strlen(want) && memeq(out.ptr, want, out.len) == 1, 1, want);
+    mimamsa_buf_drop(&out);
+    return 0;
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
@@ -194,6 +244,7 @@ fn main(): i64 {
     diagrams();
     enums();
     fixed_point();
+    bridge();
     return assert_summary();
 }
 

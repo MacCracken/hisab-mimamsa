@@ -57,7 +57,7 @@ formula of them in the port's order; **C** with a correctly rounded operation of
 
 | Module | Rows | Class | What it is |
 |---|---:|---|---|
-| `constants` | 28 | A | every constant's bits: 1.0.1's 18, `MIMAMSA_ALPHA_MZ` and the nine private ones |
+| `constants` | 62 | A | every constant's bits: 1.0.1's 18, `MIMAMSA_ALPHA_MZ` and the nine private ones; and each cell of the three private tables, the signs' elements and modalities and the planets' weights |
 | `math` | 5,080 | C, B, A | each primitive 1.0.1 calls, on specials, the ends of the kernels' branches and this library's ranges; and Rust's own float methods |
 | `text` | 12,089 | A | the eleven forms in which 1.0.1, its examples and serde_json print an f64. P7 prints the same values on every target |
 | `error` | 1,748 | A | each error's text, what each check of `error.rs` gives, and a message's placeholders |
@@ -77,3 +77,4 @@ formula of them in the port's order; **C** with a correctly rounded operation of
 | `feynman` | 2,733 | B | the eight of `src/feynman.cyr`; `emit/diagrams.py` makes the rows of the three that take lists |
 | `holographic` | 2,201 | B, C | the five of `src/holographic.cyr`, down to arguments whose products leave the range |
 | `fixed_point` | 12,494 | B, C | the six of `src/fixed_point.cyr`: universes with a density missing, held ratios, and redshifts from −1 to 10³⁰⁰. A state's row holds all four values |
+| `scale_bridge` | 14,284 | B, C | fifteen functions of `src/scale_bridge.cyr`, two of them private: longitudes on and beside each boundary, turns away, and a rounded 360 from a cusp; eigenvalues in every order and beside the equality's edge. `emit/planets.py` makes the rows of the three that take lists. |

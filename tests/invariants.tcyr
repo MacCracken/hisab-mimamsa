@@ -485,6 +485,48 @@ fn fixed_point() {
     return 0;
 }
 
+# rust tests/invariants.rs: bridge_scale_6_bounded
+fn bridge() {
+    test_group("the scale bridge");
+    var p: MimamsaCosmologicalParameters;
+    mimamsa_cosmological_parameters_planck2018(&p);
+    var x: f64 = 0.0;
+    var rising = 0;
+    var alike = 0;
+    var before: f64 = 0.0;
+    var i = 0;
+    while (i < 50) {
+        var z: f64 = 0.02 * f64_from(i) * f64_from(i) * f64_from(i) - 0.9;                    # to 2352
+        var six: f64 = got(mimamsa_bridge_scale_6(&x, &p, z, 0), &x);
+        if (six > before && six < 1.0) { rising = rising + 1; }
+        if (got(mimamsa_bridge_scale_7(&x, &p, z, 0), &x) == six) { alike = alike + 1; }
+        before = six;
+        i = i + 1;
+    }
+    assert_eq(rising, 50, "Scale 6 is from 0 to 1, and rises with z");
+    assert_eq(alike, 50, "... and Scale 7 is the same");
+    # Turning the whole sky, houses and all, by three signs moves no planet from its house and every element by three.
+    var sky: f64[22];
+    var turned: f64[22];
+    i = 0;
+    while (i < 22) {
+        sky[i] = 7.0 + 36.0 * f64_from(i);
+        if (i > 9) { sky[i] = 30.0 * f64_from(i - 10) + 1.0; }
+        turned[i] = sky[i] + 90.0;
+        i = i + 1;
+    }
+    var a: f64[12];
+    var b: f64[12];
+    var e = mimamsa_house_emphasis(&a, &sky, &sky + 80, 0) | mimamsa_house_emphasis(&b, &turned, &turned + 80, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && memeq(&a, &b, 96) == 1, 1, "a turned sky has the same houses");
+    e = mimamsa_modality_balance(&a, &sky, 0) | mimamsa_modality_balance(&b, &turned, 0);
+    assert_eq(e == MIMAMSA_ERR_NONE && memeq(&a, &b, 24) == 1, 1, "... by three signs, the same modalities");
+    e = mimamsa_element_balance(&a, &sky, 0) | mimamsa_element_balance(&b, &turned, 0);
+    assert(e == MIMAMSA_ERR_NONE && b[3] == a[0] && b[0] == a[1] && b[1] == a[2] && b[2] == a[3],
+      "... and each element is the one three on");
+    return 0;
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
@@ -502,6 +544,7 @@ fn main(): i64 {
     collisions();
     horizons();
     fixed_point();
+    bridge();
     return assert_summary();
 }
 

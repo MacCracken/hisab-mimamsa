@@ -1,39 +1,24 @@
-# json_types.cyr — the JSON codecs of 1.0.1's 23 serde types, for the golden module `json` and the fuzz harness: the
-# library's own where the type's module has landed (_jt_landed), and until then one written out here from the parts of
-# src/json.cyr. (After brahmanda 2.1.0's tests/parity_json.cyr.)
+# json_types.cyr — the library's JSON codec of each of 1.0.1's 23 serde types by the type's name, for the golden module
+# `json` and the fuzz harness. (After brahmanda 2.1.0's tests/parity_json.cyr.)
 
 # 1 when the `n` bytes at `p` are the C string `s`.
 #must_use
 fn _jt_is(p, n, s: cstring): i64 { return strlen(s) == n && memeq(p, s, n) == 1; }
 
-# The shape of the record of numbers that the `n` bytes at `p` name (src/json.cyr), or 0.
-#must_use
-fn _jt_shape(p, n): i64 {
-    if (_jt_is(p, n, "BridgeOutput") == 1) { return "1intensity\01phase\01unity_param\01convergence_rate\0"; }
-    if (_jt_is(p, n, "PlanetaryField") == 1) {
-        return "4element_balance\03modality_balance\01aspect_tension\01aspect_harmony\0chouse_emphasis\0"
-            + "1retrograde_fraction\0udominant_element\0udominant_modality\0";
-    }
-    if (_jt_is(p, n, "StellarField") == 1) {
-        return "1lifecycle_fraction\01luminosity_intensity\01thermal_temperament\01compositional_complexity\0"
-            + "1evolutionary_urgency\0uspectral_archetype\0";
-    }
-    if (_jt_is(p, n, "GalacticField") == 1) {
-        return "1concentration\01density_pressure\01structure_growth\01cosmic_activity\01chemical_complexity\0"
-            + "1filamentarity\0uweb_environment\0";
-    }
-    return 0;
-}
-
 # ── one document of any type ────────────────────────────────────────────────────────────────────────────────────────
 
-# json_type_through of a type whose module has landed, through the library's own codec.
-fn _jt_landed(ty, n, p, len, err: *MimamsaError, out: *MimamsaBuf): (i64, i64) {
+# Reads the `len` bytes at `p` as the type that the `n` bytes at `ty` name, and appends its JSON to `out`: (1, the
+# read's code, or else the write's); (2, that code) when a read that was refused wrote to the value, which it may only
+# for the two types that own memory; or (0, 0) for a type that is none of the 23.
+fn json_type_through(ty, n, p, len, err: *MimamsaError, out: *MimamsaBuf): (i64, i64) {
     var read = 0;
     var write = 0;
     var drop = 0;                                          # for the two that own memory
     var record = 1;
     var rec: i64[_MIMAMSA_JSON_CELLS];
+    var kept: i64[_MIMAMSA_JSON_CELLS];
+    memset(&rec, 7, 8 * _MIMAMSA_JSON_CELLS);
+    memcpy(&kept, &rec, 8 * _MIMAMSA_JSON_CELLS);
     if (_jt_is(ty, n, "FourVector") == 1) {
         read = &mimamsa_four_vector_from_json;
         write = &mimamsa_four_vector_to_json;
@@ -69,6 +54,22 @@ fn _jt_landed(ty, n, p, len, err: *MimamsaError, out: *MimamsaBuf): (i64, i64) {
     if (_jt_is(ty, n, "FixedPointState") == 1) {
         read = &mimamsa_fixed_point_state_from_json;
         write = &mimamsa_fixed_point_state_to_json;
+    }
+    if (_jt_is(ty, n, "BridgeOutput") == 1) {
+        read = &mimamsa_bridge_output_from_json;
+        write = &mimamsa_bridge_output_to_json;
+    }
+    if (_jt_is(ty, n, "PlanetaryField") == 1) {
+        read = &mimamsa_planetary_field_from_json;
+        write = &mimamsa_planetary_field_to_json;
+    }
+    if (_jt_is(ty, n, "StellarField") == 1) {
+        read = &mimamsa_stellar_field_from_json;
+        write = &mimamsa_stellar_field_to_json;
+    }
+    if (_jt_is(ty, n, "GalacticField") == 1) {
+        read = &mimamsa_galactic_field_from_json;
+        write = &mimamsa_galactic_field_to_json;
     }
     if (_jt_is(ty, n, "Vertex") == 1) {
         mimamsa_vertex_init(&rec, 0);
@@ -117,22 +118,10 @@ fn _jt_landed(ty, n, p, len, err: *MimamsaError, out: *MimamsaBuf): (i64, i64) {
     }
     if (read == 0) { return (0, 0); }
     var e = fncall4(read, &rec, p, len, err);
+    if (e != MIMAMSA_ERR_NONE && drop == 0) { return (2 - memeq(&rec, &kept, 8 * _MIMAMSA_JSON_CELLS), e); }
     var what = &rec;
     if (record == 0) { what = rec[0]; }
     if (e == MIMAMSA_ERR_NONE) { e = fncall2(write, what, out); }
     if (drop != 0) { fncall1(drop, &rec); }
-    return (1, e);
-}
-
-# Reads the `len` bytes at `p` as the type that the `n` bytes at `ty` name, and appends its JSON to `out`: (1, the
-# read's code, or else the write's), or (0, 0) for a type that is none of the 23.
-fn json_type_through(ty, n, p, len, err: *MimamsaError, out: *MimamsaBuf): (i64, i64) {
-    var landed, e = _jt_landed(ty, n, p, len, err, out);
-    if (landed == 1) { return (1, e); }
-    var shape = _jt_shape(ty, n);
-    if (shape == 0) { return (0, 0); }
-    var cells: i64[_MIMAMSA_JSON_CELLS];
-    e = _mimamsa_json_read_record(&cells, shape, p, len, err);
-    if (e == MIMAMSA_ERR_NONE) { e = _mimamsa_json_put_record(out, &cells, shape); }
     return (1, e);
 }

@@ -120,3 +120,18 @@ fn _par_const(p, n): (i64, i64) {
     }
     return (0, 0);
 }
+
+# Records the word of the table that the `n` bytes at `p` name whose number is the row's input: 1, or 0 if none is.
+fn _par_table(p, n): i64 {
+    var k = load64(_par_in_val);
+    if (_par_eq(p, n, "unified/scale_bridge.rs::SIGN_ELEMENT") == 1) {
+        return 1 + _par_got(105, load64(&_MIMAMSA_SIGN_ELEMENT + 8 * k));
+    }
+    if (_par_eq(p, n, "unified/scale_bridge.rs::SIGN_MODALITY") == 1) {
+        return 1 + _par_got(105, load64(&_MIMAMSA_SIGN_MODALITY + 8 * k));
+    }
+    if (_par_eq(p, n, "unified/scale_bridge.rs::PLANET_WEIGHTS") == 1) {
+        return 1 + _par_got(102, load64(&_MIMAMSA_PLANET_WEIGHTS + 8 * k));
+    }
+    return 0;
+}

@@ -2,7 +2,7 @@
 
 A function is one line of `FNS`: its Rust name, the port's, its golden module (the Cyrius file it is in), what it takes and gives,
 its class (README.md) and its model. `ins` has a letter an argument: f an f64, i an integer, and a capital a record, which RECORDS
-gives (V, a four-vector's four cells). `outs` has a letter a value of the result, f or i, after how it is given: nothing for a returned
+gives (V, a four-vector's four cells) or an array (E, three eigenvalues). `outs` has a letter a value of the result, f or i, after how it is given: nothing for a returned
 value, `>` for an out-pointer, and `!` for an out-pointer of a function that can fail, which returns a code; a refusal's row holds the
 error's variant and its Display text.
 
@@ -19,11 +19,13 @@ import golden as G
 from emit import diagrams
 from emit import error
 from emit import jsonread as JR
+from emit import planets
+from model import bridge as B
 from model import cosmology as CO
 from model import quantum as QU
 from model import relativity as RE
 from model import unified as UN
-from model.consts import C
+from model.consts import ALPHA_MZ, C
 from model.num import MimamsaError
 from truth import cases as T
 
@@ -50,6 +52,11 @@ def state(p, z):
     return (*s[:2], JR.J.ENUMS["CosmicPhase"].index(s.phase), s.entropy_ratio)
 
 
+def cells(*a):
+    """An array argument."""
+    return a
+
+
 def same(a, b):
     """1.0.1's derived PartialEq of a record of f64s."""
     return int(all(x == y for x, y in zip(a, b)))
@@ -69,6 +76,7 @@ CU = "quantum_field::coupling::"
 FE = "quantum_field::feynman::"
 HO = "unified::holographic::"
 FP = "unified::fixed_point::"
+SB = "unified::scale_bridge::"
 FNS = [
     Fn(SR + "lorentz_factor", "mimamsa_lorentz_factor", "lorentz", "f", "!f", "B", RE.lorentz_factor),
     Fn(SR + "beta", "mimamsa_beta", "lorentz", "f", "!f", "B", RE.beta),
@@ -174,11 +182,24 @@ FNS = [
        UN.manifestation_intensity_slope),
     Fn(FP + "unity_parameter", "mimamsa_unity_parameter", "fixed_point", "f", "!f", "B", UN.unity_parameter),
     Fn(FP + "FixedPointState::at_redshift", "mimamsa_fixed_point_state_at_redshift", "fixed_point", "Pf", "!ffif", "C", state, "fixed_point.at_redshift"),
+    Fn(SB + "BridgeOutput::at_redshift", "mimamsa_bridge_output_at_redshift", "scale_bridge", "Pf", "!ffff", "B", B.bridge_at_redshift,
+       "scale_bridge.at_redshift"),
+    Fn(SB + "bridge_scale_6", "mimamsa_bridge_scale_6", "scale_bridge", "Pf", "!f", "B", B.bridge_scale_6, "fixed_point.manifestation_intensity"),
+    Fn(SB + "bridge_scale_7", "mimamsa_bridge_scale_7", "scale_bridge", "Pf", "!f", "B", B.bridge_scale_7, "fixed_point.manifestation_intensity"),
+    Fn(SB + "scale_coupling_qed", "mimamsa_scale_coupling_qed", "scale_bridge", "f", "!f", "C", B.scale_coupling_qed),
+    Fn(SB + "scale_coupling_qcd", "mimamsa_scale_coupling_qcd", "scale_bridge", "fi", "!f", "C", B.scale_coupling_qcd),
+    Fn(SB + "sign_index", "_mimamsa_sign_index", "scale_bridge", "f", "i", "B", B.sign_index),
+    Fn(SB + "angular_separation", "_mimamsa_angular_separation", "scale_bridge", "f", "f", "B", B.angular_separation),
+    Fn(SB + "element_balance", "mimamsa_element_balance", "scale_bridge", "T", "!ffff", "B", B.element_balance),
+    Fn(SB + "modality_balance", "mimamsa_modality_balance", "scale_bridge", "T", "!fff", "B", B.modality_balance),
+    Fn(SB + "house_emphasis", "mimamsa_house_emphasis", "scale_bridge", "TH", "!" + "f" * 12, "B", B.house_emphasis),
+    Fn(SB + "bridge_scale_4", "mimamsa_bridge_scale_4", "scale_bridge", "fffff", "!fffffi", "C", B.bridge_scale_4),
+    Fn(SB + "bridge_scale_5", "mimamsa_bridge_scale_5", "scale_bridge", "fffffEf", "!ffffffi", "B", B.bridge_scale_5, "galaxy"),
 ]
 KINDS = JR.J.ENUMS["GeodesicType"]
-# a record argument: its cells, the model's type and the port's
+# a record or array argument: its cells, the model's type and the port's
 RECORDS = {"V": (4, RE.FourVector, "MimamsaFourVector"), "P": (5, CO.Params, "MimamsaCosmologicalParameters"),
-           "M": (4, QU.FourMomentum, "MimamsaFourMomentum")}
+           "M": (4, QU.FourMomentum, "MimamsaFourMomentum"), "T": (10, cells, "f64[10]"), "H": (12, cells, "f64[12]"), "E": (3, cells, "f64[3]")}
 
 
 # ── arguments ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -303,6 +324,55 @@ ENERGIES = [*WILD, 1e-302, 1e-200, 1e200, 1e264, 1e265, 1e266, 1e300, 1e-39, 1e3
 MASSES_KG = [*WILD, M_SUN, *(10.0 ** k for k in range(-320, 309, 8))]
 MASSES = product(MASSES_KG)
 KPC, AU = 3.086e19, 1.496e11
+MU = [*WILD, *about(91.1876), 0.000511, 1.0, 1000.0, 1e16, 1e19, 1e-300, 1e200, 1e264, 1e300]
+QED_END = 91.1876 * math.exp(1.5 * math.pi / ALPHA_MZ)                                                    # ln(μ/M_Z) = 602
+
+
+def strong_end(n_f):
+    """Below M_Z, the scale of QCD's Landau pole with n_f flavours; above it, with more than 16."""
+    return 91.1876 * math.exp(-6.0 * math.pi / ((33.0 - 2.0 * n_f) * 0.1179))
+
+
+TEN, CUSPS = planets.LONGITUDES, planets.CUSPS
+TURNS = [x for k in range(-25, 26) for x in about(30.0 * k)]                                              # each sign's edge, two turns round
+FINITE = [x for x in WILD if math.isfinite(x)]
+ANGLES = product([*TURNS, *FINITE, 1e300, -1e300, 45.0, -45.0, 82.0, 98.0, 172.0, 188.0, 359.99999999999994, *about(3600000.0)])
+SKIES = [TEN, (0.0,) * 10, (360.0,) * 10, (0.0, 120.0) * 5, *((*TEN[:i], x, *TEN[i + 1:]) for i in range(10) for x in WILD),
+         *(tuple(TURNS[(i + j) % len(TURNS)] for j in range(10)) for i in range(0, len(TURNS), 10))]
+
+
+def houses():
+    """Longitudes and cusps: each wild; cusps in order, from any longitude, backwards, all one, and several turns away; a planet on each."""
+    out = [(*sky, *CUSPS) for sky in SKIES] + [(*TEN, *CUSPS[:i], x, *CUSPS[i + 1:]) for i in range(12) for x in WILD]
+    rings = [tuple(30.0 * k + s for k in range(12)) for s in (15.0, -180.0, 345.5, -1e-14, 720.0, -7200.0)]
+    rings += [CUSPS[::-1], (10.0,) * 12, (0.0, 0.0, *(60.0,) * 10), (350.0, 10.0, *(20.0,) * 10), (-10.0, 10.0, *(20.0,) * 10), (0.0, 359.99999999999994) * 6]
+    for ring in rings:
+        out += [(*TEN, *ring), *((*(y for x in ring[i:i + 3] for y in about(x)), 5.0, *ring) for i in range(0, 12, 3))]
+    for ring in (tuple(30.0 * k + s for k in range(12)) for s in (0.1, 0.3, 0.7)):                       # a turn away by a rounded 360: which side is exact
+        back = [-(360.0 - x) for x in ring]
+        out += [(*back[:10], *ring), (*ring[:10], *back), (*(y for x in back[:3] for y in about(x)), 5.0, *ring)]
+    return out + [(*(x - 360.0 for x in TEN), *CUSPS), (*(x + 360.0 for x in TEN), *CUSPS), (*(-1e-20,) * 5, *(-1e-300,) * 5, *CUSPS)]
+
+
+STARS = [*each_wild((5772.0, 1.0, 4.6e9, 1e10, 0.0)), *((t, 1.0, 4.6e9, 1e10, 0.0) for b in (30000.0, 10000.0, 7500.0, 6000.0, 5200.0, 3700.0, 2400.0, 50000.0)
+                                                       for t in about(b)),
+         *((5772.0, x, 4.6e9, 1e10, 0.0) for b in (0.01, 1e6) for x in about(b)), *((5772.0, 1.0, x, 1e10, 0.0) for b in (1e10, 5e9) for x in about(b)),
+         *((5772.0, 1.0, 4.6e9, 1e10, x) for b in (-2.0, 0.5) for x in about(b)), (5772.0, 1.0, MOST, 1e-300, 0.0), (5772.0, 1.0, -MOST, 1e-300, 0.0),
+         (5772.0, 1.0, 1e-300, MOST, 0.0), (0.0, 0.0, 0.0, 0.0, 0.0), (-1.0, NAN, 1.0, 1.0, 1.0), (40000.0, 1e6, 1e6, 5e6, 0.0), (3000.0, 0.001, 1e9, 1e12, -1.0)]
+GALAXY = (10.0, 0.0, 1.0, 0.01, 8.7)
+SHAPES = [*itertools.permutations((1.0, 0.3, -0.5)), *itertools.permutations((1.0, 0.0, -0.0)), *itertools.permutations((0.0, -0.0, -1.0)),
+          *product((0.0, -0.0), (0.0, -0.0), (0.0, -0.0)), (1.0, 1.0, -1.0), (1.0, -1.0, -1.0), (1.0, 1.0, 1.0), (MOST, 0.0, -MOST), (MOST, 1.0, -MOST),
+          (MOST, MOST, -MOST), (-MOST, -MOST, MOST), (MOST, MOST, MOST), (MOST, 1e300, 0.0), (0.9 * MOST, 0.0, -0.1 * MOST), (TINY, 0.0, 0.0), (TINY, TINY, -TINY),
+          # a range beside a part in 10¹² of the largest
+          *((1.0, 1.0 - 0.5e-12, x) for x in (*about(1.0 - 1e-12), 1.0 - 0.9e-12, 1.0 - 1.1e-12)), (-1.0, -1.0 + 1.1e-12, -1.0 + 0.3e-12),
+          *((1.875, 1.875, x) for x in about(1.874999999998125)),
+          # ... and that part itself: of the largest, whether it is above 0 or below
+          (5e15, 4999999999995000.0, 4999999999995000.0), (-4999999999995000.0, -4999999999995000.0, -5e15)]
+GALAXIES = [*each_wild((*GALAXY, 1.0, 0.3, -0.5, 0.0)), *((*GALAXY, *s, t) for s in SHAPES for t in (0.0, -0.0, 0.3, 1.0, -0.5)),
+            *((c, 0.0, 1.0, 0.01, 8.7, 1.0, 0.3, -0.5, 0.0) for b in (3.0, 20.0) for c in about(b)),
+            *((10.0, d, 1.0, 0.01, 8.7, 1.0, 0.3, -0.5, 0.0) for d in (*about(-1.0), 1e16, 10.0, 100.0, -2.0)),
+            *((10.0, 0.0, g, 0.01, 8.7, 1.0, 0.3, -0.5, 0.0) for g in about(1.0)), *((10.0, 0.0, 1.0, s, 8.7, 1.0, 0.3, -0.5, 0.0) for s in (*about(0.1), 1.0)),
+            *((10.0, 0.0, 1.0, 0.01, m, 1.0, 0.3, -0.5, 0.0) for b in (7.5, 9.3) for m in about(b))]
 PAIRS = product(WILD, SPEEDS)
 EDGES = {
     "lorentz_factor": product(SPEEDS), "beta": product(SPEEDS), "doppler_factor": product(SPEEDS), "rest_energy": product(WILD),
@@ -364,6 +434,11 @@ EDGES = {
     "cosmological_horizon_entropy": product([*LENGTHS, 2.184285241085502e-18, 1e-87, 1e-88, 1e-86, 1e182, 1e183, 1e194]),
     **{f: EPOCHS for f in ("cosmic_phase", "entropy_ratio", "manifestation_intensity", "manifestation_intensity_slope", "FixedPointState::at_redshift")},
     "unity_parameter": product([*WILD, *about(1.0), *about(0.5), 0.315, 1e-17, 1.5, -0.1]),
+    **{f: EPOCHS for f in ("BridgeOutput::at_redshift", "bridge_scale_6", "bridge_scale_7")},
+    "scale_coupling_qed": product([*MU, *about(QED_END), 0.99 * QED_END, 1.01 * QED_END]),
+    "scale_coupling_qcd": [*product(MU, FLAVOURS), *((x, k) for k in (0, 5, 16) for x in (*about(strong_end(k)), 0.99 * strong_end(k), 1.01 * strong_end(k)))],
+    "sign_index": ANGLES, "angular_separation": ANGLES, "element_balance": SKIES, "modality_balance": SKIES, "house_emphasis": houses(),
+    "bridge_scale_4": STARS, "bridge_scale_5": GALAXIES,
 }
 
 
@@ -377,7 +452,7 @@ def pair(rng, draw=T.event):
 
 
 CASES = {c.name: c for c in T.CASES}
-SAMPLES = {"pair": pair, "momenta": lambda rng: pair(rng, T.momentum), "flavours": lambda rng: rng.randrange(-20, 300)}
+SAMPLES = {"galaxy": lambda rng: (*CASES["scale_bridge.bridge_scale_5"].sample(rng), CASES["scale_bridge.web_environment"].sample(rng)[3]), "pair": pair, "momenta": lambda rng: pair(rng, T.momentum), "flavours": lambda rng: rng.randrange(-20, 300)}
 
 
 def sample(fn, rng):
@@ -434,6 +509,8 @@ def module(name):
             m.row(fn.rust, fn.cls, ins, [token(k, x) for k, x in zip(outs, got, strict=True)])
     if name == "feynman":
         diagrams.rows(m)
+    if name == "scale_bridge":
+        planets.rows(m)
     return m
 
 

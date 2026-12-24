@@ -113,3 +113,12 @@ var _MIMAMSA_INTERVAL_SCALE: f64 = 0x6570000000000000;
 
 # How far from an exact angle an aspect still counts (degrees).
 const _MIMAMSA_ASPECT_ORB = 8.0;
+
+# The element of each sign of the zodiac, from Aries on: 0 fire, 1 earth, 2 air, 3 water.
+var _MIMAMSA_SIGN_ELEMENT: i64[12] = {0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3};
+
+# The modality of each sign of the zodiac, from Aries on: 0 cardinal, 1 fixed, 2 mutable.
+var _MIMAMSA_SIGN_MODALITY: i64[12] = {0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1, 2};
+
+# What each planet counts for, in the order Sun, Moon, Mercury, Venus, Mars, Jupiter, Saturn, Uranus, Neptune, Pluto.
+var _MIMAMSA_PLANET_WEIGHTS: f64[10] = {2.0, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0};

@@ -480,6 +480,101 @@ fn fixed_point() {
     return verdict(5 * OF_FIXED_POINT * HOSTILE * HOSTILE, "... and a hostile value for each parameter");
 }
 
+# rust tests/adversarial.rs: fuzz_scale_coupling_qed, fuzz_scale_coupling_qcd, fuzz_bridge_scale_6
+# rust tests/adversarial.rs: fuzz_bridge_scale_7, fuzz_bridge_output
+fn bridge() {
+    test_group("the scale bridge");
+    each_one(&mimamsa_scale_coupling_qed, "mimamsa_scale_coupling_qed");
+    var p: MimamsaCosmologicalParameters;
+    var i = 0;
+    while (i < 3 * HOSTILE) {
+        sound(mimamsa_scale_coupling_qcd(fresh(), hostile(i / 3), 6 * (i % 3) - 1, 0), 1);
+        i = i + 1;
+    }
+    verdict(3 * HOSTILE, "mimamsa_scale_coupling_qcd, with −1, 5 and 11 flavours");
+    i = 0;
+    while (i < 6 * HOSTILE * HOSTILE) {
+        mimamsa_cosmological_parameters_planck2018(&p);
+        var x: f64 = hostile(i / 6 % HOSTILE);
+        var z: f64 = hostile(i / 6 / HOSTILE);
+        var fields = &p;
+        if (i % 6 < 5) { store64(fields + 8 * (i % 6), load64(&x)); }           # and Planck's own one time in six
+        sound(mimamsa_bridge_scale_6(fresh(), &p, z, 0), 1);
+        sound(mimamsa_bridge_scale_7(fresh(), &p, z, 0), 1);
+        sound(mimamsa_bridge_output_at_redshift(fresh(), &p, z, 0), 4);
+        i = i + 1;
+    }
+    return verdict(18 * HOSTILE * HOSTILE, "Scales 6 and 7, with a hostile redshift and parameter");
+}
+
+# Judges a call that wrote a field of `shares` f64s and then integers from 0 to `most` to fresh()'s cells: a success is
+# shares from 0 to 1.
+fn sound_field(code, shares, integers, most): i64 {
+    var good = 1;
+    var k = 0;
+    while (code == MIMAMSA_ERR_NONE && k < shares + integers) {
+        var x: f64 = _cells[k];
+        if (k < shares && (x >= 0.0 && x <= 1.0) == 0) { good = 0; }
+        if (k >= shares && (load64(&x) < 0 || load64(&x) > most)) { good = 0; }
+        k = k + 1;
+    }
+    if (good == 0) { return sound(-1, 0); }
+    return sound(code, shares + integers);
+}
+
+var sky: f64[10] = {5.0, 35.0, 65.0, 95.0, 125.0, 155.0, 185.0, 215.0, 245.0, 275.0};
+var ring: f64[12] = {0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 180.0, 210.0, 240.0, 270.0, 300.0, 330.0};
+var some: f64[4] = {90.0, 1.0, 120.0, 0.5};
+var moves: f64[2] = {-0.5, 1.0};
+var star: f64[5] = {5772.0, 1.0, 4600000000.0, 10000000000.0, 0.0};
+var galaxy: f64[9] = {10.0, 0.0, 1.0, 0.01, 8.7, 1.0, 0.3, -0.5, 0.0};
+
+# The fields of Scales 3, 4 and 5 (`which`) from the arguments above.
+fn field_of(which): i64 {
+    var e = 0;
+    if (which == 3) {
+        e = mimamsa_bridge_scale_3(fresh(), &sky, &ring, &some, 2, &moves, 2, 0);
+        return sound_field(e, 22, 2, 3);
+    }
+    if (which == 4) {
+        e = mimamsa_bridge_scale_4(fresh(), star[0], star[1], star[2], star[3], star[4], 0);
+        return sound_field(e, 5, 1, 6);
+    }
+    e = mimamsa_bridge_scale_5(fresh(), galaxy[0], galaxy[1], galaxy[2], galaxy[3], galaxy[4], &galaxy + 40,
+      galaxy[8], 0);
+    return sound_field(e, 6, 1, 3);
+}
+
+# Judges the scale `which` with each hostile value at each of the `n` arguments at `at`, and at the next one too.
+fn each_argument(which, at, n): i64 {
+    var i = 0;
+    while (i < n * HOSTILE) {
+        var x: f64 = hostile(i / n);
+        var k = i % n;
+        var j = (k + 1) % n;
+        var kept: f64 = load64(at + 8 * k);
+        var next: f64 = load64(at + 8 * j);
+        store64(at + 8 * k, load64(&x));
+        field_of(which);
+        store64(at + 8 * j, load64(&x));
+        field_of(which);
+        store64(at + 8 * k, load64(&kept));
+        store64(at + 8 * j, load64(&next));
+        i = i + 1;
+    }
+    return 2 * n * HOSTILE;
+}
+
+# rust tests/adversarial.rs: fuzz_bridge_scale_3, fuzz_bridge_scale_4, fuzz_bridge_scale_5
+fn shares() {
+    test_group("the fields of a sky, a star and a galaxy");
+    var calls = each_argument(3, &sky, 10) + each_argument(3, &ring, 12);
+    calls = calls + each_argument(3, &some, 4) + each_argument(3, &moves, 2);
+    verdict(calls, "mimamsa_bridge_scale_3, with a hostile longitude, cusp, aspect or motion");
+    verdict(each_argument(4, &star, 5), "mimamsa_bridge_scale_4");
+    return verdict(each_argument(5, &galaxy, 9), "mimamsa_bridge_scale_5");
+}
+
 # Runs the suite.
 fn main(): i64 {
     alloc_init();
@@ -496,6 +591,8 @@ fn main(): i64 {
     collisions();
     holographic();
     fixed_point();
+    bridge();
+    shares();
     return assert_summary();
 }
 

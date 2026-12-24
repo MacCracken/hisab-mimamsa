@@ -6,11 +6,11 @@
 # function. One that can fail starts with 7.0 in each cell of its output, which a refusal has to leave, and refuses the
 # same without a record for its error. One that fills a record is called again with that record laid over its argument.
 fn _par_fn(p, n, err: *MimamsaError, text: *MimamsaBuf): i64 {
-    var out: f64[6];
-    var again: f64[6];
+    var out: f64[12];
+    var again: f64[12];
     var in_at = _par_in_val;
     var k = 0;
-    while (k < 6) {
+    while (k < 12) {
         out[k] = 7.0;
         again[k] = 7.0;
         k = k + 1;
@@ -21,6 +21,9 @@ fn _par_fn(p, n, err: *MimamsaError, text: *MimamsaBuf): i64 {
     var x3: f64 = load64(in_at + 24);
     var x4: f64 = load64(in_at + 32);
     var x5: f64 = load64(in_at + 40);
+    var x6: f64 = load64(in_at + 48);
+    var x7: f64 = load64(in_at + 56);
+    var x8: f64 = load64(in_at + 64);
     if (_par_eq(p, n, "relativity::lorentz::lorentz_factor") == 1) {
         var code = mimamsa_lorentz_factor(&out, x0, err);
         _par_silent(code, mimamsa_lorentz_factor(&again, x0, 0), &out, &again, 1);
@@ -545,6 +548,80 @@ fn _par_fn(p, n, err: *MimamsaError, text: *MimamsaBuf): i64 {
         var code = mimamsa_fixed_point_state_at_redshift(&out, &r0, x5, err);
         _par_silent(code, mimamsa_fixed_point_state_at_redshift(&again, &r0, x5, 0), &out, &again, 4);
         return 1 + _par_got_code(code, &out, "ffif", err, text);
+    }
+    if (_par_eq(p, n, "unified::scale_bridge::BridgeOutput::at_redshift") == 1) {
+        var r0: MimamsaCosmologicalParameters;
+        memcpy(&r0, in_at + 0, 40);
+        var code = mimamsa_bridge_output_at_redshift(&out, &r0, x5, err);
+        _par_silent(code, mimamsa_bridge_output_at_redshift(&again, &r0, x5, 0), &out, &again, 4);
+        return 1 + _par_got_code(code, &out, "ffff", err, text);
+    }
+    if (_par_eq(p, n, "unified::scale_bridge::bridge_scale_6") == 1) {
+        var r0: MimamsaCosmologicalParameters;
+        memcpy(&r0, in_at + 0, 40);
+        var code = mimamsa_bridge_scale_6(&out, &r0, x5, err);
+        _par_silent(code, mimamsa_bridge_scale_6(&again, &r0, x5, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "unified::scale_bridge::bridge_scale_7") == 1) {
+        var r0: MimamsaCosmologicalParameters;
+        memcpy(&r0, in_at + 0, 40);
+        var code = mimamsa_bridge_scale_7(&out, &r0, x5, err);
+        _par_silent(code, mimamsa_bridge_scale_7(&again, &r0, x5, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "unified::scale_bridge::scale_coupling_qed") == 1) {
+        var code = mimamsa_scale_coupling_qed(&out, x0, err);
+        _par_silent(code, mimamsa_scale_coupling_qed(&again, x0, 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "unified::scale_bridge::scale_coupling_qcd") == 1) {
+        var code = mimamsa_scale_coupling_qcd(&out, x0, load64(in_at + 8), err);
+        _par_silent(code, mimamsa_scale_coupling_qcd(&again, x0, load64(in_at + 8), 0), &out, &again, 1);
+        return 1 + _par_got_code(code, &out, "f", err, text);
+    }
+    if (_par_eq(p, n, "unified::scale_bridge::sign_index") == 1) {
+        return 1 + _par_got(105, _mimamsa_sign_index(x0));
+    }
+    if (_par_eq(p, n, "unified::scale_bridge::angular_separation") == 1) {
+        return 1 + _par_got_f(_mimamsa_angular_separation(x0));
+    }
+    if (_par_eq(p, n, "unified::scale_bridge::element_balance") == 1) {
+        var r0: f64[10];
+        memcpy(&r0, in_at + 0, 80);
+        var code = mimamsa_element_balance(&out, &r0, err);
+        _par_silent(code, mimamsa_element_balance(&again, &r0, 0), &out, &again, 4);
+        return 1 + _par_got_code(code, &out, "ffff", err, text);
+    }
+    if (_par_eq(p, n, "unified::scale_bridge::modality_balance") == 1) {
+        var r0: f64[10];
+        memcpy(&r0, in_at + 0, 80);
+        var code = mimamsa_modality_balance(&out, &r0, err);
+        _par_silent(code, mimamsa_modality_balance(&again, &r0, 0), &out, &again, 3);
+        return 1 + _par_got_code(code, &out, "fff", err, text);
+    }
+    if (_par_eq(p, n, "unified::scale_bridge::house_emphasis") == 1) {
+        var r0: f64[10];
+        memcpy(&r0, in_at + 0, 80);
+        var r10: f64[12];
+        memcpy(&r10, in_at + 80, 96);
+        var code = mimamsa_house_emphasis(&out, &r0, &r10, err);
+        _par_silent(code, mimamsa_house_emphasis(&again, &r0, &r10, 0), &out, &again, 12);
+        var placed10 = mimamsa_house_emphasis(&r10, &r0, &r10, 0);
+        _par_in_place(code, placed10, &out, &r10, in_at + 80, 12);
+        return 1 + _par_got_code(code, &out, "ffffffffffff", err, text);
+    }
+    if (_par_eq(p, n, "unified::scale_bridge::bridge_scale_4") == 1) {
+        var code = mimamsa_bridge_scale_4(&out, x0, x1, x2, x3, x4, err);
+        _par_silent(code, mimamsa_bridge_scale_4(&again, x0, x1, x2, x3, x4, 0), &out, &again, 6);
+        return 1 + _par_got_code(code, &out, "fffffi", err, text);
+    }
+    if (_par_eq(p, n, "unified::scale_bridge::bridge_scale_5") == 1) {
+        var r5: f64[3];
+        memcpy(&r5, in_at + 40, 24);
+        var code = mimamsa_bridge_scale_5(&out, x0, x1, x2, x3, x4, &r5, x8, err);
+        _par_silent(code, mimamsa_bridge_scale_5(&again, x0, x1, x2, x3, x4, &r5, x8, 0), &out, &again, 7);
+        return 1 + _par_got_code(code, &out, "ffffffi", err, text);
     }
     return 0;
 }

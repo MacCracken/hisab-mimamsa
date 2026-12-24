@@ -128,8 +128,8 @@ The maintainer accepted all seven on 2026-12-22, and that `ALPHA_S_MZ` and `M_Z_
 ## P4 — the conflict sweep (2026-12-22, MPFR 4.2.2)
 
 `scripts/oracle/truth_check.py`: every numeric function of 1.0.1 as an exact definition (`truth/`) and as the port's binary64 formula (`model/`).
-The sweep is of the model. It was taken before any Cyrius module existed, and again on 2026-12-23 for M5, whose cases of `fixed_point` now reach
-z = 10³⁰⁰; the table has that run.
+The sweep is of the model. It was taken before any Cyrius module existed, and again on 2026-12-23 for M5 and for M6, whose cases of
+`fixed_point` and `scale_bridge` now reach z = 10³⁰⁰; the table has the last run.
 
 | Run | Cases | Rows | Result |
 |---|---:|---:|---|

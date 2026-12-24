@@ -57,11 +57,9 @@ def scale_coupling_qcd(mu_gev, n_f):
 def sign_index(longitude_deg):
     """The 30-degree sign a longitude lies in, from the exact remainder: 1.0.1 rounds it into [0, 360) first (row A6)."""
     r = fmod(longitude_deg, 360.0)
-    k = math.floor(r / 30.0)
+    k = math.floor(r / 30.0)                             # never too small: an r on or past 30(k + 1) has a quotient there too
     if r < 30.0 * float(k):
         k -= 1
-    elif r >= 30.0 * float(k + 1):
-        k += 1
     return k + 12 if k < 0 else k
 
 

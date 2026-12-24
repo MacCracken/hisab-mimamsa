@@ -58,6 +58,7 @@ modules = [
     "src/feynman.cyr",
     "src/holographic.cyr",
     "src/fixed_point.cyr",
+    "src/scale_bridge.cyr",
 ]
 
 # [features]: none. The Rust crate's `cosmology`, `qft`, `unified`, `std` and `full` gate no dependency, so one bundle holds

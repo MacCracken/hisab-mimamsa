@@ -426,3 +426,5 @@ about seven times Rust's whole call. hisab records 6.4 µs for 100 steps of
 - **2026-12-23**: M5 is done ("lets pickup where the last agent left off in the porting process"): `holographic` and `fixed_point`, in one part.
   With it the primary port is complete. No decision changed. [ADR 007](../adr/007-port-divergences.md) has one more row, A15: 1.0.1 gives a
   universe without matter the wrong phase at the largest redshifts. M6, the scale bridge, is next.
+- **2026-12-23**: M6 is done ("Committed, go on"): `scale_bridge`, in one part. Every module of 1.0.1 is ported. No decision changed, and
+  [ADR 007](../adr/007-port-divergences.md) has no new row. M7, the release, is next.

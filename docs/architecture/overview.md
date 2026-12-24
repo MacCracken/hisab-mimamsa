@@ -22,7 +22,7 @@ One bundle, `dist/hisab-mimamsa.cyr`. The order is the dependency order in `cyri
 | `quantum_field`, `propagator`, `vacuum` | M4, landed | the momenta and the enums of `quantum_field/mod.rs`; then one per Rust module, on hisab's complex arithmetic ([ADR 011](../adr/011-hisab-and-the-complex-record.md)) |
 | `coupling`, `feynman` | M4, landed | one per Rust module, the couplings on hisab's RK4; a vertex and a diagram own their lists |
 | `holographic`, `fixed_point` | M5, landed | one per Rust module: bounds on entropy, and information; the phase, the entropy ratio and the intensity, on the parameters of `friedmann` |
-| `scale_bridge` | M6 | Scales 3 to 7 |
+| `scale_bridge` | M6, landed | the couplings by energy; Scale 3's parts and Scales 3 to 7, from plain numbers ([ADR 003](../adr/003-dependency-free-bridges.md)); each field a record |
 
 # The functional spec: Rust 1.0.1 (`rust-old/src/`)
 

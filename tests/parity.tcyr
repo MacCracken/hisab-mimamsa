@@ -28,6 +28,7 @@ include "src/coupling.cyr"
 include "src/feynman.cyr"
 include "src/holographic.cyr"
 include "src/fixed_point.cyr"
+include "src/scale_bridge.cyr"
 include "tests/parity_const.cyr"
 include "tests/parity_fns.cyr"
 include "tests/parity_core.cyr"
@@ -38,10 +39,10 @@ fn _par_got_f(x: f64): i64 {
     return _par_got(102, load64(&x));
 }
 
-# constants: `<file>::<NAME>`.
+# constants: `<file>::<NAME>`, and a word of `<file>::<TABLE>` by its number.
 fn _par_constants(fp, n): i64 {
     var ok, v = _par_const(fp, n);
-    if (ok == 0) { return 0; }
+    if (ok == 0) { return _par_table(fp, n); }
     return 1 + _par_got(102, v);
 }
 
@@ -239,6 +240,7 @@ fn _par_json_row(fp, n, err: *MimamsaError, out: *MimamsaBuf): i64 {
     } else {
         var known, code = json_type_through(fp + 21, n - 22, p, len, err, out);
         if (known == 0) { return 0; }
+        if (known == 2) { _par_got(105, 0); }                                     # a refusal that wrote
         e = code;
         if (e == MIMAMSA_ERR_NONE) { _par_got_buf(out); }
     }
@@ -344,6 +346,40 @@ fn _par_feynman_row(fp, n, err: *MimamsaError, out: *MimamsaBuf): i64 {
     return known;
 }
 
+# scale_bridge: the three functions that take lists, whose rows scripts/oracle/emit/planets.py makes. Each is called
+# twice, the second time without a record for its error.
+fn _par_bridge_row(fp, n, err: *MimamsaError, out: *MimamsaBuf): i64 {
+    var got: MimamsaPlanetaryField;
+    var over: MimamsaPlanetaryField;
+    for (var k = 0; k < sizeof(MimamsaPlanetaryField); k = k + 8) {
+        var seven: f64 = 7.0;
+        store64(&got + k, load64(&seven));
+        store64(&over + k, load64(&seven));
+    }
+    var at = _par_in_val;
+    var code = 0;
+    if (_par_eq(fp, n, "unified::scale_bridge::aspect_tension_harmony") == 1) {
+        code = mimamsa_aspect_tension_harmony(&got, at, _par_in_n / 2, err);
+        _par_silent(code, mimamsa_aspect_tension_harmony(&over, at, _par_in_n / 2, 0), &got, &over, 24);
+        return 1 + _par_got_code(code, &got, "ff", err, out);
+    }
+    if (_par_eq(fp, n, "unified::scale_bridge::retrograde_fraction") == 1) {
+        code = mimamsa_retrograde_fraction(&got, at, _par_in_n, err);
+        _par_silent(code, mimamsa_retrograde_fraction(&over, at, _par_in_n, 0), &got, &over, 24);
+        return 1 + _par_got_code(code, &got, "f", err, out);
+    }
+    if (_par_eq(fp, n, "unified::scale_bridge::bridge_scale_3") == 1) {
+        var count = load64(at + 176);
+        var motions = at + 184 + 16 * count;
+        var moved = _par_in_n - 23 - 2 * count;
+        code = mimamsa_bridge_scale_3(&got, at, at + 80, at + 184, count, motions, moved, err);
+        var silent = mimamsa_bridge_scale_3(&over, at, at + 80, at + 184, count, motions, moved, 0);
+        _par_silent(code, silent, &got, &over, 24);
+        return 1 + _par_got_code(code, &got, "ffffffffffffffffffffffii", err, out);
+    }
+    return 0;
+}
+
 # error, json and the numeric functions: one row, leaving no block behind.
 fn _par_owned(fp, n): i64 {
     var live = fl_live_count();
@@ -355,6 +391,7 @@ fn _par_owned(fp, n): i64 {
     if (known == 0) { known = _par_json_row(fp, n, &err, &out); }
     if (known == 0) { known = _par_fn(fp, n, &err, &out); }
     if (known == 0) { known = _par_feynman_row(fp, n, &err, &out); }
+    if (known == 0) { known = _par_bridge_row(fp, n, &err, &out); }
     mimamsa_error_drop(&err);
     mimamsa_buf_drop(&out);
     if (fl_live_count() != live) { _par_got(105, 0); }
@@ -394,7 +431,7 @@ fn main(): i64 {
         modules = modules + 1;
         at = end + 1;
     }
-    assert_eq(modules, 20, "modules.txt lists the golden modules");
+    assert_eq(modules, 21, "modules.txt lists the golden modules");
     assert_eq(fl_poison_violations(), 0, "no write outside a block or after its free");
     _par_summary();
     assert_eq(_par_failed, 0, "every golden row is bit-identical");
